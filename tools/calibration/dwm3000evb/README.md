@@ -9,6 +9,8 @@ The preset was calibrated on 2026-11-18 with scripts that were lost; `dataset.py
 | `dataset.py` | Loads every exchange as a rebuilt range (drift-corrected SS-TWR, the logged DS-TWR is corrupted) with its true distance, marking corrupted ones |
 | `01_check_rebuild.py` | Reproduces the published numbers: corrupted share, anchor offsets at 2 m, noise within a link |
 | `02_dropout.py` | Dropout refit against geometric loss, printed next to the 2026-11-18 values |
+| `03_replay.py` | Replays every position through the plugin (shared `../plugin_replay/replay.py`; build the harness first), 20 replicates, one offset per anchor per replicate; output in `build/replay/` |
+| `04_compare.py` | Real against simulated (shared `../plugin_replay/compare.py`); saves `docs/images/dw3000_static.png` (Figure 7) |
 
 ## Decisions
 

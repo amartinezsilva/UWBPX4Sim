@@ -40,12 +40,16 @@ min_noise_stddev_cm: 3.0
 max_noise_stddev_cm: 6.0
 noise_start_loss_db: 22.0
 noise_end_loss_db: 35.0
-# Dropout: floor from the lab (0.41 % of exchanges under 10 m failed);
-# logistic fitted link by link to every lab and corridor link's success rate
-# against its measured loss, with the blackout point fixed at 35 dB.
-min_dropout_probability: 0.004
-dropout_center_loss_db: 28.0
-dropout_width_db: 2.8
+# Dropout (tools/calibration/dwm3000evb/02_dropout.py): floor from the lab
+# (0.41 % of exchanges under 10 m failed); logistic fitted by binomial maximum
+# likelihood to every lab and corridor link's success rate against
+# 20 log10(d), links that received nothing included, with the blackout point
+# fixed at 35 dB. Coverage is near 100 % up to 20 m, then a plateau of about
+# 30 % to 60 m along the corridor (it guides the signal): the best compromise
+# puts the centre beyond the blackout point.
+min_dropout_probability: 0.0041
+dropout_center_loss_db: 37.5
+dropout_width_db: 4.33
 
 # Obstacles: from lps_tdoa (no NLOS in the data). NLOS dropout on, so
 # obstacles act through the same measured link budget.

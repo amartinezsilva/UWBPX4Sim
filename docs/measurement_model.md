@@ -342,7 +342,7 @@ The held-out flights were replayed through the plugin along their recorded paths
 
 Calibrated from Santamaria-Pedrón et al.'s dataset [9]: Qorvo DWM3000EVB modules (DW3000, integrated antennas) on tripods at 1.5 m, on channel 5 (6.5 GHz), 64 MHz PRF, 128-symbol preamble, 6.8 Mbps, at the EU's maximum transmit power. It covers face-to-face ranging at 0.5-5 m, an office lab (46 points, 4 anchors, up to 10 m, cabinets near two anchors) and a 60 m corridor (47 points).
 
-**Recovered ranges.** A firmware bug corrupts the low byte of the anchor's last timestamp ($`t_6`$), so the logged DS-TWR ranges are 17-25 cm noisy. The other timestamps are intact, so the ranges were rebuilt as SS-TWR from $`t_1`$ to $`t_4`$, with the clock drift measured from the poll timestamps of many exchanges instead of from the third message (see [SS-TWR and DS-TWR](uwb_basics.md#single-sided-and-double-sided-twr)). On the DW1000 data recorded alongside, which has clean DS-TWR, this rebuild matches DS-TWR within 0.05 cm per link (0.7 cm sd over 246 links), with about 0.5 cm more noise. 3.8 % of the DW3000 exchanges read metres too short, which is physically impossible, so they were excluded as corrupted.
+**Recovered ranges.** A firmware bug corrupts the low byte of the anchor's last timestamp ($`t_6`$), so the logged DS-TWR ranges are 17-25 cm noisy. The other timestamps are intact, so the ranges were rebuilt as SS-TWR from $`t_1`$ to $`t_4`$, with the clock drift measured from the poll timestamps of many exchanges instead of from the third message (see [SS-TWR and DS-TWR](uwb_basics.md#single-sided-and-double-sided-twr)). On the DW1000 data recorded alongside, which has clean DS-TWR, this rebuild matches DS-TWR within 0.05 cm per link (0.7 cm sd over 246 links), with about 0.5 cm more noise. 3.8 % of the DW3000 exchanges read metres too short, which is physically impossible, so they were excluded as corrupted. The scripts are in [`tools/calibration/dwm3000evb/`](../tools/calibration/dwm3000evb/).
 
 | Parameter | Value | Origin |
 | --- | --- | --- |
@@ -351,12 +351,12 @@ Calibrated from Santamaria-Pedrón et al.'s dataset [9]: Qorvo DWM3000EVB module
 | `max_link_loss_db` | 35 | Weakest received exchange: -96 dBm, 35 dB below the 1 m level |
 | `min_noise_stddev_cm` | 3.0 | Noise within a link: 2-3 cm in the surveys, 3-5 cm face to face |
 | `max_noise_stddev_cm`, `noise_start_loss_db`, `noise_end_loss_db` | 6, 22, 35 | The noise barely grows: its 90th percentile rises from 3 to about 5 cm near the limit |
-| `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0.004, 28.0, 2.8 | Each link's success rate against its measured loss (lab and corridor) |
+| `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0.0041, 37.5, 4.33 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). Coverage is near 100 % up to 20 m, then a plateau of about 30 % to 60 m along the corridor: the best compromise puts the centre beyond the blackout point |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.6, 6.0 | Mean of the slopes within each environment; $`L_P`$ is 2 m, where the anchor offsets were measured |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -6.6, 4.2 | The 4 anchors' offsets at 2 m: -1.2 cm mean, 3.1 cm sd |
 | `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | Not covered by the data |
 
-The same geometry was replayed through the plugin (all points, 20 seeds): W1 is 13.5 cm raw, 7.0 cm centred, and 1.04 cm for the noise around each link's median (Figure 7).
+The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 13.5 cm raw, 7.6 cm centred, and 1.06 cm for the noise around each link's median (Figure 7).
 
 ![DW3000 static data: noise shape, received-power bias and coverage](images/dw3000_static.png)
 
@@ -365,8 +365,8 @@ The same geometry was replayed through the plugin (all points, 20 seeds): W1 is 
 - **The noise shape matches**, with a slightly wider simulated core (robust std 3.1 against 2.2 cm). Like the DW1000 in the same campaign, the noise doesn't grow before links start dropping.
 - **The received-power bias matches:** 0.68 cm/dB real against 0.60 simulated, within each anchor.
 - **Offsets are small:** the DW3000's antenna delays were calibrated, so the anchors read within a few cm, unlike `lps_twr`'s -22.5 cm.
-- **A persistent error per position isn't modelled:** link medians spread by 9.9 cm around each anchor's, against 4.7 cm simulated. It dominates the centred W1. The lab also reads about 13 cm shorter than the corridor at similar losses.
-- **Coverage matches in the lab** (97.5-99.3 % simulated against 99.5-99.7 % real), but the real corridor carries the signal farther, because it guides it: power falls with $`n \approx`$ 1.5 there. At 20-30 m, 71 % of ranges arrive against 50 % simulated, and beyond 45 m 35 % against 2 %. The preset describes free-space propagation.
+- **A persistent error per position isn't modelled:** link medians spread by 7.9 cm (lab) and 12.7 cm (corridor) around each anchor's, against 2.0 and 4.2 cm simulated, which come from the received-power bias alone. It dominates the centred W1. The lab also reads about 13 cm shorter than the corridor at similar losses.
+- **Coverage matches up to 30 m** (lab 97.2-98.9 % simulated against 99.5-99.7 % real; corridor 20-30 m 74 % against 68 %), but the real corridor carries the signal farther, because it guides it: power falls with $`n \approx`$ 1.5 there, and about 30 % of ranges still arrive from 30 to 60 m. The dropout curve compromises: 47 % simulated against 28 % real at 30-45 m, and 9 % against 35 % beyond 45 m. The preset describes free-space propagation.
 
 ### DWS1000 TWR preset (`dws1000_twr`)
 
@@ -390,9 +390,7 @@ Calibrated from the DW1000 half of the same dataset [9]: Qorvo DWS1000 shields (
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -18.9, 18.9 | The 4 anchors' offsets at 2 m: 10.9 cm sd, mean removed |
 | `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | Not covered by the data |
 
-The dropout curve is fitted against the loss the plugin computes from distance, $`L = 20 \log_{10} d`$, so that links that received nothing count too; `dwm3000evb_twr`'s was fitted against the measured loss.
-
-The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 4.1 cm raw (the +81 cm removed from the real ranges), 8.3 cm centred per anchor, and 1.31 cm for the noise around each link's median, 0.68 cm without the noisier anchor (Figure 8).
+The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 4.1 cm raw (the +81 cm removed from the real ranges), 8.3 cm centred per anchor, and 1.32 cm for the noise around each link's median, 0.68 cm without the noisier anchor (Figure 8).
 
 ![DWS1000 static data: noise shape, received-power bias and coverage](images/dws1000_static.png)
 
