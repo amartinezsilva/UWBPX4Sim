@@ -3,8 +3,8 @@
 
 See tools/calibration/plugin_replay/compare.py for the checks. The real
 errors are the rebuilt ranges without the corrupted exchanges (dataset.py),
-with no offset removed: the DW3000's antenna delays were calibrated, and the
-preset keeps the anchors' measured mean (-1.2 cm).
+with the anchors' measured mean offset (-1.2 cm) removed, since the preset
+centres its offsets on zero, like every preset.
 
 Saves docs/images/dw3000_static.png (Figure 7). Runs inside the container.
 
@@ -23,4 +23,5 @@ import compare  # noqa: E402
 if __name__ == "__main__":
     zip_path = Path(sys.argv[1]) if len(sys.argv) > 1 else dataset.DEFAULT_ZIP
     compare.run(dataset, zip_path, HERE / "build" / "replay" / "sim.txt",
-                HERE.parents[2] / "docs" / "images" / "dw3000_static.png")
+                HERE.parents[2] / "docs" / "images" / "dw3000_static.png",
+                mean_offset_cm=-1.2)

@@ -150,7 +150,7 @@ n & \text{otherwise}
 
 - $`\mu`$ = `gaussian_noise_mean_cm`.
 - $`o`$ is the moving-outlier excess ([Moving outliers](#moving-outliers)), added after the NLOS folding.
-- $`b_{jt}`$ is the pair's fixed offset. If the anchor or the tag has one set (`bias_cm` in the layout, see [Layout files](advanced_setup.md#layout-files)), $`b_{jt}`$ is the sum of the two, a missing one counting as 0, since a real TWR offset is both antenna delays together. Otherwise $`b_{jt} \sim \mathcal{U}(b_{\min}, b_{\max})`$, with $`b_{\min}, b_{\max}`$ = `bias_min_cm`, `bias_max_cm`, is drawn once per pair and kept for the whole run when `apply_pair_bias` is on (0 otherwise). Set offsets always apply.
+- $`b_{jt}`$ is the pair's fixed offset. If the anchor or the tag has one set (`bias_cm` in the layout, see [Layout files](advanced_setup.md#layout-files)), $`b_{jt}`$ is the sum of the two, a missing one counting as 0, since a real TWR offset is both antenna delays together. Otherwise $`b_{jt} \sim \mathcal{U}(b_{\min}, b_{\max})`$, with $`b_{\min}, b_{\max}`$ = `bias_min_cm`, `bias_max_cm`, is drawn once per pair and kept for the whole run when `apply_pair_bias` is on (0 otherwise). Set offsets always apply. **Every preset centres $`b_{\min}, b_{\max}`$ on zero**: it models a system whose antenna delays have been calibrated, which takes one line-of-sight measurement at a known distance. What a preset keeps is the spread of offsets between units, which one common antenna delay can't remove. Each preset's measured mean is given in its [Calibration](#calibration) section; to simulate uncalibrated hardware, shift both bounds by it.
 - Folding $`n`$ in NLOS models the first path arriving late, never early: for $`\mu = 0`$ it adds a mean of $`\sigma\sqrt{2/\pi} \approx 0.8\sigma`$ on top of the deterministic $`\beta`$.
 
 **An alternative: Pfeiffer et al.'s model.** For the Loco TWR flights used by `lps_twr`, Pfeiffer et al. [2] model the range error $`e`$ as a mixture, without distance dependence or anchor offsets:
@@ -318,16 +318,16 @@ Calibrated from the TWR flights of Pfeiffer et al.'s dataset [2]: a Crazyflie 2.
 | `moving_outlier_probability`, `moving_outlier_mean_cm` | 0.35, 14.7 | Same fit |
 | `moving_outlier_min_speed_mps` | 0.002 | Outliers also occur while hovering |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.99, 16.6 | Same fit; $`L_P`$ is the flights' mean loss (6.8 m) |
-| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -34.4, -10.5 | The 8 anchors' offset mean and spread |
+| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -12.0, 12.0 | The 8 anchors' offsets: 6.9 cm sd, mean (-22.5 cm) removed |
 | Long-range shape, dropout floor, obstacles, materials | as `lps_tdoa` | Not covered by these flights |
 
-The held-out flights were replayed through the plugin along their recorded paths: W1 is 3.86 cm raw and 0.96 cm centred, against 1.06 cm raw between two real flights of the same trajectory (Figure 6).
+The held-out flights were replayed through the plugin along their recorded paths, with the offsets' measured mean still in place: W1 is 3.86 cm raw and 0.96 cm centred, against 1.06 cm raw between two real flights of the same trajectory (Figure 6).
 
 ![Loco Positioning TWR flights: noise shape and received-power bias](images/lps_twr_flights.png)
 
 *Figure 6: Held-out Loco TWR flights replayed through the plugin. Panels as in Figure 3, per anchor instead of per anchor pair: the right panel plots the TWR error against $`L = 20 \log_{10} d`$.*
 
-- **TWR reads short:** anchor offsets average -22.5 cm and repeat between flights (correlation 0.99). TDOA cancels a common offset, which is why UTIL needed none.
+- **TWR reads short:** anchor offsets average -22.5 cm and repeat between flights (correlation 0.99). Like every preset, `lps_twr` removes this mean and keeps the spread. TDOA cancels a common offset, which is why UTIL needed none.
 - **The received-power bias matches UTIL's:** 0.99 cm/dB fitted here, 0.98 on UTIL, on the same radio (0.72 real against 0.92 simulated in Figure 6).
 - **Outliers come with flying, not with speed:** they're as frequent while hovering (4.1 % beyond 30 cm) as while moving, and rare on the ground (0.6 %). The 2 mm/s threshold counts a hovering SITL drone as moving (see [Moving outliers](#moving-outliers)).
 - **The noise shape matches**, with a slightly wider simulated core (robust std 10.8 against 9.4 cm).
@@ -353,7 +353,7 @@ Calibrated from Santamaria-Pedrón et al.'s dataset [9]: Qorvo DWM3000EVB module
 | `max_noise_stddev_cm`, `noise_start_loss_db`, `noise_end_loss_db` | 6, 22, 35 | The noise barely grows: its 90th percentile rises from 3 to about 5 cm near the limit |
 | `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0.0041, 37.5, 4.33 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). Coverage is near 100 % up to 20 m, then a plateau of about 30 % to 60 m along the corridor: the best compromise puts the centre beyond the blackout point |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.6, 6.0 | Mean of the slopes within each environment; $`L_P`$ is 2 m, where the anchor offsets were measured |
-| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -6.6, 4.2 | The 4 anchors' offsets at 2 m: -1.2 cm mean, 3.1 cm sd |
+| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -5.4, 5.4 | The 4 anchors' offsets at 2 m: 3.1 cm sd, mean (-1.2 cm) removed |
 | `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | Not covered by the data |
 
 The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 13.5 cm raw, 7.6 cm centred, and 1.06 cm for the noise around each link's median (Figure 7).
@@ -364,7 +364,7 @@ The same geometry was replayed through the plugin (all points, 20 replicates, ea
 
 - **The noise shape matches**, with a slightly wider simulated core (robust std 3.1 against 2.2 cm). Like the DW1000 in the same campaign, the noise doesn't grow before links start dropping.
 - **The received-power bias matches:** 0.68 cm/dB real against 0.60 simulated, within each anchor.
-- **Offsets are small:** the DW3000's antenna delays were calibrated, so the anchors read within a few cm, unlike `lps_twr`'s -22.5 cm.
+- **Offsets are small:** the DW3000's antenna delays were calibrated, so the anchors read within a few cm (-1.2 cm mean), unlike `lps_twr`'s -22.5 cm and `dws1000_twr`'s +81 cm.
 - **A persistent error per position isn't modelled:** link medians spread by 7.9 cm (lab) and 12.7 cm (corridor) around each anchor's, against 2.0 and 4.2 cm simulated, which come from the received-power bias alone. It dominates the centred W1. The lab also reads about 13 cm shorter than the corridor at similar losses.
 - **Coverage matches up to 30 m** (lab 97.2-98.9 % simulated against 99.5-99.7 % real; corridor 20-30 m 74 % against 68 %), but the real corridor carries the signal farther, because it guides it: power falls with $`n \approx`$ 1.5 there, and about 30 % of ranges still arrive from 30 to 60 m. The dropout curve compromises: 47 % simulated against 28 % real at 30-45 m, and 9 % against 35 % beyond 45 m. The preset describes free-space propagation.
 
@@ -374,7 +374,7 @@ The same geometry was replayed through the plugin (all points, 20 replicates, ea
 
 Calibrated from the DW1000 half of the same dataset [9]: Qorvo DWS1000 shields (DW1000, integrated antennas) driven by the same ESP32, recorded in the same lab and corridor, at the same points and with the same settings: channel 5, 64 MHz PRF, 128-symbol preamble, 6.8 Mbps, at the EU's maximum transmit power. The ranges are the logged DS-TWR timestamps ($`t_1`$ to $`t_6`$), which the DW3000's firmware bug doesn't affect; no exchange is more than 1 m from its link's median, so none was excluded. The scripts are in [`tools/calibration/dws1000/`](../tools/calibration/dws1000/).
 
-- **Offsets: only their spread.** Every range reads about +81 cm long (+69 to +93 cm by anchor at 2 m), consistent with antenna delays left at their defaults. A user of this hardware would calibrate them, so the preset centres the offsets on zero and keeps only their spread between anchors.
+- **Offsets: only their spread.** Every range reads about +81 cm long (+69 to +93 cm by anchor at 2 m), consistent with antenna delays left at their defaults. As in every preset, the offsets are centred on zero and only their spread between anchors is kept.
 - **Noise from a typical unit.** One of the four anchors is about 3 times noisier than the others in every environment (5.7-7.2 against 1.6-2.5 cm), with errors uncorrelated from one exchange to the next: a noisier radio, not a drifting clock. The noise is fitted on the other three.
 - **Received power saturates at short range.** The DW1000's power estimate stays at about -70 dBm from 0.5 to 1.5 m face to face, so the 1 m level is extrapolated from 1.5-4 m.
 

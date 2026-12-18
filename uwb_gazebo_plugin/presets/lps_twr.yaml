@@ -62,10 +62,12 @@ moving_outlier_min_speed_mps: 0.002
 power_bias_cm_per_db: 0.99
 power_bias_ref_loss_db: 16.6
 
-# Per-anchor offsets at 16.6 dB: -22.5 cm mean, 6.9 cm sd across the 8
-# anchors, stable between flights (train vs held-out correlation 0.99).
-# Drawn once per pair from a uniform with the same mean and sd.
+# Per-anchor offsets at 16.6 dB: 6.9 cm sd across the 8 anchors, stable
+# between flights (train vs held-out correlation 0.99). Drawn once per pair
+# from a uniform with the same sd, centred on zero like every preset (a
+# calibrated system). The measured mean, -22.5 cm, comes from the antenna
+# delays; to reproduce it, use bias_min_cm -34.4 and bias_max_cm -10.5.
 gaussian_noise_mean_cm: 0.0
 apply_pair_bias: true
-bias_min_cm: -34.4
-bias_max_cm: -10.5
+bias_min_cm: -12.0
+bias_max_cm: 12.0

@@ -74,9 +74,11 @@ moving_outlier_min_speed_mps: 0.1
 # to 6 dB (2 m), where the anchor offsets were measured.
 power_bias_cm_per_db: 0.6
 power_bias_ref_loss_db: 6.0
-# Per-anchor offsets at 2 m: -1.2 cm mean, 3.1 cm sd across the 4 anchors.
-# Drawn once per pair from a uniform with the same mean and sd.
+# Per-anchor offsets at 2 m: 3.1 cm sd across the 4 anchors. Drawn once per
+# pair from a uniform with the same sd, centred on zero like every preset (a
+# calibrated system). The measured mean is -1.2 cm (antenna delays already
+# calibrated); to reproduce it, use bias_min_cm -6.6 and bias_max_cm 4.2.
 gaussian_noise_mean_cm: 0.0
 apply_pair_bias: true
-bias_min_cm: -6.6
-bias_max_cm: 4.2
+bias_min_cm: -5.4
+bias_max_cm: 5.4
