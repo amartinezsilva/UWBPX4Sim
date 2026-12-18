@@ -1,0 +1,78 @@
+# UWBGazeboSystem plugin parameters -- "dw3000_twr" preset.
+#
+# STATIC, LINE-OF-SIGHT CALIBRATION ONLY: every recording had the tag and the
+# anchors standing still, with no obstacle on the anchor-tag line. Nothing
+# here is calibrated for moving robots (outliers in motion) or for NLOS.
+#
+# Calibrated from Santamaria-Pedron et al.'s DW1000/DW3000 dataset (Universitat
+# de Valencia; https://doi.org/10.5281/zenodo.21099647, CC BY 4.0): Qorvo
+# DWM3000EVB modules (DW3000, integrated antenna) on tripods at 1.5 m, static,
+# line of sight. Channel 5, 64 MHz PRF, 128-symbol preamble, 6.8 Mbps, STS off,
+# TX power at the EU maximum (0xFEFEFEFE), dynamic power control off. Data:
+# face-to-face ranging at 0.5-5 m, an office lab (46 points, 4 anchors, up to
+# 10 m) and a 60 m corridor (47 points). The logged DS-TWR ranges are corrupted
+# by a firmware bug in t6, so ranges were rebuilt as drift-corrected SS-TWR
+# (t1-t4, clock drift from the poll timestamps); see docs/measurement_model.md.
+# Obstacles weren't part of the data: their parameters are lps_tdoa's,
+# evaluated at channel 5's frequency, and not validated here.
+#
+# Load via the setup GUI's "Plugin Parameters" tab (Preset dropdown), or
+# ./setup_simulator.sh --params dw3000_twr.
+
+uwb_mode: twr
+topic: /uwb_gz_simulator/distances
+ground_truth_topic: /uwb_gz_simulator/distances_ground_truth
+tdoa_topic: /uwb_gz_simulator/tdoa
+tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth
+# Not from the data (logging was slowed by CIR capture): the default rate.
+update_rate_hz: 10.0
+
+# Link budget. Received power falls with n = 1.9-2.2 in the lab, the first
+# 20 m of the corridor and face to face (the whole corridor gives 1.5: it
+# guides the signal). The weakest received exchange was -96 dBm, 35 dB below
+# the 1 m level (-61 dBm): about 56 m in free space.
+path_loss_exponent: 2.0
+max_link_loss_db: 35.0
+# Noise: the median within a link stays at 2-3 cm up to the 35 dB limit; its
+# 90th percentile rises from 3 to about 5 cm. Mild growth from 22 dB (where
+# links start dropping) to 6 cm at 35 dB.
+min_noise_stddev_cm: 3.0
+max_noise_stddev_cm: 6.0
+noise_start_loss_db: 22.0
+noise_end_loss_db: 35.0
+# Dropout: floor from the lab (0.41 % of exchanges under 10 m failed);
+# logistic fitted link by link to every lab and corridor link's success rate
+# against its measured loss, with the blackout point fixed at 35 dB.
+min_dropout_probability: 0.004
+dropout_center_loss_db: 28.0
+dropout_width_db: 2.8
+
+# Obstacles: from lps_tdoa (no NLOS in the data). NLOS dropout on, so
+# obstacles act through the same measured link budget.
+enable_nlos_dropout: true
+nlos_endpoint_margin_m: 0.02
+nlos_min_loss_db: 3.0
+body_shadow_max_loss_db: 10.0
+# Materials: from lps_tdoa, evaluated at channel 5 (6.5 GHz), where their
+# attenuation rates are 1.5-1.9 times channel 2's. Not validated.
+enable_material_attenuation: true
+carrier_frequency_ghz: 6.5
+material_metal_detour_loss_db: 20.0
+enable_dielectric_delay: false
+
+# Static data only: no moving outliers measured.
+moving_outlier_probability: 0.0
+moving_outlier_mean_cm: 25.0
+moving_outlier_min_speed_mps: 0.1
+
+# Received-power bias: 0.6 cm/dB, the weighted mean of the slopes within each
+# environment (corridor +0.81, lab +0.44, face to face -0.46 cm/dB), relative
+# to 6 dB (2 m), where the anchor offsets were measured.
+power_bias_cm_per_db: 0.6
+power_bias_ref_loss_db: 6.0
+# Per-anchor offsets at 2 m: -1.2 cm mean, 3.1 cm sd across the 4 anchors.
+# Drawn once per pair from a uniform with the same mean and sd.
+gaussian_noise_mean_cm: 0.0
+apply_pair_bias: true
+bias_min_cm: -6.6
+bias_max_cm: 4.2

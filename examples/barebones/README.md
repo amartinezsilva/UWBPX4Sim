@@ -30,7 +30,7 @@ Values are in centimetres. The true distances are on `/uwb_gz_simulator/distance
    python3 tools/preset_to_sdf.py eliko_twr
    ```
 
-   The presets are `eliko_twr` (Eliko, TWR), `lps_twr` (Loco Positioning, TWR) and `lps_tdoa` (Loco Positioning, TDOA). Without a preset, the defaults are the Eliko line-of-sight calibration in TWR mode. See the [measurement model](../../docs/measurement_model.md) for every parameter.
+   The presets are `eliko_twr` (Eliko, TWR), `lps_twr` (Loco Positioning, TWR), `lps_tdoa` (Loco Positioning, TDOA) and `dw3000_twr` (Qorvo DW3000, TWR; static line of sight only). Without a preset, the defaults are the Eliko line-of-sight calibration in TWR mode. See the [measurement model](../../docs/measurement_model.md) for every parameter.
 
 2. Add links named `uwb_tag_<id>` and `uwb_anchor_<id>` to your robots, or to a static model for fixed anchors. Ids are integers, unique among tags and unique among anchors. On a moving robot, attach each one with a fixed joint. The `uwb_tag_eliko.stl` and `uwb_anchor_eliko.stl` meshes in [`models/uwb_meshes/`](../../models/uwb_meshes/) are optional, and so are the bars and poles. They are plain `<visual>` cylinders you add to the link yourself, as in [`world.sdf`](world.sdf).
 
