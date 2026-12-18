@@ -187,6 +187,8 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 
 Each preset is checked against real data with the Wasserstein-1 distance (W1, in cm; lower is better) between real and simulated errors. *Raw* compares the errors as they are; *centred* first removes each anchor's (TWR) or anchor pair's (TDOA) median, leaving the noise shape.
 
+In every preset's table, values marked *Assumption* aren't measured on that system's data: they're borrowed from another preset or a datasheet, or are defaults, and the Origin column says which. The preset files mark the same values `ASSUMPTION`.
+
 ### Eliko TWR preset (`eliko_twr`)
 
 Calibrated from the Eliko dataset [8]: two anchors on a UGV ranging to two tags on a DJI Matrice M210, in LOS, with the robots less than 10 m apart. Its range errors, as characterised in [7] (Table I):
@@ -198,7 +200,7 @@ Calibrated from the Eliko dataset [8]: two anchors on a UGV ranging to two tags 
 | 2 / 1 | -0.04 | 9.00 | 8.84 |
 | 2 / 2 | -6.83 | 10.93 | 12.78 |
 
-The spread is just under 12 cm while moving and the mean error averages -1.9 cm, so the preset uses $`\sigma`$ = 12 cm and no bias; individual pairs are offset by up to about 10 cm, which it doesn't reproduce. Beyond the data's 10 m, it follows Eliko's documentation as used in [7]: noise rising to 50 cm at 75 m, dropout from 2 % at 10 m to 90 % at 70 m, and no measurement beyond 75 m (Figure 1). The dataset has no NLOS data, so obstacles use `lps_tdoa`'s material values: treat Eliko NLOS results as uncalibrated.
+The spread is just under 12 cm while moving and the mean error averages -1.9 cm, so the preset uses $`\sigma`$ = 12 cm and no bias; individual pairs are offset by up to about 10 cm, which it doesn't reproduce. Beyond the data's 10 m, it follows Eliko's documentation as used in [7] (*Assumption*): noise rising to 50 cm at 75 m, dropout from 2 % at 10 m to 90 % at 70 m, and no measurement beyond 75 m (Figure 1). The dataset has no NLOS data, so obstacles use `lps_tdoa`'s material values (*Assumption*): treat Eliko NLOS results as uncalibrated.
 
 ### Loco Positioning TDOA preset (`lps_tdoa`)
 
@@ -209,7 +211,9 @@ Calibrated on the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset's
 | `min_noise_stddev_cm` | 4.0 | LOS TDOA spread divided by $`\sqrt 2`$ |
 | `power_bias_cm_per_db` | 0.98 | Fitted on the LOS distance test |
 | `bias_min_cm`, `bias_max_cm` | -3.6, 3.6 | Scatter of the distance test's offsets |
-| `material_metal_detour_loss_db` | 20 | Reproduces the static metal shift |
+| `material_metal_detour_loss_db` | 20 | Reproduces the static metal shift; *Assumption:* not from a standard, tested only on UTIL's objects |
+| Plastic, cardboard and foam properties | built in | *Assumption:* not from a standard, tested only on UTIL's objects |
+| Link budget and long-range shape | as `eliko_twr` | *Assumption:* UTIL's data covers 0.5-6.5 m only |
 | `enable_dielectric_delay` | `false` | Over-predicted the static NLOS shifts |
 | `enable_nlos_dropout` | `false` | Blocked links keep 78-99 % of their sample rate in flight |
 | `moving_outlier_probability`, `moving_outlier_mean_cm` | 0.05, 25 | Fitted on the flights, checked on held-out ones |
@@ -320,7 +324,7 @@ Calibrated from the TWR flights of Pfeiffer et al.'s dataset [2]: a Crazyflie 2.
 | `moving_outlier_min_speed_mps` | 0.002 | Outliers also occur while hovering |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.99, 16.6 | Same fit; $`L_P`$ is the flights' mean loss (6.8 m) |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -12.0, 12.0 | The 8 anchors' offsets: 6.9 cm sd, mean (-22.5 cm) removed |
-| Long-range shape, dropout floor, obstacles, materials | as `lps_tdoa` | Not covered by these flights |
+| Long-range shape, dropout floor, obstacles, materials | as `lps_tdoa` | *Assumption:* not covered by these flights |
 
 The held-out flights were replayed through the plugin along their recorded paths, with the offsets' measured mean still in place: W1 is 3.86 cm raw and 0.96 cm centred, against 1.06 cm raw between two real flights of the same trajectory (Figure 6).
 
@@ -355,7 +359,7 @@ Calibrated from Santamaria-Pedrón et al.'s dataset [9]: Qorvo DWM3000EVB module
 | `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0.0041, 37.5, 4.33 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). Coverage is near 100 % up to 20 m, then a plateau of about 30 % to 60 m along the corridor: the best compromise puts the centre beyond the blackout point |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.6, 6.0 | Mean of the slopes within each environment; $`L_P`$ is 2 m, where the anchor offsets were measured |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -5.4, 5.4 | The 4 anchors' offsets at 2 m: 3.1 cm sd, mean (-1.2 cm) removed |
-| `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | Not covered by the data |
+| `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | *Assumption:* not covered by the data (default rate; no motion; obstacles and materials from `lps_tdoa`) |
 
 The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 13.5 cm raw, 7.6 cm centred, and 1.06 cm for the noise around each link's median (Figure 7).
 
@@ -389,7 +393,7 @@ Calibrated from the DW1000 half of the same dataset [9]: Qorvo DWS1000 shields (
 | `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0, 25.2, 2.14 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). No floor: the lab lost none of 3680 exchanges |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0, 6.0 | None within each anchor (lab -0.15, corridor +0.02 cm/dB, $`r`$ < 0.05) |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -18.9, 18.9 | The 4 anchors' offsets at 2 m: 10.9 cm sd, mean removed |
-| `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | Not covered by the data |
+| `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | *Assumption:* not covered by the data (default rate; no motion; obstacles and materials from `lps_tdoa`) |
 
 The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 4.1 cm raw (the +81 cm removed from the real ranges), 8.3 cm centred per anchor, and 1.32 cm for the noise around each link's median, 0.68 cm without the noisier anchor (Figure 8).
 
@@ -420,8 +424,6 @@ Calibrated from Morón et al.'s dataset [10]: Qorvo DWM1001-DEV boards (DW1000, 
 - **Motion doesn't add noise.** While moving, the noise from one range to the next is 2.5-3.0 cm, the same as standing still; the larger spread along a path changes slowly with position and orientation.
 - **Outliers aren't tied to speed.** About 2 % of ranges read over 30 cm long in Cases II and IV, just as often with the pair standing still, but only with something moving nearby: most likely bodies blocking the line of sight. The plugin's moving outliers follow speed, so they're off.
 
-Values marked *Assumption* aren't measured on this system's data.
-
 | Parameter | Value | Origin |
 | --- | --- | --- |
 | `carrier_frequency_ghz` | 6.5 | Channel 5, from the firmware |
@@ -436,17 +438,16 @@ Values marked *Assumption* aren't measured on this system's data.
 | `update_rate_hz` | 10 | *Assumption:* the default; the data ranges at 7-45 Hz per pair |
 | Obstacles, materials | as `lps_tdoa` at 6.5 GHz | *Assumption:* no NLOS in the data |
 
-Cases I and III were replayed through the plugin (20 replicates, the plugin's own random pair offsets; Figure 9):
+Cases I and III were replayed through the plugin (20 replicates, the plugin's own random pair offsets) and compared as for the other presets. The simulated ranges were rounded to the data's resolution (Case I 18.76 mm, Case III 1 cm), and each case's uncalibrated mean removed from the real ones (+17.3 cm for Case I's pair, +29.0 cm per pair in Case III). W1 is 1.03 cm raw, 1.52 cm centred per anchor, and 0.50 cm for the noise around each link's median (Figure 9).
 
-![DWM1001-DEV static data: error against distance, pair medians and noise](images/dwm1001dev_static.png)
+![DWM1001-DEV static data: noise shape, received-power bias and coverage](images/dwm1001dev_static.png)
 
-*Figure 9: DWM1001-DEV static data against the plugin. Left: Case I's median error against distance, each series' median over 1-16 m removed (beyond 16 m the real distances are nominal). Centre: Case III's pair medians against $`L = 20 \log_{10} d`$, mean removed; simulated pairs from every replicate. Right: Case I's noise against distance, and the share of simulated ranges received.*
+*Figure 9: DWM1001-DEV static data (Cases I and III) against the plugin. Panels as in Figure 7. Real coverage is measured only in Case III (up to 8 m); beyond it, the simulated curve is the assumption above.*
 
-- **The received-power bias matches:** +1.14 real against +1.04 simulated over 1-16 m (Case I), +1.16 against +1.02 across pairs (Case III).
-- **The noise matches:** 2.0-3.1 cm real, 2.6 cm simulated, apart from a few spots (4-12 cm at 6, 8, 11, 13 and 14 m), and 2.52 against 2.58 cm per pair in Case III.
-- **Offsets and a persistent error per position:** pair medians spread by 10.7 cm around the line, against 8.0 cm simulated from the pair offsets alone; the rest, about 7 cm, is the per-position error the plugin doesn't model.
-- **Ranges received match where measured:** 97.4 % real against 97.9 % simulated in Case III. Beyond 10 m the curve is the assumption above: 91 % at 16 m, 48 % at 30 m, 4 % at 50 m simulated.
-- **Beyond 16 m the real bias grows more slowly** than the +1 cm/dB line (9 cm below it on average), which may be the bias saturating, as APS011's curve does [6], but the nominal distances can't confirm it. The preset keeps the line.
+- **The noise matches:** 3.0 cm robust sd, real and simulated (2.8 cm in Case I), apart from a few spots in Case I (6, 8, 11, 13 and 14 m).
+- **The received-power bias matches across radios:** +1.10 cm/dB real against +1.08 simulated within each anchor (Case III). Case I's single pair gives +0.72 against +1.11 over 1-50 m: up to 16 m they agree (+1.14 against +1.04), but beyond it the real bias grows more slowly (9 cm below the line on average). That may be the bias saturating, as APS011's curve does [6], but the nominal distances can't confirm it, so the preset keeps the line.
+- **Offsets and a persistent error per position:** within each anchor, link medians spread by 8.4 cm real against 9.0 cm simulated (Case III), which the random pair offsets account for. Around a single line across all pairs, though, the real medians spread 10.7 cm against 8.0 cm simulated: about 7 cm of per-position error isn't modelled, as for the other presets.
+- **Ranges received match where measured:** 97.3-97.9 % real against 97.8-98.0 % simulated up to 8 m (Case III). Beyond 10 m the curve is the assumption above: 90 % at 15-20 m, 33 % at 30-45 m, 7 % at 45-70 m simulated.
 - **Orientation matters but isn't modelled:** tilting one board 90 degrees (the peer off its antenna's horizontal plane) adds 20-24 cm and 1.5-1.8 times the noise (Case I); turning it in the horizontal plane adds at most 7 cm.
 
 ## Sim-to-real gap

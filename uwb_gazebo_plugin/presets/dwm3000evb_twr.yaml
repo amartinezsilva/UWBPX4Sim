@@ -16,6 +16,8 @@
 # Obstacles weren't part of the data: their parameters are lps_tdoa's,
 # evaluated at channel 5's frequency, and not validated here.
 #
+# Values marked ASSUMPTION aren't measured on this system's data.
+#
 # Load via the setup GUI's "Plugin Parameters" tab (Preset dropdown), or
 # ./setup_simulator.sh --params dwm3000evb_twr.
 
@@ -24,7 +26,7 @@ topic: /uwb_gz_simulator/distances
 ground_truth_topic: /uwb_gz_simulator/distances_ground_truth
 tdoa_topic: /uwb_gz_simulator/tdoa
 tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth
-# Not from the data (logging was slowed by CIR capture): the default rate.
+# ASSUMPTION: the default rate (logging was slowed by CIR capture).
 update_rate_hz: 10.0
 
 # Link budget. Received power falls with n = 1.9-2.2 in the lab, the first
@@ -51,20 +53,20 @@ min_dropout_probability: 0.0041
 dropout_center_loss_db: 37.5
 dropout_width_db: 4.33
 
-# Obstacles: from lps_tdoa (no NLOS in the data). NLOS dropout on, so
+# Obstacles. ASSUMPTION: from lps_tdoa (no NLOS in the data). NLOS dropout on, so
 # obstacles act through the same measured link budget.
 enable_nlos_dropout: true
 nlos_endpoint_margin_m: 0.02
 nlos_min_loss_db: 3.0
 body_shadow_max_loss_db: 10.0
-# Materials: from lps_tdoa, evaluated at channel 5 (6.5 GHz), where their
+# Materials. ASSUMPTION: from lps_tdoa, evaluated at channel 5 (6.5 GHz), where their
 # attenuation rates are 1.5-1.9 times channel 2's. Not validated.
 enable_material_attenuation: true
 carrier_frequency_ghz: 6.5
 material_metal_detour_loss_db: 20.0
 enable_dielectric_delay: false
 
-# Static data only: no moving outliers measured.
+# ASSUMPTION: none (static data only: no moving outliers measured).
 moving_outlier_probability: 0.0
 moving_outlier_mean_cm: 25.0
 moving_outlier_min_speed_mps: 0.1

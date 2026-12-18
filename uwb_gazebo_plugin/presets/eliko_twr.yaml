@@ -5,13 +5,15 @@
 # "UWBPX4Sim: Ultra-Wideband simulator for multi-robot applications"
 # (Robot Meets Ranging workshop, ICRA 2026), Section II-B and Table II.
 # Measured in LOS: sigma ~ 12 cm and ~zero bias at short range (< 10 m);
-# from the datasheet: ~75 m maximum range, ~50 cm noise near it. The
+# ASSUMPTION, from the datasheet: ~75 m maximum range, ~50 cm noise near it. The
 # link-budget parameters below reproduce those points exactly (12 cm up to
 # 15 m, 50 cm at 75 m, 2% dropout up to ~15 m, no measurement beyond 75 m);
 # between them the curves follow the link budget's shape. NLOS is not
 # calibrated by this dataset (it was recorded in LOS): in the absence of an
 # Eliko NLOS calibration, the obstacle and material parameters are UTIL's
 # (lps_tdoa). See docs/measurement_model.md.
+#
+# Values marked ASSUMPTION aren't measured on this system's data.
 #
 # Load via the setup GUI's "Plugin Parameters" tab (Preset dropdown), or
 # ./setup_simulator.sh --params eliko_twr (or pick it from the
@@ -45,16 +47,16 @@ noise_end_loss_db: 37.5
 min_dropout_probability: 0.02
 dropout_center_loss_db: 35.5
 dropout_width_db: 1.4
-# From lps_tdoa (no Eliko NLOS calibration): obstacles add noise
+# ASSUMPTION: from lps_tdoa (no Eliko NLOS calibration): obstacles add noise
 # and bias but don't drop measurements.
 enable_nlos_dropout: true
 
-# Obstacles: from lps_tdoa (no Eliko NLOS calibration).
+# Obstacles. ASSUMPTION: from lps_tdoa (no Eliko NLOS calibration).
 nlos_endpoint_margin_m: 0.02
 nlos_min_loss_db: 3.0
 body_shadow_max_loss_db: 10.0
 
-# Materials: from lps_tdoa (no Eliko NLOS calibration). Tag
+# Materials. ASSUMPTION: from lps_tdoa (no Eliko NLOS calibration). Tag
 # obstacles with <uwb:material> or a "__material_<name>" suffix; untagged ones
 # are the generic material. 4 GHz is DW1000 channel 2: Eliko KIO's FCC grant (FCC ID
 # 2AF2IKIO4) covers 3300-4450 MHz, which only channel 2 fits entirely.

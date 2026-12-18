@@ -15,8 +15,8 @@
 # TDOA spread lands back on UTIL's measured one. Treat this preset as "in
 # the right ballpark for real DW1000 hardware", not an exact calibration.
 #
-# What's real-data-derived vs. carried over from eliko_twr is
-# called out below.
+# Values marked ASSUMPTION aren't measured on this system's data; what's
+# carried over from eliko_twr is called out below.
 
 # Ranging mode: TDOA, matching UTIL's own infrastructure (Bitcraze LPS).
 uwb_mode: tdoa
@@ -29,7 +29,7 @@ update_rate_hz: 10.0
 
 # Link budget and its long-range shape: UTIL's identification dataset only
 # covers 0.5-6.5 m (L < 17 dB), well short of where noise growth or dropout
-# start -- carried over from eliko_twr; not contradicted, just
+# start. ASSUMPTION: carried over from eliko_twr; not contradicted, just
 # not validated here.
 path_loss_exponent: 2.0
 max_link_loss_db: 37.5
@@ -92,6 +92,8 @@ body_shadow_max_loss_db: 10.0
 # was selected on this data, so it still needs out-of-sample confirmation.
 # TDOA error signs depend on which leg is blocked: NLOS on the reference
 # anchor's leg pulls d_ij negative, on the other anchor's leg positive.
+# ASSUMPTION: the 20 dB metal detour loss, and the built-in plastic, cardboard
+# and foam properties, aren't from a standard; tested only on UTIL's objects.
 enable_material_attenuation: true
 carrier_frequency_ghz: 4.0
 material_metal_detour_loss_db: 20.0

@@ -146,14 +146,23 @@ def run(dataset, zip_path: Path, sim_path: Path, figure: Path, *,
     noise row (an anchor the preset's noise wasn't fitted on)."""
     real, real_face, geo = load_real(dataset, zip_path, mean_offset_cm)
     sim, sim_face = load_sim(sim_path, geo)
+    evaluate(real, real_face, sim, sim_face, figure, envs=ENVS, split_anchor=split_anchor)
 
-    env_r = lambda k: k[0]           # noqa: E731
+
+def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_anchor: int | None = None) -> None:
+    """The standard comparison, for any dataset: prints the numbers and saves
+    the three-panel figure (noise shape, received-power bias, coverage).
+
+    real: {(env, point, anchor): {d, err (cm), k, n}}; sim: the same keyed by
+    (env, point, anchor, replicate), as load_sim() returns. A link with n = 0
+    has no measured attempts: its coverage reads "not measured". real_face /
+    sim_face: face-to-face errors {d: [cm]} / {(d, replicate): [cm]}, or empty."""
     anchor_r = lambda k: (k[0], k[2])          # real: per environment and anchor
     anchor_s = lambda k: (k[0], k[2], k[3])    # sim: also per replicate (its own offsets)
 
     print("Error distributions, W1 (cm), real against simulated:")
     print(f"  {'':<9} {'raw':>6} {'centred':>8} {'noise':>6} {'KS':>6} {'noise sd real/sim':>18}")
-    for env in ENVS + ("both",):
+    for env in tuple(envs) + (("both",) if len(envs) > 1 else ()):
         r = {k: v for k, v in real.items() if env == "both" or k[0] == env}
         s = {k: v for k, v in sim.items() if env == "both" or k[0] == env}
         rn, sn = noise(r), noise(s)
@@ -168,24 +177,26 @@ def run(dataset, zip_path: Path, sim_path: Path, figure: Path, *,
               f"{ks_2samp(rn2, sn2).statistic:>6.3f} {robust_sd(rn2):>9.1f} / {robust_sd(sn2):.1f}")
 
     print("\nSpread between positions (link medians, each anchor's median removed), robust sd:")
-    for env in ENVS:
+    for env in envs:
         r = {k: v for k, v in real.items() if k[0] == env}
         s = {k: v for k, v in sim.items() if k[0] == env}
         print(f"  {env:<9} real {robust_sd(between_link(r, anchor_r)):.1f} cm, "
               f"sim {robust_sd(between_link(s, anchor_s)):.1f} cm (not modelled)")
 
     print("\nReceived-power bias within anchor (cm/dB):")
-    for env in ENVS:
+    for env in envs:
         kr = power_slope({k: v for k, v in real.items() if k[0] == env}, anchor_r)[0]
         ks = power_slope({k: v for k, v in sim.items() if k[0] == env}, anchor_s)[0]
         print(f"  {env:<9} real {kr:+.2f}, sim {ks:+.2f}")
     kr, xr, yr = power_slope(real, anchor_r)
     ks, xs, ys = power_slope(sim, anchor_s)
-    print(f"  {'both':<9} real {kr:+.2f}, sim {ks:+.2f}")
+    if len(envs) > 1:
+        print(f"  {'both':<9} real {kr:+.2f}, sim {ks:+.2f}")
 
     # Each replicate has its own anchor-0 offset: the simulated noise is taken
     # around each replicate's median, and the median shown is their mean.
-    print("\nFace to face (anchor 0), error median / noise robust sd (cm):")
+    if real_face:
+        print("\nFace to face (anchor 0), error median / noise robust sd (cm):")
     for d in sorted(real_face):
         r = np.array(real_face[d])
         reps = [np.array(v) for (dd, _), v in sim_face.items() if dd == d]
@@ -194,15 +205,15 @@ def run(dataset, zip_path: Path, sim_path: Path, figure: Path, *,
         print(f"  {d:3.1f} m  real {np.median(r):+6.1f} / {robust_sd(r):3.1f}   sim {s_med:+6.1f} / {s_sd:3.1f}")
 
     bins = [(0, 5), (5, 10), (10, 15), (15, 20), (20, 30), (30, 45), (45, 70)]
-    coverage = {env: [] for env in ENVS}
-    print("\nRanges received by distance:")
-    print(f"  {'dist. (m)':<10}" + "".join(f" {env + ' real':>14} {env + ' sim':>13}" for env in ENVS))
+    coverage = {env: [] for env in envs}
+    print("\nRanges received by distance (- : no links, or attempts not measured):")
+    print(f"  {'dist. (m)':<10}" + "".join(f" {env + ' real':>14} {env + ' sim':>13}" for env in envs))
     for lo, hi in bins:
         row = f"  {lo:>2}-{hi:<7}"
-        for env in ENVS:
+        for env in envs:
             vals = []
             for links in (real, sim):
-                g = [v for k, v in links.items() if k[0] == env and lo <= v["d"] < hi]
+                g = [v for k, v in links.items() if k[0] == env and lo <= v["d"] < hi and v["n"] > 0]
                 vals.append(sum(v["k"] for v in g) / sum(v["n"] for v in g) if g else float("nan"))
             coverage[env].append(vals)
             row += "".join(f" {100 * x:>13.1f}%" if x == x else f" {'-':>14}" for x in vals)
@@ -236,7 +247,7 @@ def run(dataset, zip_path: Path, sim_path: Path, figure: Path, *,
     ax[1].legend()
 
     mid = [(lo + hi) / 2 for lo, hi in bins]
-    for env, marker in zip(ENVS, ("s", "o")):
+    for env, marker in zip(envs, ("s", "o", "^", "D")):
         ax[2].plot(mid, [100 * v[0] for v in coverage[env]], marker + "-", color=real_c, label=f"real, {env}")
         ax[2].plot(mid, [100 * v[1] for v in coverage[env]], marker + "--", color=sim_c, label=f"simulated, {env}")
     ax[2].set_title("Coverage")
