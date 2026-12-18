@@ -4,7 +4,7 @@ New to UWB? Start with [UWB basics](uwb_basics.md), which explains ranging, TWR 
 
 The `UWBGazeboPlugin` system simulates UWB measurements between anchors and tags with a **link budget**. At every update (`update_rate_hz`, 10 Hz by default) it computes, for each tag-anchor link, the excess loss $`L`$ (in dB) from free-space path loss plus every obstacle the line of sight crosses; $`L`$ sets the noise standard deviation $`\sigma`$ and the dropout probability $`p`$. It then publishes a ground truth and a simulated measurement: one link per TWR range, two links per TDOA value. Because distance and obstacles add up in the same dB budget, their relative influence follows from physical magnitudes: doubling the distance costs 6 dB, a 25 cm interior wall about 8 dB, and a 20 cm concrete wall about 20 dB (at 4 GHz).
 
-Parameters are introduced below as `code` next to the symbol they set; all of them are listed in [Parameter reference](#parameter-reference). They live in a preset under `uwb_gazebo_plugin/presets/` (a plain `key: value` file; keys left out use the compiled-in defaults), which `./setup_simulator.sh` syncs into the plugin's block in PX4's `server.config` on every run -- pick one with `--params <name>`, in the setup GUI's "Plugin Parameters" tab, or from the terminal picker. The four shipped presets, one per system and mode, are `eliko_twr` (Eliko TWR, the default under `-y`), `lps_tdoa` (Bitcraze Loco Positioning TDOA, calibrated from the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [1]), `lps_twr` (Loco Positioning TWR, calibrated from flights by Pfeiffer et al. [2]) and `dw3000_twr` (Qorvo DW3000 TWR, static line of sight only, calibrated from Santamaria-Pedrón et al.'s dataset [9]); see [Calibration](#calibration). They are read-only from the GUI: tune one and save it under a new name.
+Parameters are introduced below as `code` next to the symbol they set; all of them are listed in [Parameter reference](#parameter-reference). They live in a preset under `uwb_gazebo_plugin/presets/` (a plain `key: value` file; keys left out use the compiled-in defaults), which `./setup_simulator.sh` syncs into the plugin's block in PX4's `server.config` on every run -- pick one with `--params <name>`, in the setup GUI's "Plugin Parameters" tab, or from the terminal picker. The four shipped presets, one per system and mode, are `eliko_twr` (Eliko TWR, the default under `-y`), `lps_tdoa` (Bitcraze Loco Positioning TDOA, calibrated from the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [1]), `lps_twr` (Loco Positioning TWR, calibrated from flights by Pfeiffer et al. [2]) and `dwm3000evb_twr` (Qorvo DWM3000EVB TWR, DW3000-based, static line of sight only, calibrated from Santamaria-Pedrón et al.'s dataset [9]); see [Calibration](#calibration). They are read-only from the GUI: tune one and save it under a new name.
 
 ## Contents
 
@@ -23,7 +23,7 @@ Parameters are introduced below as `code` next to the symbol they set; all of th
   - [Eliko TWR preset (`eliko_twr`)](#eliko-twr-preset-eliko_twr)
   - [Loco Positioning TDOA preset (`lps_tdoa`)](#loco-positioning-tdoa-preset-lps_tdoa)
   - [Loco Positioning TWR preset (`lps_twr`)](#loco-positioning-twr-preset-lps_twr)
-  - [DW3000 TWR preset (`dw3000_twr`)](#dw3000-twr-preset-dw3000_twr)
+  - [DWM3000EVB TWR preset (`dwm3000evb_twr`)](#dwm3000evb-twr-preset-dwm3000evb_twr)
 - [Sim-to-real gap](#sim-to-real-gap)
 - [Parameter reference](#parameter-reference)
 - [Material table](#material-table)
@@ -335,7 +335,7 @@ The held-out flights were replayed through the plugin along their recorded paths
 
 **Alternatives considered.** Pfeiffer et al.'s mixture model (see [TWR measurement](#twr-measurement)) doesn't fit these flights as published (W1 raw 35 cm): it's centred at +10 cm while the ranges read 19.5 cm short. Refitted, it performs like ours without anchor offsets, and only the per-anchor offsets reproduce the noise around each anchor (W1 centred 1.40 against 2.38 cm). A gamma-shaped excess, noise growing with distance, and a per-anchor spread of noise levels didn't improve the held-out fit, so none was added.
 
-### DW3000 TWR preset (`dw3000_twr`)
+### DWM3000EVB TWR preset (`dwm3000evb_twr`)
 
 **A static, line-of-sight calibration only.** Every recording had the tag and the anchors standing still, with nothing on the anchor-tag line, so nothing in this preset is calibrated for moving robots or for obstacles.
 
@@ -392,7 +392,7 @@ What to keep in mind when moving from the simulator to real hardware. The number
 - The data covers 0.5-10 m. Beyond that, noise, dropout and the received-power bias are extrapolated, and Eliko's curves follow its documentation.
 - The plastic, cardboard and foam properties and the metal detour loss are assumptions, tested only on UTIL's objects.
 - `lps_twr` describes flight: on the ground, the real noise is about 3 cm with almost no outliers.
-- `eliko_twr`, `lps_tdoa` and `lps_twr` are for DW1000-based hardware (Loco, Eliko). `dw3000_twr` covers the DW3000 on channel 5, from static LOS data only. Other radios need their own calibration.
+- `eliko_twr`, `lps_tdoa` and `lps_twr` are for DW1000-based hardware (Loco, Eliko). `dwm3000evb_twr` covers Qorvo's DWM3000EVB (DW3000) on channel 5, from static LOS data only. Other radios need their own calibration.
 
 **In practice:** test estimators with more noise and outliers than the simulation produces, and recalibrate the preset with a LOS distance test and a short flight at the target site.
 

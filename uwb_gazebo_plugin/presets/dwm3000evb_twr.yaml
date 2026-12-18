@@ -1,4 +1,4 @@
-# UWBGazeboSystem plugin parameters -- "dw3000_twr" preset.
+# UWBGazeboSystem plugin parameters -- "dwm3000evb_twr" preset.
 #
 # STATIC, LINE-OF-SIGHT CALIBRATION ONLY: every recording had the tag and the
 # anchors standing still, with no obstacle on the anchor-tag line. Nothing
@@ -17,7 +17,7 @@
 # evaluated at channel 5's frequency, and not validated here.
 #
 # Load via the setup GUI's "Plugin Parameters" tab (Preset dropdown), or
-# ./setup_simulator.sh --params dw3000_twr.
+# ./setup_simulator.sh --params dwm3000evb_twr.
 
 uwb_mode: twr
 topic: /uwb_gz_simulator/distances

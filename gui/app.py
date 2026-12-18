@@ -150,7 +150,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
     # Read-only from the GUI: saving re-renders a preset from PARAM_GROUPS,
     # which would drop their explanatory comments -- tune one, then save it
     # under a new name instead.
-    BUILTIN_PRESETS = frozenset({"eliko_twr", "lps_tdoa", "lps_twr", "dw3000_twr"})
+    BUILTIN_PRESETS = frozenset({"eliko_twr", "lps_tdoa", "lps_twr", "dwm3000evb_twr"})
 
     # (group label, [(key, default)]) -- defines both the canonical write
     # order/section comments for a rendered preset file and the ordered

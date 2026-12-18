@@ -14,7 +14,7 @@ A ready-to-use Ultra-Wideband simulator for relative localization of multi-robot
 
 - **UWB measurement plugin** for Gazebo: two-way ranging (TWR) or time difference of arrival (TDOA), with noise, dropout and bias driven by distance. See [Measurement model](docs/measurement_model.md).
 - **LOS and NLOS links**: obstacles between a tag and an anchor are detected from the world geometry, and the loss through them puts each link in line of sight (LOS) or one of three non-line-of-sight (NLOS) regimes: soft NLOS (biased), hard NLOS (noisier, optionally with more dropouts) or blackout (no measurement). Obstacles can be tagged with a material (concrete, plasterboard, wood, glass, plastic, cardboard, foam or metal), each with its own attenuation; see the [Material table](docs/measurement_model.md#material-table). You can also define [custom materials](docs/measurement_model.md#custom-materials) of your own (uncalibrated).
-- **Calibrated presets**, one per system and mode: `eliko_twr` (Eliko, TWR), `lps_tdoa` (Bitcraze Loco Positioning, TDOA), `lps_twr` (Bitcraze Loco Positioning, TWR) and `dw3000_twr` (Qorvo DW3000, TWR; static LOS only). Tune one and save your own from the setup GUI.
+- **Calibrated presets**, one per system and mode: `eliko_twr` (Eliko, TWR), `lps_tdoa` (Bitcraze Loco Positioning, TDOA), `lps_twr` (Bitcraze Loco Positioning, TWR) and `dwm3000evb_twr` (Qorvo DWM3000EVB, DW3000-based, TWR; static LOS only). Tune one and save your own from the setup GUI.
 - **Multi-robot layouts** from one YAML file: UAVs and UGVs carrying any mix of tags and anchors, plus anchors fixed in the world. Vehicle models and the ROS 2 bridge are generated from it.
 - **Guided setup** with a browser GUI, a one-command **launcher**, and **RViz** showing the robots, transceivers and live UWB links for any layout.
 - **ROS 2 offboard nodes** that fly the UAVs and drive the UGVs along CSV trajectories.
@@ -28,7 +28,7 @@ Each preset is calibrated from a real UWB dataset (details and validation in [Me
 | `eliko_twr` | Eliko identification [1] | Eliko KIO RTLS | TWR | LOS |
 | `lps_tdoa` | UTIL identification dataset [2] | Bitcraze Loco Positioning (DWM1000) | TDOA | LOS and NLOS |
 | `lps_twr` | Pfeiffer et al. UWB dataset [3] | Bitcraze Loco Positioning (DWM1000) | TWR | LOS |
-| `dw3000_twr` | Santamaria-Pedrón et al. CIR dataset [4] | Qorvo DWM3000EVB (DW3000, channel 5) | TWR | Static, LOS only |
+| `dwm3000evb_twr` | Santamaria-Pedrón et al. CIR dataset [4] | Qorvo DWM3000EVB (DW3000, channel 5) | TWR | Static, LOS only |
 
 Pfeiffer et al.'s TDoA flights [3] were also used to test the Loco Positioning TDOA preset on a second installation.
 
