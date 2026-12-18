@@ -27,6 +27,7 @@ def main() -> None:
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else bags.DEFAULT_DIR
     for db in sorted((root / "case_3").glob("*/*.db3")):
         ranges, poses = bags.read(db)
+        poses = {int(b.removeprefix("turtlebot")): ps for b, ps in poses.items()}
         print(f"=== {db.parent.name}: {len(poses)} robots, {len(ranges)} pairs")
         pos = {}
         for k, ps in sorted(poses.items()):

@@ -41,6 +41,7 @@ def pair_medians(root: Path):
     out = []
     for db in sorted((root / "case_3").glob("*/*.db3")):
         ranges, poses = bags.read(db)
+        poses = {int(b.removeprefix("turtlebot")): ps for b, ps in poses.items()}
         pos = {k: [statistics.median(p[c] for p in ps) for c in (1, 2, 3)] for k, ps in poses.items()}
         for (i, j), rs in sorted(ranges.items()):
             d = math.dist(pos[i], pos[j])

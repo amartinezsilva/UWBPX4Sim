@@ -33,7 +33,10 @@ def _range_cdr(blob: bytes) -> float:
 
 
 def read(db: Path):
-    """({(i, j): [(t s, range m)]} with i < j, {robot: [(t s, x, y, z)]})."""
+    """({(i, j): [(t s, range m)]} with i < j, {body: [(t s, x, y, z)]}).
+
+    Bodies are the OptiTrack rigid bodies, by name: "turtlebot<k>" (Cases
+    III-IV), "platform_0<k>" and "uwb_0<k>" (Case II)."""
     from geometry_msgs.msg import PoseStamped        # needs the container's ROS 2
     from rclpy.serialization import deserialize_message
 
@@ -46,7 +49,7 @@ def read(db: Path):
             i, j = int(m[1]), int(m[2])
             if i < j:
                 ranges[(i, j)].append((stamp * 1e-9, _range_cdr(blob)))
-        elif m := re.fullmatch(r"/vrpn_client_node/turtlebot(\d+)/pose", name):
+        elif m := re.fullmatch(r"(?:/vrpn_client_node)?/(turtlebot\d+|platform_\d+|uwb_\d+)(?:/pose)?", name):
             p = deserialize_message(blob, PoseStamped).pose.position
-            poses[int(m[1])].append((stamp * 1e-9, p.x, p.y, p.z))
+            poses[m[1]].append((stamp * 1e-9, p.x, p.y, p.z))
     return dict(ranges), dict(poses)
