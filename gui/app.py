@@ -130,6 +130,31 @@ def validate_layout(layout: dict[str, Any], vehicle_types: list[dict[str, str]])
     return errors
 
 
+def load_preset_systems(index_file: Path) -> list[dict[str, Any]]:
+    """Reads uwb_gazebo_plugin/preset_systems.yaml into
+    [{id, name, chip, presets: [{mode, channel, preset}]}], in file order
+    (so the first channel listed for a mode is its default). A missing or
+    empty index means no system grouping: every preset shows as custom."""
+    if not index_file.is_file():
+        return []
+    with open(index_file) as f:
+        raw = yaml.safe_load(f) or {}
+    systems = []
+    for system_id, entry in raw.items():
+        presets = [
+            {"mode": str(mode), "channel": int(channel), "preset": str(preset)}
+            for mode, channels in (entry.get("presets") or {}).items()
+            for channel, preset in (channels or {}).items()
+        ]
+        systems.append({
+            "id": str(system_id),
+            "name": str(entry.get("name", system_id)),
+            "chip": str(entry.get("chip", "")),
+            "presets": presets,
+        })
+    return systems
+
+
 def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None = None,
                status_file: Path | None = None, px4_dir: Path | None = None) -> Flask:
     app = Flask(__name__, static_folder=str(Path(__file__).parent / "static"), static_url_path="")
@@ -146,11 +171,14 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
     # is given and nothing else has been picked yet -- mirrors
     # setup_simulator.sh's own -y fallback (see select_params_preset there).
     DEFAULT_PRESET_NAME = "eliko_twr"
-    # Hand-written, calibration-annotated presets shipped with the repo.
-    # Read-only from the GUI: saving re-renders a preset from PARAM_GROUPS,
-    # which would drop their explanatory comments -- tune one, then save it
-    # under a new name instead.
-    BUILTIN_PRESETS = frozenset({"eliko_twr", "lps_tdoa", "lps_twr", "dwm3000evb_twr"})
+    # Hand-written, calibration-annotated presets shipped with the repo,
+    # grouped by UWB system (see the index file's header). Read-only from
+    # the GUI: saving re-renders a preset from PARAM_GROUPS, which would drop
+    # their explanatory comments -- tune one, then save it under a new name.
+    PRESET_SYSTEMS = load_preset_systems(uwb_root / "uwb_gazebo_plugin" / "preset_systems.yaml")
+    BUILTIN_PRESETS = frozenset(
+        p["preset"] for s in PRESET_SYSTEMS for p in s["presets"]
+    )
 
     # (group label, [(key, default)]) -- defines both the canonical write
     # order/section comments for a rendered preset file and the ordered
@@ -352,6 +380,17 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
     @app.get("/api/params/presets")
     def list_param_presets():
         return jsonify([{"name": n, "builtin": n in BUILTIN_PRESETS} for n in list_preset_names()])
+
+    @app.get("/api/params/systems")
+    def list_preset_systems():
+        # Only presets whose file exists, and only systems left with one.
+        available = set(list_preset_names())
+        systems = []
+        for s in PRESET_SYSTEMS:
+            presets = [p for p in s["presets"] if p["preset"] in available]
+            if presets:
+                systems.append({**s, "presets": presets})
+        return jsonify(systems)
 
     @app.get("/api/params/presets/<name>")
     def get_param_preset(name: str):

@@ -380,6 +380,11 @@ let currentParamsPreset = null;
 // [{name, builtin}] from /api/params/presets. Built-in presets are
 // read-only (the backend refuses to overwrite them).
 let paramPresets = [];
+// [{id, name, chip, presets: [{mode, channel, preset}]}] from
+// /api/params/systems: the built-in presets, grouped by UWB system. The
+// user picks a system, then a mode and a channel only where the system has
+// more than one; that resolves to one preset file.
+let paramSystems = [];
 // paramValues as last loaded/saved, to tell whether the form has been
 // edited since -- Continue only re-saves a preset when it has.
 let paramValuesSnapshot = "{}";
@@ -467,18 +472,99 @@ function renderParamGroups() {
   });
 }
 
-async function refreshParamPresets(selected) {
-  paramPresets = await api("/api/params/presets");
-  const select = document.getElementById("params-preset");
-  select.innerHTML = "";
-  paramPresets.forEach((p) =>
-    select.appendChild(el("option", { value: p.name, text: p.builtin ? p.name + " (built-in)" : p.name })),
-  );
-  if (selected && paramPresets.some((p) => p.name === selected)) select.value = selected;
+const SYSTEM_PREFIX = "system:";
+const MODE_LABELS = { twr: "TWR", tdoa: "TDOA" };
+
+function selectedSystem() {
+  const value = document.getElementById("params-preset").value;
+  if (!value.startsWith(SYSTEM_PREFIX)) return null;
+  return paramSystems.find((s) => s.id === value.slice(SYSTEM_PREFIX.length)) || null;
 }
 
+function unique(values) {
+  return [...new Set(values)];
+}
+
+// Fills a mode or channel <select>, keeping `keep` selected if it's still
+// offered (else the first option, the default), and shows it only when
+// there's an actual choice to make.
+function fillChoice(selectId, labelId, values, labelOf, keep) {
+  const select = document.getElementById(selectId);
+  select.innerHTML = "";
+  values.forEach((v) => select.appendChild(el("option", { value: String(v), text: labelOf(v) })));
+  if (keep !== undefined && values.map(String).includes(String(keep))) select.value = String(keep);
+  document.getElementById(labelId).hidden = values.length < 2;
+}
+
+function renderChannelChoice(keepChannel) {
+  const system = selectedSystem();
+  const mode = document.getElementById("params-mode").value;
+  const channels = system ? unique(system.presets.filter((p) => p.mode === mode).map((p) => p.channel)) : [];
+  fillChoice("params-channel", "params-channel-label", channels, (c) => "Channel " + c, keepChannel);
+}
+
+function renderModeChoice(keepMode, keepChannel) {
+  const system = selectedSystem();
+  const modes = system ? unique(system.presets.map((p) => p.mode)) : [];
+  fillChoice("params-mode", "params-mode-label", modes, (m) => MODE_LABELS[m] || m, keepMode);
+  renderChannelChoice(keepChannel);
+}
+
+// The preset file the current System / Mode / Channel choice stands for.
+function resolveSelectedPreset() {
+  const system = selectedSystem();
+  if (!system) return document.getElementById("params-preset").value;
+  const mode = document.getElementById("params-mode").value;
+  const channel = document.getElementById("params-channel").value;
+  const match = system.presets.find((p) => p.mode === mode && String(p.channel) === channel);
+  return match ? match.preset : "";
+}
+
+// Shows preset `name` in the System / Mode / Channel controls: its system
+// if it's a built-in one, else the custom entry of that name.
+function showPresetSelection(name) {
+  const select = document.getElementById("params-preset");
+  const system = paramSystems.find((s) => s.presets.some((p) => p.preset === name));
+  if (system) {
+    const entry = system.presets.find((p) => p.preset === name);
+    select.value = SYSTEM_PREFIX + system.id;
+    renderModeChoice(entry.mode, entry.channel);
+    return;
+  }
+  if (name && [...select.options].some((o) => o.value === name)) select.value = name;
+  renderModeChoice();
+}
+
+async function refreshParamPresets(selected) {
+  [paramPresets, paramSystems] = await Promise.all([api("/api/params/presets"), api("/api/params/systems")]);
+  const select = document.getElementById("params-preset");
+  select.innerHTML = "";
+  if (paramSystems.length) {
+    const group = el("optgroup", { label: "UWB systems (built-in)" });
+    paramSystems.forEach((s) =>
+      group.appendChild(el("option", { value: SYSTEM_PREFIX + s.id, text: s.chip ? s.name + " (" + s.chip + ")" : s.name })),
+    );
+    select.appendChild(group);
+  }
+  // Presets not grouped under a system: the user's own (and any built-in
+  // one missing from the systems index, so it stays reachable).
+  const grouped = new Set(paramSystems.flatMap((s) => s.presets.map((p) => p.preset)));
+  const others = paramPresets.filter((p) => !grouped.has(p.name));
+  if (others.length) {
+    const group = el("optgroup", { label: "Custom presets" });
+    others.forEach((p) =>
+      group.appendChild(el("option", { value: p.name, text: p.builtin ? p.name + " (built-in)" : p.name })),
+    );
+    select.appendChild(group);
+  }
+  showPresetSelection(selected);
+}
+
+document.getElementById("params-preset").addEventListener("change", () => renderModeChoice());
+document.getElementById("params-mode").addEventListener("change", () => renderChannelChoice());
+
 document.getElementById("params-load").addEventListener("click", async () => {
-  const name = document.getElementById("params-preset").value;
+  const name = resolveSelectedPreset();
   if (!name) return;
   try {
     paramValues = await api("/api/params/presets/" + encodeURIComponent(name));
