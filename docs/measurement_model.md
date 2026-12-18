@@ -4,7 +4,7 @@ New to UWB? Start with [UWB basics](uwb_basics.md), which explains ranging, TWR 
 
 The `UWBGazeboPlugin` system simulates UWB measurements between anchors and tags with a **link budget**. At every update (`update_rate_hz`, 10 Hz by default) it computes, for each tag-anchor link, the excess loss $`L`$ (in dB) from free-space path loss plus every obstacle the line of sight crosses; $`L`$ sets the noise standard deviation $`\sigma`$ and the dropout probability $`p`$. It then publishes a ground truth and a simulated measurement: one link per TWR range, two links per TDOA value. Because distance and obstacles add up in the same dB budget, their relative influence follows from physical magnitudes: doubling the distance costs 6 dB, a 25 cm interior wall about 8 dB, and a 20 cm concrete wall about 20 dB (at 4 GHz).
 
-Parameters are introduced below as `code` next to the symbol they set; all of them are listed in [Parameter reference](#parameter-reference). They live in a preset under `uwb_gazebo_plugin/presets/` (a plain `key: value` file; keys left out use the compiled-in defaults), which `./setup_simulator.sh` syncs into the plugin's block in PX4's `server.config` on every run -- pick one with `--params <name>`, in the setup GUI's "Plugin Parameters" tab, or from the terminal picker. The four shipped presets, one per system and mode, are `eliko_twr` (Eliko TWR, the default under `-y`), `lps_tdoa` (Bitcraze Loco Positioning TDOA, calibrated from the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [1]), `lps_twr` (Loco Positioning TWR, calibrated from flights by Pfeiffer et al. [2]) and `dwm3000evb_twr` (Qorvo DWM3000EVB TWR, DW3000-based, static line of sight only, calibrated from Santamaria-Pedrón et al.'s dataset [9]); see [Calibration](#calibration). They are read-only from the GUI: tune one and save it under a new name.
+Parameters are introduced below as `code` next to the symbol they set; all of them are listed in [Parameter reference](#parameter-reference). They live in a preset under `uwb_gazebo_plugin/presets/` (a plain `key: value` file; keys left out use the compiled-in defaults), which `./setup_simulator.sh` syncs into the plugin's block in PX4's `server.config` on every run -- pick one with `--params <name>`, in the setup GUI's "Plugin Parameters" tab, or from the terminal picker. The five shipped presets, one per system and mode, are `eliko_twr` (Eliko TWR, the default under `-y`), `lps_tdoa` (Bitcraze Loco Positioning TDOA, calibrated from the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [1]), `lps_twr` (Loco Positioning TWR, calibrated from flights by Pfeiffer et al. [2]), `dwm3000evb_twr` (Qorvo DWM3000EVB TWR, DW3000-based) and `dws1000_twr` (Qorvo DWS1000 TWR, DW1000-based), both static line of sight only and calibrated from Santamaria-Pedrón et al.'s dataset [9]; see [Calibration](#calibration). They are read-only from the GUI: tune one and save it under a new name.
 
 ## Contents
 
@@ -24,6 +24,7 @@ Parameters are introduced below as `code` next to the symbol they set; all of th
   - [Loco Positioning TDOA preset (`lps_tdoa`)](#loco-positioning-tdoa-preset-lps_tdoa)
   - [Loco Positioning TWR preset (`lps_twr`)](#loco-positioning-twr-preset-lps_twr)
   - [DWM3000EVB TWR preset (`dwm3000evb_twr`)](#dwm3000evb-twr-preset-dwm3000evb_twr)
+  - [DWS1000 TWR preset (`dws1000_twr`)](#dws1000-twr-preset-dws1000_twr)
 - [Sim-to-real gap](#sim-to-real-gap)
 - [Parameter reference](#parameter-reference)
 - [Material table](#material-table)
@@ -367,6 +368,42 @@ The same geometry was replayed through the plugin (all points, 20 seeds): W1 is 
 - **A persistent error per position isn't modelled:** link medians spread by 9.9 cm around each anchor's, against 4.7 cm simulated. It dominates the centred W1. The lab also reads about 13 cm shorter than the corridor at similar losses.
 - **Coverage matches in the lab** (97.5-99.3 % simulated against 99.5-99.7 % real), but the real corridor carries the signal farther, because it guides it: power falls with $`n \approx`$ 1.5 there. At 20-30 m, 71 % of ranges arrive against 50 % simulated, and beyond 45 m 35 % against 2 %. The preset describes free-space propagation.
 
+### DWS1000 TWR preset (`dws1000_twr`)
+
+**A static, line-of-sight calibration only**, like `dwm3000evb_twr`: nothing in this preset is calibrated for moving robots or for obstacles.
+
+Calibrated from the DW1000 half of the same dataset [9]: Qorvo DWS1000 shields (DW1000, integrated antennas) driven by the same ESP32, recorded in the same lab and corridor, at the same points and with the same settings: channel 5, 64 MHz PRF, 128-symbol preamble, 6.8 Mbps, at the EU's maximum transmit power. The ranges are the logged DS-TWR timestamps ($`t_1`$ to $`t_6`$), which the DW3000's firmware bug doesn't affect; no exchange is more than 1 m from its link's median, so none was excluded. The scripts are in [`tools/calibration/dws1000/`](../tools/calibration/dws1000/).
+
+- **Offsets: only their spread.** Every range reads about +81 cm long (+69 to +93 cm by anchor at 2 m), consistent with antenna delays left at their defaults. A user of this hardware would calibrate them, so the preset centres the offsets on zero and keeps only their spread between anchors.
+- **Noise from a typical unit.** One of the four anchors is about 3 times noisier than the others in every environment (5.7-7.2 against 1.6-2.5 cm), with errors uncorrelated from one exchange to the next: a noisier radio, not a drifting clock. The noise is fitted on the other three.
+- **Received power saturates at short range.** The DW1000's power estimate stays at about -70 dBm from 0.5 to 1.5 m face to face, so the 1 m level is extrapolated from 1.5-4 m.
+
+| Parameter | Value | Origin |
+| --- | --- | --- |
+| `carrier_frequency_ghz` | 6.5 | Channel 5 |
+| `path_loss_exponent` | 2.0 | Received power falls with $`n`$ = 1.9 over the corridor's first 20 m, and like free space face to face from 1.5 to 4 m |
+| `max_link_loss_db` | 30.5 | Weakest received exchange: -98.2 dBm, 30.5 dB below the 1 m level (-67.6 dBm) |
+| `min_noise_stddev_cm` | 2.0 | Noise within a link, three of the four anchors: 1.6-2.3 cm at every loss |
+| `max_noise_stddev_cm`, `noise_start_loss_db`, `noise_end_loss_db` | 3, 22, 30.5 | The noise barely grows: 3.1 cm beyond 30 dB (2 links) |
+| `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0, 25.2, 2.14 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). No floor: the lab lost none of 3680 exchanges |
+| `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0, 6.0 | None within each anchor (lab -0.15, corridor +0.02 cm/dB, $`r`$ < 0.05) |
+| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -18.9, 18.9 | The 4 anchors' offsets at 2 m: 10.9 cm sd, mean removed |
+| `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | Not covered by the data |
+
+The dropout curve is fitted against the loss the plugin computes from distance, $`L = 20 \log_{10} d`$, so that links that received nothing count too; `dwm3000evb_twr`'s was fitted against the measured loss.
+
+The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 4.1 cm raw (the +81 cm removed from the real ranges), 8.3 cm centred per anchor, and 1.31 cm for the noise around each link's median, 0.68 cm without the noisier anchor (Figure 8).
+
+![DWS1000 static data: noise shape, received-power bias and coverage](images/dws1000_static.png)
+
+*Figure 8: DWS1000 static data against the plugin, all four anchors. Panels as in Figure 7.*
+
+- **The noise matches:** 2.0 cm robust std, real and simulated, without the noisier anchor. With it, the real distribution has wider tails.
+- **No received-power bias**, real (+0.04 cm/dB) or simulated, unlike the DWM3000EVB (+0.6) and Loco (+0.99) on the same kind of data: the bias belongs to each system, not to the chip.
+- **A persistent error per position isn't modelled:** link medians spread by 8.8 cm (lab) and 10.9 cm (corridor) around each anchor's. It dominates the centred W1.
+- **A short-range bias isn't modelled:** face to face, the error goes from -8.8 cm at 0.5 m to +6.5 cm at 1.5-2 m and back to -1.6 cm at 5 m. It looks like the DW1000's range bias at strong signals [6], but the power estimate saturates there, so the data can't confirm it.
+- **Coverage matches up to 10 m and beyond 20 m** (lab 97.5-99.8 % simulated against 100 % real; corridor 20-30 m 20.9 % against 23.3 %), but is over-predicted at 10-20 m (60-88 % against 47-73 %): the logistic compromises between the drop at 12-20 m and the corridor's long tail, which carries a few ranges to 59 m.
+
 ## Sim-to-real gap
 
 What to keep in mind when moving from the simulator to real hardware. The numbers come from [Calibration](#calibration).
@@ -392,7 +429,7 @@ What to keep in mind when moving from the simulator to real hardware. The number
 - The data covers 0.5-10 m. Beyond that, noise, dropout and the received-power bias are extrapolated, and Eliko's curves follow its documentation.
 - The plastic, cardboard and foam properties and the metal detour loss are assumptions, tested only on UTIL's objects.
 - `lps_twr` describes flight: on the ground, the real noise is about 3 cm with almost no outliers.
-- `eliko_twr`, `lps_tdoa` and `lps_twr` are for DW1000-based hardware (Loco, Eliko). `dwm3000evb_twr` covers Qorvo's DWM3000EVB (DW3000) on channel 5, from static LOS data only. Other radios need their own calibration.
+- `eliko_twr`, `lps_tdoa` and `lps_twr` are for DW1000-based hardware on channel 2 (Loco, Eliko). `dws1000_twr` (DW1000) and `dwm3000evb_twr` (DW3000) cover Qorvo's boards on channel 5, from static LOS data only. Other systems need their own calibration.
 
 **In practice:** test estimators with more noise and outliers than the simulation produces, and recalibrate the preset with a LOS distance test and a short flight at the target site.
 
