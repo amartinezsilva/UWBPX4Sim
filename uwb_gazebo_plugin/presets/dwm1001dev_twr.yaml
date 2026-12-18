@@ -1,0 +1,84 @@
+# UWBGazeboSystem plugin parameters -- "dwm1001dev_twr" preset.
+#
+# LINE-OF-SIGHT, STATIC AND SLOW GROUND MOTION ONLY: one pair at fixed
+# distances (1-50 m), eight Turtlebots standing still or driving (up to
+# 0.5 m/s), and a platform carried at 1.0 m (up to about 1 m/s). Nothing here
+# is calibrated for flight or for obstacles.
+#
+# Calibrated from Morón et al.'s dataset (TIERS, University of Turku;
+# https://github.com/TIERS/uwb-relative-localization-dataset, MIT licence):
+# Qorvo DWM1001-DEV boards (DW1000, on-board antenna) with TIERS's ToF
+# firmware. Radio settings from the authors' public firmware
+# (https://github.com/TIERS/dynamic-uwb-firmware, assumed to be the one used):
+# channel 5, 64 MHz PRF, 128-symbol preamble, 6.8 Mbps, SS-TWR with drift
+# correction, the same fixed antenna delays on every unit, TX power at the
+# chip's default. Ranges only (no timestamps or received power); OptiTrack
+# ground truth. Scripts: tools/calibration/dwm1001dev/.
+#
+# Values marked ASSUMPTION aren't measured on this system's data.
+#
+# Load via the setup GUI's "Plugin Parameters" tab (System dropdown), or
+# ./setup_simulator.sh --params dwm1001dev_twr.
+
+uwb_mode: twr
+topic: /uwb_gz_simulator/distances
+ground_truth_topic: /uwb_gz_simulator/distances_ground_truth
+tdoa_topic: /uwb_gz_simulator/tdoa
+tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth
+# ASSUMPTION: the default rate. The data ranges at 7-45 Hz per pair,
+# depending on how many pairs share the ranging sequence.
+update_rate_hz: 10.0
+
+# Link budget. ASSUMPTION: n = 2 (free space), as for dws1000_twr: the data
+# has no received power to measure it. ASSUMPTION: the link closes at 35 dB
+# (56 m), just beyond Case I's 50 m, the farthest distance where ranges still
+# arrive (34 dB demonstrated).
+path_loss_exponent: 2.0
+max_link_loss_db: 35.0
+# Noise (02, 05, 06): 2.5-3.0 cm, flat from 1 to 50 m, the same static and
+# while moving (short-term noise). No growth before the link closes.
+min_noise_stddev_cm: 2.6
+max_noise_stddev_cm: 2.6
+noise_start_loss_db: 22.0
+noise_end_loss_db: 35.0
+# Dropout. Floor (05, 06): 1-3.5 % of rounds missed at up to 10 m.
+# ASSUMPTION: centre and width from dws1000_twr's curve (same chip and
+# channel), moved so its blackout lands at max_link_loss_db: 3 % dropped at
+# 10 m, 18 % at 20 m, 53 % at 30 m, 96 % at 50 m. Failed attempts aren't
+# logged beyond 10 m, so only "some ranges arrive at 50 m" is measured.
+min_dropout_probability: 0.02
+dropout_center_loss_db: 29.7
+dropout_width_db: 2.14
+
+# Obstacles. ASSUMPTION: from lps_tdoa (no NLOS in the data). NLOS dropout on,
+# so obstacles act through the same link budget.
+enable_nlos_dropout: true
+nlos_endpoint_margin_m: 0.02
+nlos_min_loss_db: 3.0
+body_shadow_max_loss_db: 10.0
+# Materials. ASSUMPTION: from lps_tdoa, evaluated at channel 5 (6.5 GHz).
+enable_material_attenuation: true
+carrier_frequency_ghz: 6.5
+material_metal_detour_loss_db: 20.0
+enable_dielectric_delay: false
+
+# Moving outliers (05, 06): off. About 2 % of ranges read over 30 cm long
+# while something moved nearby, but just as often with the pair standing
+# still: they don't follow speed, so this term doesn't describe them.
+moving_outlier_probability: 0.0
+moving_outlier_mean_cm: 25.0
+moving_outlier_min_speed_mps: 0.1
+
+# Received-power bias (02, 04): +1.0 cm/dB against 20 log10(d) (Case I
+# +1.03, one pair; Case III +0.94, eight radios), relative to 6 dB (2 m).
+power_bias_cm_per_db: 1.0
+power_bias_ref_loss_db: 6.0
+# Pair offsets (04): the sum of two radios' offsets, 8.0 cm sd across pairs
+# (radios: 5.7 cm sd). Drawn once per pair from a uniform with the same sd,
+# centred on zero like every preset (a calibrated system). The measured mean,
+# +29 cm per pair at 2 m, comes from the firmware's fixed antenna delays; to
+# reproduce it, use bias_min_cm 15.1 and bias_max_cm 42.9.
+gaussian_noise_mean_cm: 0.0
+apply_pair_bias: true
+bias_min_cm: -13.9
+bias_max_cm: 13.9

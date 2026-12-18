@@ -4,7 +4,7 @@ New to UWB? Start with [UWB basics](uwb_basics.md), which explains ranging, TWR 
 
 The `UWBGazeboPlugin` system simulates UWB measurements between anchors and tags with a **link budget**. At every update (`update_rate_hz`, 10 Hz by default) it computes, for each tag-anchor link, the excess loss $`L`$ (in dB) from free-space path loss plus every obstacle the line of sight crosses; $`L`$ sets the noise standard deviation $`\sigma`$ and the dropout probability $`p`$. It then publishes a ground truth and a simulated measurement: one link per TWR range, two links per TDOA value. Because distance and obstacles add up in the same dB budget, their relative influence follows from physical magnitudes: doubling the distance costs 6 dB, a 25 cm interior wall about 8 dB, and a 20 cm concrete wall about 20 dB (at 4 GHz).
 
-Parameters are introduced below as `code` next to the symbol they set; all of them are listed in [Parameter reference](#parameter-reference). They live in a preset under `uwb_gazebo_plugin/presets/` (a plain `key: value` file; keys left out use the compiled-in defaults), which `./setup_simulator.sh` syncs into the plugin's block in PX4's `server.config` on every run -- pick one with `--params <name>`, in the setup GUI's "Plugin Parameters" tab, or from the terminal picker. The five shipped presets, one per system and mode, are `eliko_twr` (Eliko TWR, the default under `-y`), `lps_tdoa` (Bitcraze Loco Positioning TDOA, calibrated from the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [1]), `lps_twr` (Loco Positioning TWR, calibrated from flights by Pfeiffer et al. [2]), `dwm3000evb_twr` (Qorvo DWM3000EVB TWR, DW3000-based) and `dws1000_twr` (Qorvo DWS1000 TWR, DW1000-based), both static line of sight only and calibrated from Santamaria-Pedrón et al.'s dataset [9]; see [Calibration](#calibration). They are read-only from the GUI: tune one and save it under a new name.
+Parameters are introduced below as `code` next to the symbol they set; all of them are listed in [Parameter reference](#parameter-reference). They live in a preset under `uwb_gazebo_plugin/presets/` (a plain `key: value` file; keys left out use the compiled-in defaults), which `./setup_simulator.sh` syncs into the plugin's block in PX4's `server.config` on every run -- pick one with `--params <name>`, in the setup GUI's "Plugin Parameters" tab, or from the terminal picker. The six shipped presets, one per system and mode, are `eliko_twr` (Eliko TWR, the default under `-y`), `lps_tdoa` (Bitcraze Loco Positioning TDOA, calibrated from the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [1]), `lps_twr` (Loco Positioning TWR, calibrated from flights by Pfeiffer et al. [2]), `dwm3000evb_twr` (Qorvo DWM3000EVB TWR, DW3000-based) and `dws1000_twr` (Qorvo DWS1000 TWR, DW1000-based), both static line of sight only and calibrated from Santamaria-Pedrón et al.'s dataset [9], and `dwm1001dev_twr` (Qorvo DWM1001-DEV TWR, DW1000-based, line of sight, static and slow ground motion only, calibrated from Morón et al.'s dataset [10]); see [Calibration](#calibration). They are read-only from the GUI: tune one and save it under a new name.
 
 ## Contents
 
@@ -25,6 +25,7 @@ Parameters are introduced below as `code` next to the symbol they set; all of th
   - [Loco Positioning TWR preset (`lps_twr`)](#loco-positioning-twr-preset-lps_twr)
   - [DWM3000EVB TWR preset (`dwm3000evb_twr`)](#dwm3000evb-twr-preset-dwm3000evb_twr)
   - [DWS1000 TWR preset (`dws1000_twr`)](#dws1000-twr-preset-dws1000_twr)
+  - [DWM1001-DEV TWR preset (`dwm1001dev_twr`)](#dwm1001-dev-twr-preset-dwm1001dev_twr)
 - [Sim-to-real gap](#sim-to-real-gap)
 - [Parameter reference](#parameter-reference)
 - [Material table](#material-table)
@@ -402,6 +403,52 @@ The same geometry was replayed through the plugin (all points, 20 replicates, ea
 - **A short-range bias isn't modelled:** face to face, the error goes from -8.8 cm at 0.5 m to +6.5 cm at 1.5-2 m and back to -1.6 cm at 5 m. It looks like the DW1000's range bias at strong signals [6], but the power estimate saturates there, so the data can't confirm it.
 - **Coverage matches up to 10 m and beyond 20 m** (lab 97.5-99.8 % simulated against 100 % real; corridor 20-30 m 20.9 % against 23.3 %), but is over-predicted at 10-20 m (60-88 % against 47-73 %): the logistic compromises between the drop at 12-20 m and the corridor's long tail, which carries a few ranges to 59 m.
 
+### DWM1001-DEV TWR preset (`dwm1001dev_twr`)
+
+**Line of sight, static and slow ground motion only.** One pair at fixed distances, Turtlebots standing still or driving at up to 0.5 m/s, and a platform carried at 1.0 m at up to about 1 m/s. Nothing in this preset is calibrated for flight or for obstacles.
+
+Calibrated from Morón et al.'s dataset [10]: Qorvo DWM1001-DEV boards (DW1000, on-board antenna) running TIERS's ToF firmware. The dataset gives ranges only, without timestamps or received power, with OptiTrack ground truth. Its radio settings come from the authors' public firmware, assumed to be the one used: channel 5 (6.5 GHz), 64 MHz PRF, 128-symbol preamble, 6.8 Mbps, SS-TWR with the clock drift corrected from the carrier integrator, the same fixed antenna delays on every unit, and the transmit power at the chip's default. The scripts are in [`tools/calibration/dwm1001dev/`](../tools/calibration/dwm1001dev/). Four of its five experiments are public:
+
+| Case | Experiment | Used for |
+| --- | --- | --- |
+| I | One pair, static, facing each other and rotated about three axes, 1-16 m with OptiTrack and 18-50 m with nominal distances only (good to about 9 cm), about 100 ranges per setting | Noise and bias against distance; the effect of orientation (not modelled yet) |
+| II | Two nodes on a platform carried at 1.0 m, ranging with four static nodes, 16 runs | Noise, outliers and missed rounds while moving |
+| III | Eight Turtlebots standing still, all ranging with all, three layouts, 1-8 m | Offsets per radio, received-power bias |
+| IV | Seven tracked Turtlebots, some driving, all ranging with all, three runs | Noise, outliers and missed rounds between moving robots |
+
+- **Offsets: only their spread.** Each radio reads +9 to +24 cm long at 2 m (Case III), from the firmware's fixed antenna delays, so pairs read +29 cm long on average. As in every preset, the offsets are centred on zero and only their spread is kept.
+- **Motion doesn't add noise.** While moving, the noise from one range to the next is 2.5-3.0 cm, the same as standing still; the larger spread along a path changes slowly with position and orientation.
+- **Outliers aren't tied to speed.** About 2 % of ranges read over 30 cm long in Cases II and IV, just as often with the pair standing still, but only with something moving nearby: most likely bodies blocking the line of sight. The plugin's moving outliers follow speed, so they're off.
+
+Values marked *Assumption* aren't measured on this system's data.
+
+| Parameter | Value | Origin |
+| --- | --- | --- |
+| `carrier_frequency_ghz` | 6.5 | Channel 5, from the firmware |
+| `path_loss_exponent` | 2.0 | *Assumption:* free space, as for `dws1000_twr`; the data has no received power |
+| `max_link_loss_db` | 35 | *Assumption:* just beyond 50 m, the farthest distance where ranges still arrive (Case I: 34 dB) |
+| `min_noise_stddev_cm`, `max_noise_stddev_cm` | 2.6, 2.6 | Flat from 1 to 50 m, static and moving (2.5-3.0 cm) |
+| `min_dropout_probability` | 0.02 | 1-3.5 % of rounds missed at up to 10 m (Cases II, IV) |
+| `dropout_center_loss_db`, `dropout_width_db` | 29.7, 2.14 | *Assumption:* `dws1000_twr`'s curve (same chip and channel), moved so its blackout lands at `max_link_loss_db`. Failed attempts aren't logged beyond 10 m |
+| `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 1.0, 6.0 | Case I +1.03 (one pair, 1-16 m), Case III +0.94 (eight radios) |
+| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -13.9, 13.9 | Pair offsets: 8.0 cm sd, mean (+29 cm) removed |
+| `moving_outlier_probability` | 0 | Outliers don't follow speed (Cases II, IV) |
+| `update_rate_hz` | 10 | *Assumption:* the default; the data ranges at 7-45 Hz per pair |
+| Obstacles, materials | as `lps_tdoa` at 6.5 GHz | *Assumption:* no NLOS in the data |
+
+Cases I and III were replayed through the plugin (20 replicates, the plugin's own random pair offsets; Figure 9):
+
+![DWM1001-DEV static data: error against distance, pair medians and noise](images/dwm1001dev_static.png)
+
+*Figure 9: DWM1001-DEV static data against the plugin. Left: Case I's median error against distance, each series' median over 1-16 m removed (beyond 16 m the real distances are nominal). Centre: Case III's pair medians against $`L = 20 \log_{10} d`$, mean removed; simulated pairs from every replicate. Right: Case I's noise against distance, and the share of simulated ranges received.*
+
+- **The received-power bias matches:** +1.14 real against +1.04 simulated over 1-16 m (Case I), +1.16 against +1.02 across pairs (Case III).
+- **The noise matches:** 2.0-3.1 cm real, 2.6 cm simulated, apart from a few spots (4-12 cm at 6, 8, 11, 13 and 14 m), and 2.52 against 2.58 cm per pair in Case III.
+- **Offsets and a persistent error per position:** pair medians spread by 10.7 cm around the line, against 8.0 cm simulated from the pair offsets alone; the rest, about 7 cm, is the per-position error the plugin doesn't model.
+- **Ranges received match where measured:** 97.4 % real against 97.9 % simulated in Case III. Beyond 10 m the curve is the assumption above: 91 % at 16 m, 48 % at 30 m, 4 % at 50 m simulated.
+- **Beyond 16 m the real bias grows more slowly** than the +1 cm/dB line (9 cm below it on average), which may be the bias saturating, as APS011's curve does [6], but the nominal distances can't confirm it. The preset keeps the line.
+- **Orientation matters but isn't modelled:** tilting one board 90 degrees (the peer off its antenna's horizontal plane) adds 20-24 cm and 1.5-1.8 times the noise (Case I); turning it in the horizontal plane adds at most 7 cm.
+
 ## Sim-to-real gap
 
 What to keep in mind when moving from the simulator to real hardware. The numbers come from [Calibration](#calibration).
@@ -427,7 +474,7 @@ What to keep in mind when moving from the simulator to real hardware. The number
 - The data covers 0.5-10 m. Beyond that, noise, dropout and the received-power bias are extrapolated, and Eliko's curves follow its documentation.
 - The plastic, cardboard and foam properties and the metal detour loss are assumptions, tested only on UTIL's objects.
 - `lps_twr` describes flight: on the ground, the real noise is about 3 cm with almost no outliers.
-- `eliko_twr`, `lps_tdoa` and `lps_twr` are for DW1000-based hardware on channel 2 (Loco, Eliko). `dws1000_twr` (DW1000) and `dwm3000evb_twr` (DW3000) cover Qorvo's boards on channel 5, from static LOS data only. Other systems need their own calibration.
+- `eliko_twr`, `lps_tdoa` and `lps_twr` are for DW1000-based hardware on channel 2 (Loco, Eliko). `dws1000_twr` (DW1000) and `dwm3000evb_twr` (DW3000) cover Qorvo's boards on channel 5, from static LOS data only, and `dwm1001dev_twr` (DW1000) the DWM1001-DEV on channel 5, from static and slow ground-motion LOS data. Other systems need their own calibration.
 
 **In practice:** test estimators with more noise and outliers than the simulation produces, and recalibrate the preset with a LOS distance test and a short flight at the target site.
 
@@ -541,3 +588,4 @@ Things to know:
 7. A. Martínez-Silva, D. Alejo, L. Merino, F. Caballero, "UWBPX4Sim: Ultra-Wideband simulator for multi-robot applications", Robot Meets Ranging workshop, ICRA 2026.
 8. A. Martínez-Silva, D. Alejo, L. Merino, F. Caballero, "Radio-based Multi-Robot Odometry and Relative Localization", *IEEE ICRA*, 2026, pp. 17557–17564. https://doi.org/10.1109/ICRA57385.2026.11696767. Data: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/KNKWMJ
 9. J. C. Santamaria-Pedrón, R. Berkvens, C. Reaño, J. J. Pérez-Solano, J. Torres-Sospedra, "Performance Evaluation of UWB in Indoor Environments: CIR and Coverage Analysis", *IEEE SENSORS*, 2026 (to appear). Data: https://doi.org/10.5281/zenodo.21099647
+10. P. Torrico Morón, S. Salimpour, L. Fu, X. Yu, J. Peña Queralta, T. Westerlund, "Benchmarking UWB-Based Infrastructure-Free Positioning and Multi-Robot Relative Localization: Dataset and Characterization", *IEEE Sensors Applications Symposium (SAS)*, 2023. Data: https://github.com/TIERS/uwb-relative-localization-dataset
