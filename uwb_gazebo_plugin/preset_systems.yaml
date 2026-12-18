@@ -31,6 +31,12 @@ loco_positioning:
     twr: {2: lps_twr}
     tdoa: {2: lps_tdoa}
 
+qorvo_dwm1001dev:
+  name: Qorvo DWM1001-DEV (TIERS ToF firmware)
+  chip: DW1000
+  presets:
+    twr: {5: dwm1001dev_twr}
+
 qorvo_dws1000:
   name: Qorvo DWS1000
   chip: DW1000
