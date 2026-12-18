@@ -1,0 +1,44 @@
+# Built-in plugin-parameter presets, grouped by UWB system.
+#
+# One preset per system and ranging mode. A system is a specific product
+# (board, antennas, firmware), named with the chip it's based on: two systems
+# on the same chip get separate presets, since their hardware differs. All the
+# datasets recorded on one system and mode inform its single preset. Within a
+# mode, a system can have one preset per radio channel it was calibrated on.
+#
+# The setup GUI shows one entry per system, a mode choice only when a system
+# has more than one, and a channel choice only when a mode has more than one;
+# the first channel listed is the default. The selection resolves to one
+# preset file under presets/, so the plugin always receives a flat parameter
+# set, and ./setup_simulator.sh --params <preset> keeps working by file name.
+#
+# Every preset listed here is read-only in the GUI (tune one, then save it
+# under a new name). Presets under presets/ that aren't listed here are the
+# user's own, shown separately.
+#
+# Format: <system id>: {name, chip, presets: {<mode>: {<channel>: <preset>}}}
+
+eliko_kio:
+  name: Eliko KIO RTLS
+  chip: DW1000
+  presets:
+    twr: {2: eliko_twr}
+
+loco_positioning:
+  name: Bitcraze Loco Positioning
+  chip: DW1000
+  presets:
+    twr: {2: lps_twr}
+    tdoa: {2: lps_tdoa}
+
+qorvo_dws1000:
+  name: Qorvo DWS1000
+  chip: DW1000
+  presets:
+    twr: {5: dws1000_twr}
+
+qorvo_dwm3000evb:
+  name: Qorvo DWM3000EVB
+  chip: DW3000
+  presets:
+    twr: {5: dwm3000evb_twr}

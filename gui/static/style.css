@@ -70,6 +70,7 @@ main { padding: 1rem 1.5rem; }
   color: var(--muted);
   gap: 0.2rem;
 }
+.toolbar label[hidden] { display: none; }
 .toolbar input, .toolbar select {
   padding: 0.35rem 0.4rem;
   border: 1px solid var(--border);

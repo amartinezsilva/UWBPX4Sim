@@ -4,7 +4,7 @@ New to UWB? Start with [UWB basics](uwb_basics.md), which explains ranging, TWR 
 
 The `UWBGazeboPlugin` system simulates UWB measurements between anchors and tags with a **link budget**. At every update (`update_rate_hz`, 10 Hz by default) it computes, for each tag-anchor link, the excess loss $`L`$ (in dB) from free-space path loss plus every obstacle the line of sight crosses; $`L`$ sets the noise standard deviation $`\sigma`$ and the dropout probability $`p`$. It then publishes a ground truth and a simulated measurement: one link per TWR range, two links per TDOA value. Because distance and obstacles add up in the same dB budget, their relative influence follows from physical magnitudes: doubling the distance costs 6 dB, a 25 cm interior wall about 8 dB, and a 20 cm concrete wall about 20 dB (at 4 GHz).
 
-Parameters are introduced below as `code` next to the symbol they set; all of them are listed in [Parameter reference](#parameter-reference). They live in a preset under `uwb_gazebo_plugin/presets/` (a plain `key: value` file; keys left out use the compiled-in defaults), which `./setup_simulator.sh` syncs into the plugin's block in PX4's `server.config` on every run -- pick one with `--params <name>`, in the setup GUI's "Plugin Parameters" tab, or from the terminal picker. The three shipped presets, one per system and mode, are `eliko_twr` (Eliko TWR, the default under `-y`), `lps_tdoa` (Bitcraze Loco Positioning TDOA, calibrated from the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [1]) and `lps_twr` (Loco Positioning TWR, calibrated from flights by Pfeiffer et al. [2]); see [Calibration](#calibration). They are read-only from the GUI: tune one and save it under a new name.
+Parameters are introduced below as `code` next to the symbol they set; all of them are listed in [Parameter reference](#parameter-reference). They live in a preset under `uwb_gazebo_plugin/presets/` (a plain `key: value` file; keys left out use the compiled-in defaults), which `./setup_simulator.sh` syncs into the plugin's block in PX4's `server.config` on every run -- pick one with `--params <name>`, in the setup GUI's "Plugin Parameters" tab, or from the terminal picker. The five shipped presets, one per system and mode, are `eliko_twr` (Eliko TWR, the default under `-y`), `lps_tdoa` (Bitcraze Loco Positioning TDOA, calibrated from the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [1]), `lps_twr` (Loco Positioning TWR, calibrated from flights by Pfeiffer et al. [2]), `dwm3000evb_twr` (Qorvo DWM3000EVB TWR, DW3000-based) and `dws1000_twr` (Qorvo DWS1000 TWR, DW1000-based), both static line of sight only and calibrated from Santamaria-Pedrón et al.'s dataset [9]; see [Calibration](#calibration). They are read-only from the GUI: tune one and save it under a new name.
 
 ## Contents
 
@@ -23,9 +23,12 @@ Parameters are introduced below as `code` next to the symbol they set; all of th
   - [Eliko TWR preset (`eliko_twr`)](#eliko-twr-preset-eliko_twr)
   - [Loco Positioning TDOA preset (`lps_tdoa`)](#loco-positioning-tdoa-preset-lps_tdoa)
   - [Loco Positioning TWR preset (`lps_twr`)](#loco-positioning-twr-preset-lps_twr)
+  - [DWM3000EVB TWR preset (`dwm3000evb_twr`)](#dwm3000evb-twr-preset-dwm3000evb_twr)
+  - [DWS1000 TWR preset (`dws1000_twr`)](#dws1000-twr-preset-dws1000_twr)
 - [Sim-to-real gap](#sim-to-real-gap)
 - [Parameter reference](#parameter-reference)
 - [Material table](#material-table)
+- [Custom materials](#custom-materials)
 - [References](#references)
 
 ## Ranging modes and topics
@@ -47,9 +50,15 @@ Parameters are introduced below as `code` next to the symbol they set; all of th
 
 ### Link geometry
 
-For a tag at $`\mathbf{p}_t`$ and an anchor at $`\mathbf{a}`$, the true range is $`d = \lVert \mathbf{p}_t - \mathbf{a} \rVert`$. The segment between them, minus `nlos_endpoint_margin_m` at each end (to ignore the vehicles' own mounts), is intersected with every obstacle -- every world model except `ground_plane` and the UWB-carrying vehicles: exactly with box collisions (in each box's own, possibly rotated, frame), and through the link's world-axis-aligned bounding box (AABB) for any other shape. Chord lengths are merged per material, so overlapping links of one wall aren't counted twice:
+For a tag at $`\mathbf{p}_t`$ and an anchor at $`\mathbf{a}`$, the true range is $`d = \lVert \mathbf{p}_t - \mathbf{a} \rVert`$. The segment between them, minus `nlos_endpoint_margin_m` at each end (to ignore the vehicles' own mounts), is intersected with every obstacle -- every world model except `ground_plane` and the UWB-carrying vehicles. Each `<collision>` is intersected exactly, in its own (possibly rotated) frame:
 
-- $`\ell_m`$ -- chord length through obstacles of material $`m`$. Untagged obstacles are the `generic` material. With `enable_material_attenuation: true`, an obstacle's material comes from a `<uwb:material>` element inside one of its `<collision>`s or its `<model>`, or else from a `__material_<name>` suffix on its link or model name, e.g. `wall_1__material_concrete`. The most specific one wins: collision, link name, model, then model name. `<uwb:material>` is a custom SDF element, so declare its prefix on the root, `<sdf version="1.9" xmlns:uwb="https://github.com/amartinezsilva/UWBPX4Sim">` (SDF's own `<material>` only describes appearance). Names are case-insensitive. The known materials are in the [Material table](#material-table), and an unknown name logs a warning once and counts as `generic`.
+- **Boxes, spheres, ellipsoids, cylinders and capsules** analytically.
+- **Meshes** triangle by triangle, so only the length inside material counts: a link through a shelf crosses its boards, not the air between them, and a hollow container counts only its walls. The mesh must be closed (watertight) and consistently oriented. Separate, touching or overlapping parts in one mesh are fine, and so is an inner cavity.
+- **Other shapes** (planes, heightmaps, polylines, cones), or a mesh that can't be loaded, make the whole link fall back to its world-axis-aligned bounding box (AABB), which over-estimates the blocked length. The plugin warns once per link.
+
+A mesh can model a hollow object by its actual walls and shelves, but with the current presets, a solid shape is the better model for furniture: the presets were calibrated on solid boxes (see [Static data](#static-data)). Chord lengths are merged per material, so overlapping collisions or links of one wall aren't counted twice:
+
+- $`\ell_m`$ -- chord length through obstacles of material $`m`$. Untagged obstacles are the `generic` material. With `enable_material_attenuation: true`, an obstacle's material comes from a `<uwb:material>` element inside one of its `<collision>`s or its `<model>`, or else from a `__material_<name>` suffix on its link or model name, e.g. `wall_1__material_concrete`. The most specific one wins: collision, link name, model, then model name. `<uwb:material>` is a custom SDF element, so declare its prefix on the root, `<sdf version="1.9" xmlns:uwb="https://github.com/amartinezsilva/UWBPX4Sim">` (SDF's own `<material>` only describes appearance). Names are case-insensitive. The built-in materials are in the [Material table](#material-table). You can add your own, see [Custom materials](#custom-materials). Any other name logs a warning once and counts as `generic`.
 - $`\ell_{\text{body}}`$ -- chord length through the vehicles' `base_link`s.
 
 ### Link budget
@@ -59,8 +68,8 @@ L = \underbrace{10\, n \log_{10} \max(d, 1\,\mathrm{m})}_{L_d} \;+\; \underbrace
 ```
 
 - $`L_d`$ is free-space path loss relative to 1 m, with path-loss exponent $`n`$ = `path_loss_exponent` (2 in free space).
-- $`\alpha_m`$ is material $`m`$'s attenuation rate in dB/m at the carrier frequency $`f`$ = `carrier_frequency_ghz`. For ITU-R P.2040 [5] building materials (concrete, plasterboard, wood, glass), with relative permittivity $`\varepsilon_r = a`$ and conductivity $`\sigma_c = c\, f^{d}`$ S/m from that recommendation's Table 3, $`\alpha = 1636\, \sigma_c / \sqrt{\varepsilon_r}`$; for the other dielectrics, $`\alpha = 90.96\, f\, \sqrt{\varepsilon_r}\, \tan\delta`$ from their loss tangent. The resulting rates are in the [Material table](#material-table). Override any rate as `material_<name>_attenuation_db_per_m`.
-- Metal isn't penetrated: the first path detours around it, costing $`L_{\text{metal}}`$ = `material_metal_detour_loss_db` (20 dB, see the [Material table](#material-table)) once per link however many metal obstacles it crosses.
+- $`\alpha_m`$ is material $`m`$'s attenuation rate in dB/m at the carrier frequency $`f`$ = `carrier_frequency_ghz`. For ITU-R P.2040 [5] building materials (concrete, plasterboard, wood, glass), with relative permittivity $`\varepsilon_r = a`$ and conductivity $`\sigma_c = c\, f^{d}`$ S/m from that recommendation's Table 3, $`\alpha = 1636\, \sigma_c / \sqrt{\varepsilon_r}`$; for the other dielectrics, $`\alpha = 90.96\, f\, \sqrt{\varepsilon_r}\, \tan\delta`$ from their loss tangent. The resulting rates are in the [Material table](#material-table). For what these parameters mean and how the rate grows with carrier frequency, see [UWB basics: Signals through obstacles](uwb_basics.md#signals-through-obstacles). Built-in materials can't be changed; to use other values, define a [custom material](#custom-materials) under a new name.
+- Metal isn't penetrated (see [UWB basics](uwb_basics.md#signals-through-obstacles)): the first path detours around it, costing $`L_{\text{metal}}`$ = `material_metal_detour_loss_db` (20 dB, see the [Material table](#material-table)) once per link however many metal obstacles it crosses.
 - The vehicles' own bodies use the generic rate, capped at $`L_{\text{body}}`$ = `body_shadow_max_loss_db` (a partial blockage by a chassis never kills the link on its own).
 
 A link is **NLOS** if $`L_{\text{obs}} \ge`$ `nlos_min_loss_db` (3 dB by default -- about 10 cm of generic wall at 4 GHz), and **LOS** otherwise. The NLOS regimes follow from where the total loss falls in the budget, so they depend on distance as well as on the obstacle:
@@ -121,7 +130,7 @@ Each link also carries a deterministic range bias $`\beta`$ from two sources:
 \beta = \underbrace{\sum_{m \neq \text{metal}} \ell_m \left(\sqrt{\varepsilon_{r,m}} - 1\right)}_{\text{dielectric delay}} + \underbrace{k_P \left(L - L_P\right)}_{\text{received power}}
 ```
 
-- **Dielectric delay** -- a dielectric slows the signal to $`c/\sqrt{\varepsilon_r}`$ ($`\varepsilon_{r,m}`$ = `material_<name>_permittivity`, values in the [Material table](#material-table)). **Off by default** (`enable_dielectric_delay: false`): it holds for solid slabs, but on UTIL's NLOS data, where the obstacles are mostly-hollow objects represented as solid boxes, it over-predicts their shifts. `generic` has $`\varepsilon_r = 1`$ (no delay) even when enabled, since an untagged obstacle's real material is unknown.
+- **Dielectric delay** -- a dielectric slows the signal to $`c/\sqrt{\varepsilon_r}`$ ($`\varepsilon_{r,m}`$, values in the [Material table](#material-table), or `material_<name>_permittivity` for a [custom material](#custom-materials)). **Off by default** (`enable_dielectric_delay: false`): it holds for solid slabs, but on UTIL's NLOS data, where the obstacles are mostly-hollow objects represented as solid boxes, it over-predicts their shifts. `generic` has $`\varepsilon_r = 1`$ (no delay) even when enabled, since an untagged obstacle's real material is unknown.
 - **Received power** -- the DW1000 timestamps weaker signals later, so they read longer (Decawave APS011 [6], Section 3 and Table 2). This is modelled as linear in the loss: $`k_P (L - L_P)`$, with $`k_P`$ = `power_bias_cm_per_db` and $`L_P`$ = `power_bias_ref_loss_db` (in TDOA, $`L_P`$ cancels between the two legs). It's 0 unless a preset sets it: `lps_tdoa` fits 0.98 cm/dB on UTIL's LOS distance test and `lps_twr` 0.99. APS011's curve saturates, so the linear form holds only over the fitted range (1-6.5 m).
 - **Metal has no bias parameter of its own.** Its 20 dB detour loss already produces a received-power bias, and NLOS folding adds the rest: on UTIL's data, this reproduces metal's shift (-34.2 cm predicted vs -35.2 cm real).
 
@@ -215,16 +224,16 @@ The simulation reproduces the noise, the received-power bias and the size of obs
 
 #### Static data
 
-In LOS, the noise matches at every distance, at about 5-6 cm, and the simulated means follow the real drift from about +8 cm at 1 m to -6 cm at 6.5 m (Figure 2, left). With an obstacle on the anchor-tag line (Figure 2, right), the simulation reproduces how much each material shifts the error, relative to LOS:
+In LOS, the noise matches at every distance, at about 5-6 cm, and the simulated means follow the real drift from about +8 cm at 1 m to -6 cm at 6.5 m (Figure 2, left). With an obstacle on the anchor-tag line (Figure 2, right), the simulation reproduces how much each material shifts the error, relative to LOS. The preset's results use each obstacle as a solid box; the last column is a tested alternative, explained below:
 
-| Obstacle | Real shift (cm) | Simulated shift (cm) |
-| --- | ---: | ---: |
-| Cardboard | +0.5 | -1.0 |
-| Foam | -0.4 | 0.0 |
-| Plastic | -3.5 | -7.2 |
-| Wooden cabinet | -9.4 | -13.7 |
-| Wooden shelf | -16.8 | -16.6 |
-| Metal | -35.2 | -34.1 |
+| Obstacle | Real shift (cm) | Simulated, solid box (preset) | Simulated, real construction + dielectric delay |
+| --- | ---: | ---: | ---: |
+| Cardboard | +0.5 | -1.0 | +0.4 |
+| Foam | -0.4 | 0.0 | +0.4 |
+| Plastic | -3.5 | -7.2 | -3.4 |
+| Wooden cabinet | -9.4 | -13.7 | -4.1 |
+| Wooden shelf | -16.8 | -16.6 | -13.1 |
+| Metal | -35.2 | -34.1 | -33.9 |
 
 <p align="center">
   <img src="images/static_spread_vs_distance.png" alt="Static LOS spread against distance" width="49%">
@@ -233,7 +242,14 @@ In LOS, the noise matches at every distance, at about 5-6 cm, and the simulated 
 
 *Figure 2: Static data. Left: LOS spread against distance. Right: error shift by material, with the obstacle on the anchor-tag line (anTag).*
 
-Heavier obstacles shift the error more, in reality and in the simulation. Hollow objects (the plastic container and the wooden cabinet) are over-predicted by about 4 cm, since they're simulated as solid boxes.
+Heavier obstacles shift the error more, in reality and in the simulation. With solid boxes, the hollow objects (the plastic containers and the wooden cabinet) are over-predicted by about 4 cm.
+
+**Real construction (tested, not the default).** The objects were also modelled by their construction, as closed meshes: thin cardboard and plastic walls, the bookshelf's panels and boards, the cabinet's panels and drawers. Their dimensions come from UTIL's obstacle markers, and their construction from the dataset paper's photo, fixed before any run.
+
+- **With the preset as it is**, the shifts mostly vanish (shelf -5.8 cm, cabinet -1.2 cm), because the shift comes from the obstacle's loss, and a few thin boards lose little. That loss is realistic: UTIL's measured SNR drops by only 0-4 dB behind every obstacle, while solid boxes predict 9-19 dB for the furniture. Solid boxes get the shift about right by over-predicting the loss.
+- **With the [dielectric delay](#deterministic-bias) on as well**, the last column, the error distributions match better overall: summed W1 25.9 → 19.2 cm, and plastic and cardboard come out almost exact. The shelf gets slightly worse (W1 2.1 → 3.3 cm), and so does foam (1.11 → 1.25 cm). Placement by placement, solid boxes still follow the real variation better (RMS 5.9 against 10.3 cm over the plastic, shelf and cabinet placements).
+
+The preset keeps solid boxes and the delay off for now.
 
 #### Flight data
 
@@ -320,6 +336,72 @@ The held-out flights were replayed through the plugin along their recorded paths
 
 **Alternatives considered.** Pfeiffer et al.'s mixture model (see [TWR measurement](#twr-measurement)) doesn't fit these flights as published (W1 raw 35 cm): it's centred at +10 cm while the ranges read 19.5 cm short. Refitted, it performs like ours without anchor offsets, and only the per-anchor offsets reproduce the noise around each anchor (W1 centred 1.40 against 2.38 cm). A gamma-shaped excess, noise growing with distance, and a per-anchor spread of noise levels didn't improve the held-out fit, so none was added.
 
+### DWM3000EVB TWR preset (`dwm3000evb_twr`)
+
+**A static, line-of-sight calibration only.** Every recording had the tag and the anchors standing still, with nothing on the anchor-tag line, so nothing in this preset is calibrated for moving robots or for obstacles.
+
+Calibrated from Santamaria-Pedrón et al.'s dataset [9]: Qorvo DWM3000EVB modules (DW3000, integrated antennas) on tripods at 1.5 m, on channel 5 (6.5 GHz), 64 MHz PRF, 128-symbol preamble, 6.8 Mbps, at the EU's maximum transmit power. It covers face-to-face ranging at 0.5-5 m, an office lab (46 points, 4 anchors, up to 10 m, cabinets near two anchors) and a 60 m corridor (47 points).
+
+**Recovered ranges.** A firmware bug corrupts the low byte of the anchor's last timestamp ($`t_6`$), so the logged DS-TWR ranges are 17-25 cm noisy. The other timestamps are intact, so the ranges were rebuilt as SS-TWR from $`t_1`$ to $`t_4`$, with the clock drift measured from the poll timestamps of many exchanges instead of from the third message (see [SS-TWR and DS-TWR](uwb_basics.md#single-sided-and-double-sided-twr)). On the DW1000 data recorded alongside, which has clean DS-TWR, this rebuild matches DS-TWR within 0.05 cm per link (0.7 cm sd over 246 links), with about 0.5 cm more noise. 3.8 % of the DW3000 exchanges read metres too short, which is physically impossible, so they were excluded as corrupted. The scripts are in [`tools/calibration/dwm3000evb/`](../tools/calibration/dwm3000evb/).
+
+| Parameter | Value | Origin |
+| --- | --- | --- |
+| `carrier_frequency_ghz` | 6.5 | Channel 5 |
+| `path_loss_exponent` | 2.0 | Received power falls with $`n`$ = 1.9-2.2 (lab, first 20 m of the corridor, face to face) |
+| `max_link_loss_db` | 35 | Weakest received exchange: -96 dBm, 35 dB below the 1 m level |
+| `min_noise_stddev_cm` | 3.0 | Noise within a link: 2-3 cm in the surveys, 3-5 cm face to face |
+| `max_noise_stddev_cm`, `noise_start_loss_db`, `noise_end_loss_db` | 6, 22, 35 | The noise barely grows: its 90th percentile rises from 3 to about 5 cm near the limit |
+| `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0.0041, 37.5, 4.33 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). Coverage is near 100 % up to 20 m, then a plateau of about 30 % to 60 m along the corridor: the best compromise puts the centre beyond the blackout point |
+| `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.6, 6.0 | Mean of the slopes within each environment; $`L_P`$ is 2 m, where the anchor offsets were measured |
+| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -6.6, 4.2 | The 4 anchors' offsets at 2 m: -1.2 cm mean, 3.1 cm sd |
+| `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | Not covered by the data |
+
+The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 13.5 cm raw, 7.6 cm centred, and 1.06 cm for the noise around each link's median (Figure 7).
+
+![DW3000 static data: noise shape, received-power bias and coverage](images/dw3000_static.png)
+
+*Figure 7: DW3000 static data against the plugin. Left: error with each link's median removed. Centre: each link's median error against $`L = 20 \log_{10} d`$, both with the anchor's mean removed. Right: share of ranges received against distance.*
+
+- **The noise shape matches**, with a slightly wider simulated core (robust std 3.1 against 2.2 cm). Like the DW1000 in the same campaign, the noise doesn't grow before links start dropping.
+- **The received-power bias matches:** 0.68 cm/dB real against 0.60 simulated, within each anchor.
+- **Offsets are small:** the DW3000's antenna delays were calibrated, so the anchors read within a few cm, unlike `lps_twr`'s -22.5 cm.
+- **A persistent error per position isn't modelled:** link medians spread by 7.9 cm (lab) and 12.7 cm (corridor) around each anchor's, against 2.0 and 4.2 cm simulated, which come from the received-power bias alone. It dominates the centred W1. The lab also reads about 13 cm shorter than the corridor at similar losses.
+- **Coverage matches up to 30 m** (lab 97.2-98.9 % simulated against 99.5-99.7 % real; corridor 20-30 m 74 % against 68 %), but the real corridor carries the signal farther, because it guides it: power falls with $`n \approx`$ 1.5 there, and about 30 % of ranges still arrive from 30 to 60 m. The dropout curve compromises: 47 % simulated against 28 % real at 30-45 m, and 9 % against 35 % beyond 45 m. The preset describes free-space propagation.
+
+### DWS1000 TWR preset (`dws1000_twr`)
+
+**A static, line-of-sight calibration only**, like `dwm3000evb_twr`: nothing in this preset is calibrated for moving robots or for obstacles.
+
+Calibrated from the DW1000 half of the same dataset [9]: Qorvo DWS1000 shields (DW1000, integrated antennas) driven by the same ESP32, recorded in the same lab and corridor, at the same points and with the same settings: channel 5, 64 MHz PRF, 128-symbol preamble, 6.8 Mbps, at the EU's maximum transmit power. The ranges are the logged DS-TWR timestamps ($`t_1`$ to $`t_6`$), which the DW3000's firmware bug doesn't affect; no exchange is more than 1 m from its link's median, so none was excluded. The scripts are in [`tools/calibration/dws1000/`](../tools/calibration/dws1000/).
+
+- **Offsets: only their spread.** Every range reads about +81 cm long (+69 to +93 cm by anchor at 2 m), consistent with antenna delays left at their defaults. A user of this hardware would calibrate them, so the preset centres the offsets on zero and keeps only their spread between anchors.
+- **Noise from a typical unit.** One of the four anchors is about 3 times noisier than the others in every environment (5.7-7.2 against 1.6-2.5 cm), with errors uncorrelated from one exchange to the next: a noisier radio, not a drifting clock. The noise is fitted on the other three.
+- **Received power saturates at short range.** The DW1000's power estimate stays at about -70 dBm from 0.5 to 1.5 m face to face, so the 1 m level is extrapolated from 1.5-4 m.
+
+| Parameter | Value | Origin |
+| --- | --- | --- |
+| `carrier_frequency_ghz` | 6.5 | Channel 5 |
+| `path_loss_exponent` | 2.0 | Received power falls with $`n`$ = 1.9 over the corridor's first 20 m, and like free space face to face from 1.5 to 4 m |
+| `max_link_loss_db` | 30.5 | Weakest received exchange: -98.2 dBm, 30.5 dB below the 1 m level (-67.6 dBm) |
+| `min_noise_stddev_cm` | 2.0 | Noise within a link, three of the four anchors: 1.6-2.3 cm at every loss |
+| `max_noise_stddev_cm`, `noise_start_loss_db`, `noise_end_loss_db` | 3, 22, 30.5 | The noise barely grows: 3.1 cm beyond 30 dB (2 links) |
+| `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0, 25.2, 2.14 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). No floor: the lab lost none of 3680 exchanges |
+| `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0, 6.0 | None within each anchor (lab -0.15, corridor +0.02 cm/dB, $`r`$ < 0.05) |
+| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -18.9, 18.9 | The 4 anchors' offsets at 2 m: 10.9 cm sd, mean removed |
+| `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | Not covered by the data |
+
+The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 4.1 cm raw (the +81 cm removed from the real ranges), 8.3 cm centred per anchor, and 1.32 cm for the noise around each link's median, 0.68 cm without the noisier anchor (Figure 8).
+
+![DWS1000 static data: noise shape, received-power bias and coverage](images/dws1000_static.png)
+
+*Figure 8: DWS1000 static data against the plugin, all four anchors. Panels as in Figure 7.*
+
+- **The noise matches:** 2.0 cm robust std, real and simulated, without the noisier anchor. With it, the real distribution has wider tails.
+- **No received-power bias**, real (+0.04 cm/dB) or simulated, unlike the DWM3000EVB (+0.6) and Loco (+0.99) on the same kind of data: the bias belongs to each system, not to the chip.
+- **A persistent error per position isn't modelled:** link medians spread by 8.8 cm (lab) and 10.9 cm (corridor) around each anchor's. It dominates the centred W1.
+- **A short-range bias isn't modelled:** face to face, the error goes from -8.8 cm at 0.5 m to +6.5 cm at 1.5-2 m and back to -1.6 cm at 5 m. It looks like the DW1000's range bias at strong signals [6], but the power estimate saturates there, so the data can't confirm it.
+- **Coverage matches up to 10 m and beyond 20 m** (lab 97.5-99.8 % simulated against 100 % real; corridor 20-30 m 20.9 % against 23.3 %), but is over-predicted at 10-20 m (60-88 % against 47-73 %): the logistic compromises between the drop at 12-20 m and the corridor's long tail, which carries a few ranges to 59 m.
+
 ## Sim-to-real gap
 
 What to keep in mind when moving from the simulator to real hardware. The numbers come from [Calibration](#calibration).
@@ -327,7 +409,7 @@ What to keep in mind when moving from the simulator to real hardware. The number
 | Effect | In the simulator | Depends on | On real hardware |
 | --- | --- | --- | --- |
 | Received-power bias | Modelled ($`k_P`$) | The chip; distance and obstacles, through the loss | Predictable from the geometry, so an estimator can correct it |
-| Obstacle (NLOS) bias and noise | Approximate: obstacles are solid boxes, so hollow ones are over-predicted | Each obstacle's size and material | Predictable only if the obstacles and their materials are mapped |
+| Obstacle (NLOS) bias and noise | Approximate: calibrated on solid boxes, which over-predict hollow objects by about 4 cm | Each obstacle's size and material | Predictable only if the obstacles and their materials are mapped |
 | Fixed per-transceiver offset | Approximate when drawn at random (smaller than in UTIL's flights); exact when set per transceiver | Antenna delay and mounting | Measure it with a short LOS distance test, and set it as `bias_cm` in the layout |
 | Outliers while moving or flying | Approximate: the same rate for every anchor | Motion of the tag or anchor | Reject them in the estimator |
 | Installation's overall noise level | One value per preset | The installation | Up to about threefold between installations; measure it with a short flight |
@@ -339,13 +421,13 @@ What to keep in mind when moving from the simulator to real hardware. The number
 | TDOA clock synchronisation | Not modelled; its effect wasn't measured | The anchor-to-anchor links | -- |
 
 **Also worth knowing:**
-- Each link is one straight ray, so reflections off specific walls aren't traced. Non-box obstacles use their bounding box, which over-estimates the blocked length.
+- Each link is one straight ray, so reflections off specific walls aren't traced, and nothing diffracts around an obstacle's edges: the loss is the material along the straight line. Planes, heightmaps, polylines, cones and open meshes use a bounding box, which over-estimates the blocked length (see [Link geometry](#link-geometry)).
 - TDOA uses a fixed reference anchor (lowest id), and the anchor-to-anchor link isn't simulated.
 - Each run draws its own anchor offsets, so one run can move results by about 4 cm: average over seeds, or set measured offsets with `bias_cm`.
 - The data covers 0.5-10 m. Beyond that, noise, dropout and the received-power bias are extrapolated, and Eliko's curves follow its documentation.
 - The plastic, cardboard and foam properties and the metal detour loss are assumptions, tested only on UTIL's objects.
 - `lps_twr` describes flight: on the ground, the real noise is about 3 cm with almost no outliers.
-- All presets are for DW1000-based hardware (Loco, Eliko). Other radios need their own calibration.
+- `eliko_twr`, `lps_tdoa` and `lps_twr` are for DW1000-based hardware on channel 2 (Loco, Eliko). `dws1000_twr` (DW1000) and `dwm3000evb_twr` (DW3000) cover Qorvo's boards on channel 5, from static LOS data only. Other systems need their own calibration.
 
 **In practice:** test estimators with more noise and outliers than the simulation produces, and recalibrate the preset with a LOS distance test and a short flight at the target site.
 
@@ -378,8 +460,8 @@ What to keep in mind when moving from the simulator to real hardware. The number
 | **Materials** | | |
 | `enable_material_attenuation` | material tags on/off | `false` |
 | `carrier_frequency_ghz` | $`f`$ (DW1000 channel 2) | `4.0` |
-| `material_<name>_attenuation_db_per_m` | $`\alpha_m`$ override (any material but `metal`) | from $`f`$, see [Material table](#material-table) |
-| `material_<name>_permittivity` | $`\varepsilon_{r,m}`$ override (any material but `metal`) | see [Material table](#material-table) |
+| `material_<name>_permittivity` | $`\varepsilon_{r,m}`$ of a [custom material](#custom-materials) (required) | -- |
+| `material_<name>_loss_tangent` | $`\tan\delta_m`$ of a [custom material](#custom-materials) (required); $`\alpha_m`$ is computed from it at $`f`$ | -- |
 | `material_metal_detour_loss_db` | $`L_{\text{metal}}`$ | `20.0` |
 | `enable_dielectric_delay` | dielectric-delay term on/off | `false` |
 | **Persistent bias** | | |
@@ -388,7 +470,7 @@ What to keep in mind when moving from the simulator to real hardware. The number
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | $`k_P`$, $`L_P`$ | `0.0`, `0.0` |
 | `random_seed` | noise/bias seed; `0` = fixed default seed | `0` |
 
-The per-material overrides aren't shown in the setup GUI (saving from it would freeze the frequency-derived rates); add them to a preset by hand.
+Custom materials aren't shown in the setup GUI; add them to a preset by hand. The built-in materials' values are fixed (see the [Material table](#material-table)).
 
 ## Material table
 
@@ -418,6 +500,36 @@ The plastic, cardboard and foam loss tangents and the 20 dB metal detour loss ar
 
 With `enable_nlos_dropout: false`, as in `lps_tdoa`, $`\sigma`$ is as shown, but $`p`$ follows distance alone, so an obstacle never causes a blackout.
 
+## Custom materials
+
+You can define materials that aren't in the [Material table](#material-table). **No data backs them:** the simulation is only as good as the values you give, and the plugin logs each one as uncalibrated at startup.
+
+A custom material is given by the same two physical constants as the built-in plastic, cardboard and foam, both required:
+
+- `material_<name>_permittivity`: relative permittivity $`\varepsilon_r`$ (at least 1).
+- `material_<name>_loss_tangent`: loss tangent $`\tan\delta`$.
+
+Values for common materials are easy to find in datasheets and the literature. The plugin computes the attenuation rate at `carrier_frequency_ghz`, $`\alpha = 90.96\, f\, \sqrt{\varepsilon_r}\, \tan\delta`$ dB/m, so it follows a channel change like every built-in rate. Then tag obstacles with the name as for any material (`<uwb:material>brick</uwb:material>` or `wall__material_brick`), and set `enable_material_attenuation: true`:
+
+```yaml
+enable_material_attenuation: true
+carrier_frequency_ghz: 4.0
+# Illustrative values, not measurements: 14.6 dB/m at 4 GHz, 23.6 dB/m at 6.5 GHz.
+material_brick_permittivity: 4.0
+material_brick_loss_tangent: 0.02
+```
+
+Things to know:
+
+- **Give constants, not a rate.** There is no dB/m parameter: a dB/m value only holds at one frequency. A `material_<name>_attenuation_db_per_m` key is ignored with a warning.
+- **$`\tan\delta`$ is assumed constant over frequency**, so the rate grows linearly with $`f`$. That's a fair approximation across the UWB band, but it's still an approximation.
+- **The permittivity has two roles:** it enters the rate, and with `enable_dielectric_delay: true` it also sets the excess delay $`\ell\, (\sqrt{\varepsilon_r} - 1)`$.
+- A custom material behaves like a dielectric: the signal goes through it and loses $`\alpha \ell`$. There is no custom equivalent of `metal`'s detour.
+- **Built-in materials can't be changed.** Any `material_<name>_*` key with a built-in name (e.g. `material_concrete_permittivity`) is ignored with a warning. If the built-in values don't fit your obstacle, define a custom material under a new name (e.g. `dense_concrete`) and tag the obstacle with it. Only metal's detour loss stays adjustable, through `material_metal_detour_loss_db`.
+- Names must be lowercase.
+- A custom material missing either constant is ignored with a warning, and obstacles tagged with it count as `generic`.
+- Check the startup log for a line like `Custom material 'brick' (uncalibrated): tan_delta=0.02, eps_r=4 -> 14.5536 dB/m at 4 GHz`.
+
 ## References
 
 1. W. Zhao, A. Goudar, X. Qiao, A. P. Schoellig, "UTIL: An Ultra-Wideband Time-Difference-of-Arrival Indoor Localization Dataset", *IJRR*, 2024. Data: https://github.com/utiasDSL/util-uwb-dataset
@@ -428,3 +540,4 @@ With `enable_nlos_dropout: false`, as in `lps_tdoa`, $`\sigma`$ is as shown, but
 6. Decawave, *APS011 Application Note: Sources of Error in DW1000 Based Two-Way Ranging (TWR) Schemes*, v1.0, 2014.
 7. A. Martínez-Silva, D. Alejo, L. Merino, F. Caballero, "UWBPX4Sim: Ultra-Wideband simulator for multi-robot applications", Robot Meets Ranging workshop, ICRA 2026.
 8. A. Martínez-Silva, D. Alejo, L. Merino, F. Caballero, "Radio-based Multi-Robot Odometry and Relative Localization", *IEEE ICRA*, 2026, pp. 17557–17564. https://doi.org/10.1109/ICRA57385.2026.11696767. Data: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/KNKWMJ
+9. J. C. Santamaria-Pedrón, R. Berkvens, C. Reaño, J. J. Pérez-Solano, J. Torres-Sospedra, "Performance Evaluation of UWB in Indoor Environments: CIR and Coverage Analysis", *IEEE SENSORS*, 2026 (to appear). Data: https://doi.org/10.5281/zenodo.21099647

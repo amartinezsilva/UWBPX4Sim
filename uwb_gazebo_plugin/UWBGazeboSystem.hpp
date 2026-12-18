@@ -3,6 +3,7 @@
 #include <gz/sim/System.hh>
 #include <gz/transport/Node.hh>
 #include <gz/transport/Publisher.hh>
+#include <memory>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -12,6 +13,11 @@
 
 namespace custom
 {
+/// \brief Obstacle shapes loaded once and reused every update (triangle
+/// meshes, and which links already warned about a bounding-box fallback).
+/// Defined in the .cpp.
+struct ObstacleGeometryCache;
+
 /// \brief Gazebo system plugin that simulates UWB ranges between tags and anchors.
 /// \details Each tag-anchor link is evaluated with a link budget: an excess
 /// loss L (dB) from free-space path loss plus every obstacle the line of
@@ -97,7 +103,7 @@ private:
   std::string tagPrefix_ = "uwb_tag";
   std::string anchorPrefix_ = "uwb_anchor";
 
-  std::default_random_engine rng_;
+  std::mt19937 rng_;
   // 0 keeps the engine's fixed default seed (every run draws the same
   // noise and biases); any other value seeds it, e.g. one seed per
   // experiment repetition.
@@ -185,11 +191,17 @@ private:
   bool enableDielectricDelay_{false};
   // Keyed by material name (lowercase, matching the "__material_<name>"
   // suffix), including "generic". Built in Configure() from the .cpp's
-  // material table at carrierFrequencyGhz_, each entry overridable through
-  // scalar "material_<name>_attenuation_db_per_m" / "material_<name>_permittivity"
-  // SDF parameters. Obstacles tagged with a name not in here count as
+  // material table at carrierFrequencyGhz_ (not overridable), plus any
+  // custom materials defined through "material_<name>_loss_tangent" +
+  // "material_<name>_permittivity" SDF parameters (rate computed at the
+  // carrier frequency). Obstacles tagged with a name not in here count as
   // generic (warned once per name).
   std::unordered_map<std::string, MaterialProperties> materials_;
+  // Names in materials_ that are user-defined, not from the built-in table.
+  std::unordered_set<std::string> customMaterials_;
   std::unordered_set<std::string> warnedUnknownMaterials_;
+
+  // Obstacle meshes, welded and checked once per collision entity.
+  std::shared_ptr<ObstacleGeometryCache> geometryCache_;
 };
 }

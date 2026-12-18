@@ -30,7 +30,7 @@ Values are in centimetres. The true distances are on `/uwb_gz_simulator/distance
    python3 tools/preset_to_sdf.py eliko_twr
    ```
 
-   The presets are `eliko_twr` (Eliko, TWR), `lps_twr` (Loco Positioning, TWR) and `lps_tdoa` (Loco Positioning, TDOA). Without a preset, the defaults are the Eliko line-of-sight calibration in TWR mode. See the [measurement model](../../docs/measurement_model.md) for every parameter.
+   The presets are `eliko_twr` (Eliko, TWR), `lps_twr` (Loco Positioning, TWR), `lps_tdoa` (Loco Positioning, TDOA), `dws1000_twr` (Qorvo DWS1000, DW1000-based, TWR; static line of sight only) and `dwm3000evb_twr` (Qorvo DWM3000EVB, DW3000-based, TWR; static line of sight only). Without a preset, the defaults are the Eliko line-of-sight calibration in TWR mode. See the [measurement model](../../docs/measurement_model.md) for every parameter.
 
 2. Add links named `uwb_tag_<id>` and `uwb_anchor_<id>` to your robots, or to a static model for fixed anchors. Ids are integers, unique among tags and unique among anchors. On a moving robot, attach each one with a fixed joint. The `uwb_tag_eliko.stl` and `uwb_anchor_eliko.stl` meshes in [`models/uwb_meshes/`](../../models/uwb_meshes/) are optional, and so are the bars and poles. They are plain `<visual>` cylinders you add to the link yourself, as in [`world.sdf`](world.sdf).
 
@@ -40,7 +40,7 @@ Values are in centimetres. The true distances are on `/uwb_gz_simulator/distance
 
 - **Put UWB links directly on the robot's model.** In a nested model the robot isn't recognised, so its own links count as obstacles.
 - **Name the robot's main link `base_link`** for it to shadow the signal. Other robot links are ignored.
-- **Give obstacles `<collision>` geometry.** Objects with only a `<visual>` don't block the signal. Boxes are exact, and other shapes use their axis-aligned bounding box, which over-estimates them.
+- **Give obstacles `<collision>` geometry.** Objects with only a `<visual>` don't block the signal. Boxes, spheres, ellipsoids, cylinders, capsules and closed meshes are intersected exactly (a mesh counts only the length inside material, so a hollow object can be modelled by its walls). Other shapes, and open meshes, use a bounding box, which over-estimates them. See [Link geometry](../../docs/measurement_model.md#link-geometry).
 - **Name the floor `ground_plane`.** The plugin skips that exact name. A plane with any other name still works, but Gazebo logs a warning at every update.
 
 To give a tag or anchor a fixed range offset, add `<uwb:bias_cm>-9.7</uwb:bias_cm>` inside its `<link>` (in cm, same namespace declaration as below). Links without it use the preset's random offsets.
