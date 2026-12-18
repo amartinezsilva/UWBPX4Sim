@@ -103,7 +103,7 @@ private:
   std::string tagPrefix_ = "uwb_tag";
   std::string anchorPrefix_ = "uwb_anchor";
 
-  std::default_random_engine rng_;
+  std::mt19937 rng_;
   // 0 keeps the engine's fixed default seed (every run draws the same
   // noise and biases); any other value seeds it, e.g. one seed per
   // experiment repetition.

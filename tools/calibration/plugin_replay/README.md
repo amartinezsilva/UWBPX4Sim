@@ -34,8 +34,6 @@ Output, on stdout:
 
 **Random offsets are drawn per job.** Each job is a new plugin instance, so with `apply_pair_bias: true` and no `bias_cm`, every setup gets new offsets. To replay a campaign where the same anchors serve every point, draw one offset per anchor and replicate and pass it as `bias_cm` in every setup of that replicate.
 
-**Seeds.** The plugin's random generator is `std::default_random_engine` (`minstd_rand0` in GCC's library, a linear congruential generator), whose first draws grow almost linearly with small consecutive seeds (1, 2, 3, ...). Use well-spread seeds, e.g. drawn from another generator.
-
 ## History
 
 Written on 2026-11-18 for the `dwm3000evb_twr` replay (Figure 7 in `docs/measurement_model.md`) and recovered from that session's record after its working copy was lost. Since then: the optional `bias_cm` field (2026-12-18).

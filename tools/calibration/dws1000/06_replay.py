@@ -11,8 +11,7 @@ replicate draws one offset per anchor, uniformly from the preset's
 [bias_min_cm, bias_max_cm], and passes it to every setup of that replicate as
 the anchor's fixed offset (<uwb:bias_cm>, which the plugin applies instead of
 a random pair offset). Offsets and seeds come from one generator with a fixed
-master seed, so the replay is reproducible; the seeds are spread over 31 bits
-(see plugin_replay/README.md on the plugin's generator).
+master seed, so the replay is reproducible.
 
 Output: build/replay/ (gitignored): setups, jobs.txt, params.txt and
 sim.txt, the harness's output. Runs inside the container.
