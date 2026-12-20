@@ -14,7 +14,7 @@ pair offset). Offsets and seeds come from one generator with a fixed master
 seed, so the replay is reproducible.
 
 Output in out_dir: setups/, jobs.txt, params.txt, offsets.txt and sim.txt
-(the harness's output, see README.md). Runs inside the container.
+(the harness's output, see docs/validation.md#the-replay-harness). Runs inside the container.
 """
 
 from __future__ import annotations

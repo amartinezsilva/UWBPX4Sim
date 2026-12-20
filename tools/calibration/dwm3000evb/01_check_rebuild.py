@@ -3,7 +3,7 @@
 
 The rebuild (dataset.py) was recovered from the 2026-11-18 calibration; this
 reproduces the numbers that calibration published, in
-docs/measurement_model.md and the preset's comments:
+docs/validation.md and the preset's comments:
 
 - 3.8 % of the exchanges excluded as corrupted;
 - anchor offsets at 2 m: -1.2 cm mean, 3.1 cm sd;

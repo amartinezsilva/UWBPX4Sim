@@ -219,7 +219,7 @@ def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_a
             row += "".join(f" {100 * x:>13.1f}%" if x == x else f" {'-':>14}" for x in vals)
         print(row)
 
-    # Figure: three panels, as Figures 7 and 8 in docs/measurement_model.md.
+    # Figure: three panels, as Figures 7-9 in docs/validation.md.
     real_c, sim_c = "#1f4e79", "#e07b28"
     fig, ax = plt.subplots(1, 3, figsize=(16, 4.8))
     rn, sn = noise(real), noise(sim)

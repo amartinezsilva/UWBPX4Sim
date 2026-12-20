@@ -4,10 +4,10 @@ uavs:
     trajectory_csv_file: trajectory_hallway_uav.csv
     lookahead_distance: 1
     cruise_speed: 0.6
-    odom_error_position: 1.0
-    odom_error_angle: 0.0
+    odom_error_position: 1
+    odom_error_angle: 0
     odom_noise_position: 0.05
-    odom_noise_angle: 0.0
+    odom_noise_angle: 0
     odom_gyro_bias: 0.005
     wait_for_topic: /ugv_0/gt
   spawn_pose: [3, 0.3, 0.2, 0, 0, 0]
@@ -31,7 +31,7 @@ ugvs:
     trajectory_csv_file: trajectory_hallway_agv.csv
     lookahead_distance: 0.6
     cruise_speed: 0.6
-    odom_error_position: 1.0
+    odom_error_position: 1
     odom_error_angle: 0.5
     odom_noise_position: 0.03
     odom_noise_angle: 0.3

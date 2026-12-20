@@ -12,7 +12,7 @@ user of the preset gets them.
 
 REPLICATES replicates of SECONDS simulated seconds each. Output in
 build/replay/ (gitignored): setups, jobs.txt, params.txt and sim.txt (see
-plugin_replay/README.md). Runs inside the container (ROS 2 for the poses).
+docs/validation.md#the-replay-harness). Runs inside the container (ROS 2 for the poses).
 
 Usage: python3 08_replay.py [dataset dir, default ~/datasets/tiers_uwb]
 """

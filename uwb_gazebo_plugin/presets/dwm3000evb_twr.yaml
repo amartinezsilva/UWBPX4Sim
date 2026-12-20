@@ -12,7 +12,7 @@
 # face-to-face ranging at 0.5-5 m, an office lab (46 points, 4 anchors, up to
 # 10 m) and a 60 m corridor (47 points). The logged DS-TWR ranges are corrupted
 # by a firmware bug in t6, so ranges were rebuilt as drift-corrected SS-TWR
-# (t1-t4, clock drift from the poll timestamps); see docs/measurement_model.md.
+# (t1-t4, clock drift from the poll timestamps); see docs/validation.md.
 # Obstacles weren't part of the data: their parameters are lps_tdoa's,
 # evaluated at channel 5's frequency, and not validated here.
 #

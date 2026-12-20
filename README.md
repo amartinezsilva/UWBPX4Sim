@@ -21,7 +21,7 @@ A ready-to-use Ultra-Wideband simulator for relative localization of multi-robot
 
 ## Calibration datasets
 
-Each preset is calibrated from a real UWB dataset (details and validation in [Measurement model: Calibration](docs/measurement_model.md#calibration)):
+Each preset is calibrated from a real UWB dataset (details and validation in [Measurement model: Calibration](docs/validation.md#calibration)):
 
 | Preset | Dataset | UWB system | Mode | Conditions |
 | --- | --- | --- | --- | --- |
@@ -160,7 +160,8 @@ The Gazebo plugin also works without PX4 or ROS 2, in your own Gazebo Harmonic w
 ## Documentation
 
 - [UWB basics](docs/uwb_basics.md): a short introduction to UWB ranging, TWR and TDoA, and common setups, for readers new to UWB.
-- [Measurement model](docs/measurement_model.md): equations, materials, all plugin parameters and calibration results.
+- [Measurement model](docs/measurement_model.md): equations, materials and all plugin parameters.
+- [Preset calibration and validation](docs/validation.md): how each preset was calibrated, how it is evaluated, and its results.
 - [Advanced setup](docs/advanced_setup.md): running without Docker, full layout reference, adding vehicle types, manual installation and ROS 2 interfaces.
 
 ## Cite this work

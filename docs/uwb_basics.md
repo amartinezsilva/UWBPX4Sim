@@ -51,7 +51,7 @@ Figure 2 (right) shows this on real data: a DW1000 tag ranging to four anchors a
 
 *Figure 2: Range error from clock drift, where the drift is the anchor's clock rate minus the tag's. SS-TWR's error is −drift × reply time × $`c`$ / 2; DS-TWR's is about drift × time of flight, under 0.01 cm. Left: SS-TWR at three reply times, and DS-TWR. Right: SS-TWR range minus DS-TWR range for each exchange of a DW1000 tag at 2 m from four anchors [13]; the lines are the SS-TWR formula with each anchor's measured drift.*
 
-SS-TWR can still be accurate if the drift is measured some other way and corrected, for example from the timestamps of many exchanges when nothing moves. That is how the DW3000 ranges behind the simulator's `dwm3000evb_twr` preset were recovered (see [Calibration](measurement_model.md#dwm3000evb-twr-preset-dwm3000evb_twr)). The simulator itself doesn't simulate the messages: it models the resulting range error, as measured on real hardware.
+SS-TWR can still be accurate if the drift is measured some other way and corrected, for example from the timestamps of many exchanges when nothing moves. That is how the DW3000 ranges behind the simulator's `dwm3000evb_twr` preset were recovered (see [Calibration](validation.md#dwm3000evb-twr-preset-dwm3000evb_twr)). The simulator itself doesn't simulate the messages: it models the resulting range error, as measured on real hardware.
 
 Eliko's systems use a variant called **active-passive TWR (AP-TWR)** [14]. According to Eliko, it adds passive anchors and handovers between anchors, so any number of anchors can take part in ranging. Unlike standard TWR, adding anchors doesn't reduce the number of tags or their update rate, and it still needs no anchor synchronisation, which Eliko says keeps it more robust than TDoA. Eliko also describes its precision as better than standard TWR and TDoA, but publishes no figures for that.
 
@@ -117,7 +117,7 @@ The simulator supports both, and mixes of them: any robot can carry tags, anchor
 4. Decawave, *DW1000 User Manual*: system time counted at 499.2 MHz × 128, about 15.65 ps per tick. As quoted in this DW1000 driver: https://os.mbed.com/users/AndyA/code/DW1000/file/0b408e77b701/DW1000.h
 5. Bitcraze, *Loco Positioning System* documentation (TWR, TDoA 2 and TDoA 3; anchor placement). https://www.bitcraze.io/documentation/system/positioning/loco-positioning-system/
 6. A. Martínez-Silva, D. Alejo, L. Merino, F. Caballero, "UWBPX4Sim: Ultra-Wideband simulator for multi-robot applications", Robot Meets Ranging workshop, ICRA 2026. Section II-B and Table II.
-7. This repository's [measurement model](measurement_model.md), Calibration: static data, Figure 2 (UTIL identification dataset).
+7. This repository's [preset calibration and validation](validation.md#static-data), Static data, Figure 2 (UTIL identification dataset).
 8. W. Shule, C. M. Almansa, J. Peña Queralta, Z. Zou, T. Westerlund, "UWB-Based Localization for Multi-UAV Systems and Collaborative Heterogeneous Multi-Robot Systems: a Survey", 2020. Sections I, II-A, II-B, III and IV. https://arxiv.org/abs/2004.08174
 9. W. Zhao, A. Goudar, X. Qiao, A. P. Schoellig, "UTIL: An Ultra-wideband Time-difference-of-arrival Indoor Localization Dataset", *IJRR*, 2024. https://arxiv.org/abs/2203.14471
 10. M. A. Shalaby, C. C. Cossette, J. R. Forbes, J. Le Ny, "Calibration and Uncertainty Characterization for Ultra-Wideband Two-Way-Ranging Measurements", ICRA 2023 (antenna-delay calibration). https://arxiv.org/abs/2210.05888

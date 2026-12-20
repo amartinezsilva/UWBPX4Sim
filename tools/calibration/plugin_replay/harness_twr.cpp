@@ -1,6 +1,11 @@
 // Runs the UWB plugin in-process in TWR mode on static setups: builds the
 // entities Gazebo would create, calls the real Configure and PreUpdate at the
-// preset's rate, and prints every published range.
+// preset's rate, and prints every published range. Documented in
+// docs/validation.md (Reproducing the results: The replay harness).
+//
+// Written on 2026-11-18 for the dwm3000evb_twr replay and recovered from that
+// session's record after its working copy was lost; since then: the optional
+// bias_cm field (2026-12-18).
 //
 // Usage: harness_twr <preset_params.txt> <jobs.txt> <seconds>
 //   jobs.txt lines: <setup file> <seed> <label>

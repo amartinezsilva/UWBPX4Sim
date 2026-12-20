@@ -1,0 +1,459 @@
+# Preset calibration and validation
+
+How each preset was calibrated from real data, and how well it reproduces that data. The model the presets parameterise, with every equation and parameter, is described in [Measurement model](measurement_model.md).
+
+## Contents
+
+- [Method](#method)
+- [Calibration](#calibration)
+  - [Eliko TWR preset (`eliko_twr`)](#eliko-twr-preset-eliko_twr)
+  - [Loco Positioning TDOA preset (`lps_tdoa`)](#loco-positioning-tdoa-preset-lps_tdoa)
+  - [Loco Positioning TWR preset (`lps_twr`)](#loco-positioning-twr-preset-lps_twr)
+  - [DWM3000EVB TWR preset (`dwm3000evb_twr`)](#dwm3000evb-twr-preset-dwm3000evb_twr)
+  - [DWS1000 TWR preset (`dws1000_twr`)](#dws1000-twr-preset-dws1000_twr)
+  - [DWM1001-DEV TWR preset (`dwm1001dev_twr`)](#dwm1001-dev-twr-preset-dwm1001dev_twr)
+- [Sim-to-real gap](#sim-to-real-gap)
+- [Reproducing the results](#reproducing-the-results)
+  - [The replay harness](#the-replay-harness)
+- [References](#references)
+
+## Method
+
+How every calibrated preset is checked against the real data it describes: what is validated, how the data is prepared, which metrics are computed, and how they're reported. The same protocol applies to every preset and every experiment; the only addition is a set of NLOS metrics, used where an experiment has obstacles.
+
+Status: **draft for agreement**. Presets currently use parts of it (see [Current state](#current-state)); once agreed, every preset's comparison is regenerated with it.
+
+### Two levels of validation
+
+**Model level: replay.** The dataset's geometry is replayed through the plugin's own code ([`tools/calibration/plugin_replay/`](../tools/calibration/plugin_replay/)): the harness compiles in `UWBGazeboSystem.cpp`, builds the entities Gazebo would (world, models, transceiver links), and calls the real `Configure` and `PreUpdate` with the preset, at the preset's rate, with the transceivers exactly where the data had them. This isolates the measurement model: given the true geometry, does the plugin reproduce the real error statistics? Every preset is validated this way on every experiment of its dataset.
+
+**End to end: demos.** A replay is what a user gets only where nothing it leaves out applies:
+
+| | Replay | User's simulation |
+| --- | --- | --- |
+| Entities | Built by the harness | Created by Gazebo from the generated SDF |
+| Bodies | None | Robots' bodies can block links (body shadowing) |
+| Obstacles | None (static scenes; NLOS replay to be added) | The world's geometry |
+| Positions | Exactly the dataset's | From physics and controllers: hover jitter, tracking error, settling |
+| Timing | Exactly the preset's rate | Every physics step, throttled by the plugin |
+
+So each dataset also gets a **demo**: a layout and world reproducing at least one of its experiments, run in the full simulator (PX4 SITL, Gazebo, ROS 2) as a user would, and shipped in [`config/`](../config/) for users. Each demo serves two comparisons, reported separately:
+
+1. **Equivalence: demo against replay, same geometry.** The poses the demo actually recorded are replayed through the harness. Matching within Monte-Carlo uncertainty shows the replay is a valid stand-in for the full simulator.
+2. **Realism: demo against the real data.** The whole chain, including controllers and physics.
+
+### Data preparation
+
+The unit of comparison is the **link**: one tag-anchor pair at a known geometry (a static position, or a flight segment), with its range errors and, where the data allows, its attempts and successes.
+
+1. **Ground truth**: the dataset's (motion capture or survey). Nominal distances only where nothing better exists, stated as such.
+2. **Corrupted exchanges**: excluded by a rule stated per dataset (e.g. the DW3000's exchanges reading over 50 cm short), and counted.
+3. **Mean offset**: presets centre pair offsets on zero (a calibrated system), so the real data's documented uncalibrated mean is removed from its errors before comparing.
+4. **Resolution**: simulated ranges are rounded to the data's output resolution where it is coarser than its noise warrants (e.g. 18.76 mm, 1 cm), for the comparison only.
+5. **Gross outliers** (section 3) are excluded from the distribution metrics and reported on their own.
+6. **Weighting**: every link counts equally (each range weighted by 1 / its link's number of ranges), so links with more ranges don't dominate.
+7. **Simulated replicates**: 20, each with its own seed and offsets (as many as the data has radios, kept fixed across a campaign's positions when the same radios serve them all).
+
+### Metrics
+
+**Error distribution** (total error, mean offset removed):
+
+| Metric | Definition |
+| --- | --- |
+| W1 | Wasserstein-1 (earth mover's) distance between real and simulated errors, cm |
+| KS D | Kolmogorov-Smirnov statistic (the D value, not a p-value: with this many samples any difference is "significant") |
+| JSD | Jensen-Shannon divergence, bits (0-1), from histograms on a common grid of 1 cm bins (or the data's resolution if coarser), with a small constant added to empty bins |
+| Median, 90th and 95th percentile of the absolute error | cm, real and simulated |
+
+Plot: empirical CDF of the error, real against simulated.
+
+**Noise** (each link's median removed): W1, KS D, JSD and robust sd (1.4826 x MAD; plain sd where quantisation makes the MAD degenerate). Plot: histogram. Also the **short-term noise** (robust sd of consecutive differences / sqrt 2) against the long-term one, which measures how correlated the real errors are over time (the plugin draws independent errors).
+
+**Error against signal strength**: the slope of each link's median error against L = 20 log10(d), each anchor's mean removed, real against simulated. Plot: binned medians against L.
+
+**Reception**: packet reception ratio (PRR) against distance, successes over attempts, with attempts from the data's sequence counters or ranging schedule; "not measured" where the data can't tell. Plot: PRR curve.
+
+**Outliers**, measured from each link's median:
+
+| Kind | Threshold | Meaning |
+| --- | --- | --- |
+| Tail | above 5 x the real data's robust noise sd (same threshold for real and simulated) | Excess of the kind the plugin's moving outliers model |
+| Gross | 1 m or more (also reported: 3 m or more) | Failures the plugin doesn't model; excluded from the distribution metrics |
+
+**Unmodelled per-position error**: robust spread of link medians within anchor, real against simulated.
+
+**NLOS only** (experiments with obstacles): per obstacle and material, the shift of the median and the change of robust sd against the same geometry in LOS, real against simulated, and PRR behind the obstacle.
+
+### Uncertainty and references
+
+- **Monte Carlo**: every simulated metric is reported as the median and the 5-95 % range over the 20 replicates.
+- **Real-against-real reference**: each metric also computed between two real subsets that should agree (repeated runs, repeated settings, two flights of one trajectory), wherever the data allows; it's the floor a simulation can't be expected to beat.
+- **In-sample or held-out**: every result says whether the data was used to fit the preset. Held-out checks wherever the data splits naturally (e.g. fit on the lab, test on the corridor; fit on TIERS Cases I and III, test on II and IV; Pfeiffer's and UTIL's held-out flights).
+
+### Reporting
+
+Per preset and experiment: one figure with four panels (error CDF, noise histogram, error against L, PRR), and one table with every metric above (real, simulated median and range, real-against-real reference). The same code produces them for every preset ([`plugin_replay/compare.py`](../tools/calibration/plugin_replay/compare.py)); a dataset only supplies a loader that turns its data into links.
+
+### Demos
+
+At least one experiment per dataset, run end to end and shipped for users:
+
+| Dataset | Preset | Demo | Notes |
+| --- | --- | --- | --- |
+| Eliko | `eliko_twr` | `demo_los` (exists) | UGV with anchors, UAV with tags |
+| UTIL | `lps_tdoa` | `demo_util_nlos` (exists) | NLOS flight |
+| Pfeiffer et al. | `lps_twr` | `demo_lps_twr` (exists) | Recorded flight |
+| Santamaria-Pedrón et al. | `dws1000_twr`, `dwm3000evb_twr` | Lab survey (to make) | Static anchors; the tag at 1.5 m needs a carrier: a UGV mast or a hovering UAV |
+| Morón et al. (TIERS) | `dwm1001dev_twr` | Case II (to make) | Static anchors, two tags on a UAV following the recorded path at 1.0 m |
+| MILUV | (to calibrate) | (to choose) | |
+
+### Current state
+
+- `dws1000_twr`, `dwm3000evb_twr` and `dwm1001dev_twr` use the shared comparison with W1, KS, robust sd, the power-bias slope, coverage and the spread between positions. Missing: JSD, the error CDF and percentiles, link weighting, Monte-Carlo ranges, the two outlier metrics, real-against-real references.
+- `lps_tdoa` and `lps_twr` (Figures 3-6) come from earlier scripts that weren't kept, with a different evaluation; to rebuild with this protocol (the harness needs TDOA mode, moving transceivers and obstacles for them).
+- `eliko_twr` has no replay comparison.
+- Demos: three exist; the Valencia and TIERS ones are to make; no equivalence test has been run yet.
+
+
+## Calibration
+
+Each preset is checked against real data with the Wasserstein-1 distance (W1, in cm; lower is better) between real and simulated errors. *Raw* compares the errors as they are; *centred* first removes each anchor's (TWR) or anchor pair's (TDOA) median, leaving the noise shape.
+
+In every preset's table, values marked *Assumption* aren't measured on that system's data: they're borrowed from another preset or a datasheet, or are defaults, and the Origin column says which. The preset files mark the same values `ASSUMPTION`.
+
+### Eliko TWR preset (`eliko_twr`)
+
+Calibrated from the Eliko dataset [8]: two anchors on a UGV ranging to two tags on a DJI Matrice M210, in LOS, with the robots less than 10 m apart. Its range errors, as characterised in [7] (Table I):
+
+| Anchor / tag | Mean error (cm) | $`\sigma`$ (cm) | RMSE (cm) |
+| --- | ---: | ---: | ---: |
+| 1 / 1 | 8.69 | 12.55 | 15.08 |
+| 1 / 2 | -9.51 | 11.63 | 14.94 |
+| 2 / 1 | -0.04 | 9.00 | 8.84 |
+| 2 / 2 | -6.83 | 10.93 | 12.78 |
+
+The spread is just under 12 cm while moving and the mean error averages -1.9 cm, so the preset uses $`\sigma`$ = 12 cm and no bias; individual pairs are offset by up to about 10 cm, which it doesn't reproduce. Beyond the data's 10 m, it follows Eliko's documentation as used in [7] (*Assumption*): noise rising to 50 cm at 75 m, dropout from 2 % at 10 m to 90 % at 70 m, and no measurement beyond 75 m ([Figure 1](measurement_model.md#noise-standard-deviation-and-dropout-probability)). The dataset has no NLOS data, so obstacles use `lps_tdoa`'s material values (*Assumption*): treat Eliko NLOS results as uncalibrated.
+
+### Loco Positioning TDOA preset (`lps_tdoa`)
+
+Calibrated on the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset's static recordings [1], and validated on its flights run through the full pipeline (PX4 SITL, Gazebo, ROS 2, offboard control).
+
+| Parameter | Value | Origin |
+| --- | --- | --- |
+| `min_noise_stddev_cm` | 4.0 | LOS TDOA spread divided by $`\sqrt 2`$ |
+| `power_bias_cm_per_db` | 0.98 | Fitted on the LOS distance test |
+| `bias_min_cm`, `bias_max_cm` | -3.6, 3.6 | Scatter of the distance test's offsets |
+| `material_metal_detour_loss_db` | 20 | Reproduces the static metal shift; *Assumption:* not from a standard, tested only on UTIL's objects |
+| Plastic, cardboard and foam properties | built in | *Assumption:* not from a standard, tested only on UTIL's objects |
+| Link budget and long-range shape | as `eliko_twr` | *Assumption:* UTIL's data covers 0.5-6.5 m only |
+| `enable_dielectric_delay` | `false` | Over-predicted the static NLOS shifts |
+| `enable_nlos_dropout` | `false` | Blocked links keep 78-99 % of their sample rate in flight |
+| `moving_outlier_probability`, `moving_outlier_mean_cm` | 0.05, 25 | Fitted on the flights, checked on held-out ones |
+
+| Data | W1 raw | W1 centred |
+| --- | ---: | ---: |
+| Static, LOS | 2.2-5.8 | 0.6-1.2 |
+| Static, obstacle on the tag link | 1.3-9.3 | -- |
+| Flight, LOS | 3.07 | 1.75 |
+| Flight, NLOS | 7.89 | 11.38 |
+
+The simulation reproduces the noise, the received-power bias and the size of obstacle effects in static data, and LOS flights well. NLOS flights match in shape but less in size.
+
+#### Static data
+
+In LOS, the noise matches at every distance, at about 5-6 cm, and the simulated means follow the real drift from about +8 cm at 1 m to -6 cm at 6.5 m (Figure 2, left). With an obstacle on the anchor-tag line (Figure 2, right), the simulation reproduces how much each material shifts the error, relative to LOS. The preset's results use each obstacle as a solid box; the last column is a tested alternative, explained below:
+
+| Obstacle | Real shift (cm) | Simulated, solid box (preset) | Simulated, real construction + dielectric delay |
+| --- | ---: | ---: | ---: |
+| Cardboard | +0.5 | -1.0 | +0.4 |
+| Foam | -0.4 | 0.0 | +0.4 |
+| Plastic | -3.5 | -7.2 | -3.4 |
+| Wooden cabinet | -9.4 | -13.7 | -4.1 |
+| Wooden shelf | -16.8 | -16.6 | -13.1 |
+| Metal | -35.2 | -34.1 | -33.9 |
+
+<p align="center">
+  <img src="images/static_spread_vs_distance.png" alt="Static LOS spread against distance" width="49%">
+  <img src="images/static_material_shift.png" alt="Static NLOS shift by material" width="49%">
+</p>
+
+*Figure 2: Static data. Left: LOS spread against distance. Right: error shift by material, with the obstacle on the anchor-tag line (anTag).*
+
+Heavier obstacles shift the error more, in reality and in the simulation. With solid boxes, the hollow objects (the plastic containers and the wooden cabinet) are over-predicted by about 4 cm.
+
+**Real construction (tested, not the default).** The objects were also modelled by their construction, as closed meshes: thin cardboard and plastic walls, the bookshelf's panels and boards, the cabinet's panels and drawers. Their dimensions come from UTIL's obstacle markers, and their construction from the dataset paper's photo, fixed before any run.
+
+- **With the preset as it is**, the shifts mostly vanish (shelf -5.8 cm, cabinet -1.2 cm), because the shift comes from the obstacle's loss, and a few thin boards lose little. That loss is realistic: UTIL's measured SNR drops by only 0-4 dB behind every obstacle, while solid boxes predict 9-19 dB for the furniture. Solid boxes get the shift about right by over-predicting the loss.
+- **With the [dielectric delay](measurement_model.md#deterministic-bias) on as well**, the last column, the error distributions match better overall: summed W1 25.9 → 19.2 cm, and plastic and cardboard come out almost exact. The shelf gets slightly worse (W1 2.1 → 3.3 cm), and so does foam (1.11 → 1.25 cm). Placement by placement, solid boxes still follow the real variation better (RMS 5.9 against 10.3 cm over the plastic, shelf and cabinet placements).
+
+The preset keeps solid boxes and the delay off for now.
+
+#### Flight data
+
+Flights reproduce UTIL's paths with a median tracking error of 3-7 cm, with the anchors at their surveyed positions. About 0.7 % of the real samples are corrupted (errors of up to 120 m) and were excluded.
+
+**LOS** (Figure 3):
+
+![LOS flights: noise shape and received-power bias](images/flights_los.png)
+
+*Figure 3: LOS flights. Left: noise shape, with each anchor pair's median removed. Right: received-power bias. $`L_B - L_A`$ is how much weaker anchor B's signal is than anchor A's from distance alone ($`L = 20 \log_{10} d`$), and the y axis is the TDOA error; each pair's mean is removed from both axes, leaving only the changes as the tag moves. Samples more than 30 cm from the pair's median are excluded, dots are binned averages, and the slope estimates $`k_P`$.*
+
+- **The noise shape and the received-power bias carry over from the static data** (0.77 cm/dB real against 0.94 simulated).
+- **Moving tags have outliers that static ones don't** (1-10 % of flight samples more than 30 cm from the pair's median). The moving-outlier term captures them: W1 raw drops from 5.20 to 3.07 cm.
+- **Some anchors are noisier, and offsets are larger in flight** (about 4.5 cm against 2.1 cm simulated). Both depend on the installation and aren't modelled (see [Sim-to-real gap](#sim-to-real-gap)).
+
+**NLOS**, with one metal and three wooden boxes (Figure 4). The layout [`config/demo_util_nlos.yaml`](../config/demo_util_nlos.yaml) reproduces one of these flights as a ready-made demo:
+
+| Link | Robust std, real / sim | Outliers, real / sim |
+| --- | --- | --- |
+| Unblocked | 13.3 / 7.3 cm | 10.4 / 3.0 % |
+| Wood | 12.2 / 6.7 cm | 8.6 / 2.9 % |
+| Metal | 34.7 / 29.3 cm | 41.9 / 27.8 % |
+
+![NLOS flights: noise shape and received-power bias](images/flights_nlos.png)
+
+*Figure 4: NLOS flights. Panels as in Figure 3, with the real data also shown after removing the direction-dependent anchor bias (green).*
+
+- **Metal is right in sign and scatter, but too large:** a blocked leg reads 28 cm long in reality and 58 cm in the simulation.
+- **Obstacles don't stop measurements**, and wood adds bias but no measurable scatter, in reality and in the simulation.
+- **A direction-dependent anchor bias hides the received-power bias:** removing it raises the real slope from 0.04 to 0.61 cm/dB, against 0.98 simulated.
+- **Overall noise is about twice the simulation's**, even on unblocked links. It comes from this installation's ceiling anchors, not from the obstacles (see [Sim-to-real gap](#sim-to-real-gap)).
+
+**With measured anchor offsets.** Setting each anchor's offset as `bias_cm`, measured on other trials of the same installation, cuts W1 raw by about a third (to 2.50 cm in LOS and 8.10 cm in NLOS, on flights replayed along their recorded paths), with the noise shape unchanged.
+
+#### A second installation
+
+Pfeiffer et al.'s TDoA flights [2] (a Crazyflie with the same hardware, in another arena, all 28 anchor pairs) test `lps_tdoa` on a different installation. Its noise is about three times higher than the preset's (robust std 21.3 against 6.5 cm; W1 centred 14.4 cm). The excess comes from specific low anchors, the same ones that are noisy in that arena's TWR flights, so it belongs to the installation rather than to the system or mode. The preset keeps UTIL's values, which cover more data and installations.
+
+**To simulate a noisier installation**, start from `lps_tdoa` and set the values fitted on these flights:
+
+| Parameter | Value |
+| --- | --- |
+| `min_noise_stddev_cm` | 8.9 |
+| `moving_outlier_probability`, `moving_outlier_mean_cm` | 0.45, 22.7 |
+| `moving_outlier_min_speed_mps` | 0.002 |
+| `power_bias_cm_per_db` | 1.27 |
+| `bias_min_cm`, `bias_max_cm` | -14.0, 14.0 |
+| `update_rate_hz` | 5 |
+
+With them, the plugin reproduces held-out flights (Figure 5): W1 is 1.59 cm centred, and the received-power bias is 0.75 cm/dB real against 0.72 simulated.
+
+![Loco Positioning TDOA flights: noise shape and received-power bias](images/lps_tdoa_flights.png)
+
+*Figure 5: Held-out flights of the second installation, replayed through the plugin with the values above. Panels as in Figure 3. With noise this wide, the 30 cm trimming flattens both slopes (the fitted 1.27 cm/dB shows as 0.72).*
+
+**Alternatives considered.** This installation's TWR calibration (`lps_twr`) run in TDOA mode is 25 % too narrow, because TDOA legs have more outliers than TWR ranges, so each mode needs its own values. Adding a TDOA-only Gaussian to it fits worse than refitting the legs (W1 centred 2.92 against 1.56 cm). Pfeiffer et al.'s own TDoA model, an equal mix of Gaussian and Cauchy errors of scale 30 cm, has far too heavy tails (W1 centred 120 cm). Two data defects were excluded: a pair reading a constant 2.3 m short, and 1.25 % of values off by more than 3 m.
+
+### Loco Positioning TWR preset (`lps_twr`)
+
+Calibrated from the TWR flights of Pfeiffer et al.'s dataset [2]: a Crazyflie 2.1 ranging to 8 anchors in LOS, with OptiTrack ground truth. One flight of each of the 6 trajectories was used for fitting, and the other six for validation.
+
+| Parameter | Value | Origin |
+| --- | --- | --- |
+| `update_rate_hz` | 30 | Measured ranges per second per anchor |
+| `min_noise_stddev_cm` | 8.3 | Fitted jointly with the outliers and anchor offsets |
+| `moving_outlier_probability`, `moving_outlier_mean_cm` | 0.35, 14.7 | Same fit |
+| `moving_outlier_min_speed_mps` | 0.002 | Outliers also occur while hovering |
+| `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.99, 16.6 | Same fit; $`L_P`$ is the flights' mean loss (6.8 m) |
+| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -12.0, 12.0 | The 8 anchors' offsets: 6.9 cm sd, mean (-22.5 cm) removed |
+| Long-range shape, dropout floor, obstacles, materials | as `lps_tdoa` | *Assumption:* not covered by these flights |
+
+The held-out flights were replayed through the plugin along their recorded paths, with the offsets' measured mean still in place: W1 is 3.86 cm raw and 0.96 cm centred, against 1.06 cm raw between two real flights of the same trajectory (Figure 6).
+
+![Loco Positioning TWR flights: noise shape and received-power bias](images/lps_twr_flights.png)
+
+*Figure 6: Held-out Loco TWR flights replayed through the plugin. Panels as in Figure 3, per anchor instead of per anchor pair: the right panel plots the TWR error against $`L = 20 \log_{10} d`$.*
+
+- **TWR reads short:** anchor offsets average -22.5 cm and repeat between flights (correlation 0.99). Like every preset, `lps_twr` removes this mean and keeps the spread. TDOA cancels a common offset, which is why UTIL needed none.
+- **The received-power bias matches UTIL's:** 0.99 cm/dB fitted here, 0.98 on UTIL, on the same radio (0.72 real against 0.92 simulated in Figure 6).
+- **Outliers come with flying, not with speed:** they're as frequent while hovering (4.1 % beyond 30 cm) as while moving, and rare on the ground (0.6 %). The 2 mm/s threshold counts a hovering SITL drone as moving (see [Moving outliers](measurement_model.md#moving-outliers)).
+- **The noise shape matches**, with a slightly wider simulated core (robust std 10.8 against 9.4 cm).
+
+**With measured anchor offsets** (`bias_cm`, from the training flights), W1 raw drops from 3.86 to 2.44 cm and the error per anchor halves. The rest of the gap is what isn't modelled per anchor (see [Sim-to-real gap](#sim-to-real-gap)).
+
+**Alternatives considered.** Pfeiffer et al.'s mixture model (see [TWR measurement](measurement_model.md#twr-measurement)) doesn't fit these flights as published (W1 raw 35 cm): it's centred at +10 cm while the ranges read 19.5 cm short. Refitted, it performs like ours without anchor offsets, and only the per-anchor offsets reproduce the noise around each anchor (W1 centred 1.40 against 2.38 cm). A gamma-shaped excess, noise growing with distance, and a per-anchor spread of noise levels didn't improve the held-out fit, so none was added.
+
+### DWM3000EVB TWR preset (`dwm3000evb_twr`)
+
+**A static, line-of-sight calibration only.** Every recording had the tag and the anchors standing still, with nothing on the anchor-tag line, so nothing in this preset is calibrated for moving robots or for obstacles.
+
+Calibrated from Santamaria-Pedrón et al.'s dataset [9]: Qorvo DWM3000EVB modules (DW3000, integrated antennas) on tripods at 1.5 m, on channel 5 (6.5 GHz), 64 MHz PRF, 128-symbol preamble, 6.8 Mbps, at the EU's maximum transmit power. It covers face-to-face ranging at 0.5-5 m, an office lab (46 points, 4 anchors, up to 10 m, cabinets near two anchors) and a 60 m corridor (47 points).
+
+**Recovered ranges.** A firmware bug corrupts the low byte of the anchor's last timestamp ($`t_6`$), so the logged DS-TWR ranges are 17-25 cm noisy. The other timestamps are intact, so the ranges were rebuilt as SS-TWR from $`t_1`$ to $`t_4`$, with the clock drift measured from the poll timestamps of many exchanges instead of from the third message (see [SS-TWR and DS-TWR](uwb_basics.md#single-sided-and-double-sided-twr)). On the DW1000 data recorded alongside, which has clean DS-TWR, this rebuild matches DS-TWR within 0.05 cm per link (0.7 cm sd over 246 links), with about 0.5 cm more noise. 3.8 % of the DW3000 exchanges read metres too short, which is physically impossible, so they were excluded as corrupted. The scripts are in [`tools/calibration/dwm3000evb/`](../tools/calibration/dwm3000evb/).
+
+| Parameter | Value | Origin |
+| --- | --- | --- |
+| `carrier_frequency_ghz` | 6.5 | Channel 5 |
+| `path_loss_exponent` | 2.0 | Received power falls with $`n`$ = 1.9-2.2 (lab, first 20 m of the corridor, face to face) |
+| `max_link_loss_db` | 35 | Weakest received exchange: -96 dBm, 35 dB below the 1 m level |
+| `min_noise_stddev_cm` | 3.0 | Noise within a link: 2-3 cm in the surveys, 3-5 cm face to face |
+| `max_noise_stddev_cm`, `noise_start_loss_db`, `noise_end_loss_db` | 6, 22, 35 | The noise barely grows: its 90th percentile rises from 3 to about 5 cm near the limit |
+| `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0.0041, 37.5, 4.33 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). Coverage is near 100 % up to 20 m, then a plateau of about 30 % to 60 m along the corridor: the best compromise puts the centre beyond the blackout point |
+| `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.6, 6.0 | Mean of the slopes within each environment; $`L_P`$ is 2 m, where the anchor offsets were measured |
+| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -5.4, 5.4 | The 4 anchors' offsets at 2 m: 3.1 cm sd, mean (-1.2 cm) removed |
+| `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | *Assumption:* not covered by the data (default rate; no motion; obstacles and materials from `lps_tdoa`) |
+
+The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 13.5 cm raw, 7.6 cm centred, and 1.06 cm for the noise around each link's median (Figure 7).
+
+![DW3000 static data: noise shape, received-power bias and coverage](images/dw3000_static.png)
+
+*Figure 7: DW3000 static data against the plugin. Left: error with each link's median removed. Centre: each link's median error against $`L = 20 \log_{10} d`$, both with the anchor's mean removed. Right: share of ranges received against distance.*
+
+- **The noise shape matches**, with a slightly wider simulated core (robust std 3.1 against 2.2 cm). Like the DW1000 in the same campaign, the noise doesn't grow before links start dropping.
+- **The received-power bias matches:** 0.68 cm/dB real against 0.60 simulated, within each anchor.
+- **Offsets are small:** the DW3000's antenna delays were calibrated, so the anchors read within a few cm (-1.2 cm mean), unlike `lps_twr`'s -22.5 cm and `dws1000_twr`'s +81 cm.
+- **A persistent error per position isn't modelled:** link medians spread by 7.9 cm (lab) and 12.7 cm (corridor) around each anchor's, against 2.0 and 4.2 cm simulated, which come from the received-power bias alone. It dominates the centred W1. The lab also reads about 13 cm shorter than the corridor at similar losses.
+- **Coverage matches up to 30 m** (lab 97.2-98.9 % simulated against 99.5-99.7 % real; corridor 20-30 m 74 % against 68 %), but the real corridor carries the signal farther, because it guides it: power falls with $`n \approx`$ 1.5 there, and about 30 % of ranges still arrive from 30 to 60 m. The dropout curve compromises: 47 % simulated against 28 % real at 30-45 m, and 9 % against 35 % beyond 45 m. The preset describes free-space propagation.
+
+### DWS1000 TWR preset (`dws1000_twr`)
+
+**A static, line-of-sight calibration only**, like `dwm3000evb_twr`: nothing in this preset is calibrated for moving robots or for obstacles.
+
+Calibrated from the DW1000 half of the same dataset [9]: Qorvo DWS1000 shields (DW1000, integrated antennas) driven by the same ESP32, recorded in the same lab and corridor, at the same points and with the same settings: channel 5, 64 MHz PRF, 128-symbol preamble, 6.8 Mbps, at the EU's maximum transmit power. The ranges are the logged DS-TWR timestamps ($`t_1`$ to $`t_6`$), which the DW3000's firmware bug doesn't affect; no exchange is more than 1 m from its link's median, so none was excluded. The scripts are in [`tools/calibration/dws1000/`](../tools/calibration/dws1000/).
+
+- **Offsets: only their spread.** Every range reads about +81 cm long (+69 to +93 cm by anchor at 2 m), consistent with antenna delays left at their defaults. As in every preset, the offsets are centred on zero and only their spread between anchors is kept.
+- **Noise from a typical unit.** One of the four anchors is about 3 times noisier than the others in every environment (5.7-7.2 against 1.6-2.5 cm), with errors uncorrelated from one exchange to the next: a noisier radio, not a drifting clock. The noise is fitted on the other three.
+- **Received power saturates at short range.** The DW1000's power estimate stays at about -70 dBm from 0.5 to 1.5 m face to face, so the 1 m level is extrapolated from 1.5-4 m.
+
+| Parameter | Value | Origin |
+| --- | --- | --- |
+| `carrier_frequency_ghz` | 6.5 | Channel 5 |
+| `path_loss_exponent` | 2.0 | Received power falls with $`n`$ = 1.9 over the corridor's first 20 m, and like free space face to face from 1.5 to 4 m |
+| `max_link_loss_db` | 30.5 | Weakest received exchange: -98.2 dBm, 30.5 dB below the 1 m level (-67.6 dBm) |
+| `min_noise_stddev_cm` | 2.0 | Noise within a link, three of the four anchors: 1.6-2.3 cm at every loss |
+| `max_noise_stddev_cm`, `noise_start_loss_db`, `noise_end_loss_db` | 3, 22, 30.5 | The noise barely grows: 3.1 cm beyond 30 dB (2 links) |
+| `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0, 25.2, 2.14 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). No floor: the lab lost none of 3680 exchanges |
+| `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0, 6.0 | None within each anchor (lab -0.15, corridor +0.02 cm/dB, $`r`$ < 0.05) |
+| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -18.9, 18.9 | The 4 anchors' offsets at 2 m: 10.9 cm sd, mean removed |
+| `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | *Assumption:* not covered by the data (default rate; no motion; obstacles and materials from `lps_tdoa`) |
+
+The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 4.1 cm raw (the +81 cm removed from the real ranges), 8.3 cm centred per anchor, and 1.32 cm for the noise around each link's median, 0.68 cm without the noisier anchor (Figure 8).
+
+![DWS1000 static data: noise shape, received-power bias and coverage](images/dws1000_static.png)
+
+*Figure 8: DWS1000 static data against the plugin, all four anchors. Panels as in Figure 7.*
+
+- **The noise matches:** 2.0 cm robust std, real and simulated, without the noisier anchor. With it, the real distribution has wider tails.
+- **No received-power bias**, real (+0.04 cm/dB) or simulated, unlike the DWM3000EVB (+0.6) and Loco (+0.99) on the same kind of data: the bias belongs to each system, not to the chip.
+- **A persistent error per position isn't modelled:** link medians spread by 8.8 cm (lab) and 10.9 cm (corridor) around each anchor's. It dominates the centred W1.
+- **A short-range bias isn't modelled:** face to face, the error goes from -8.8 cm at 0.5 m to +6.5 cm at 1.5-2 m and back to -1.6 cm at 5 m. It looks like the DW1000's range bias at strong signals [6], but the power estimate saturates there, so the data can't confirm it.
+- **Coverage matches up to 10 m and beyond 20 m** (lab 97.5-99.8 % simulated against 100 % real; corridor 20-30 m 20.9 % against 23.3 %), but is over-predicted at 10-20 m (60-88 % against 47-73 %): the logistic compromises between the drop at 12-20 m and the corridor's long tail, which carries a few ranges to 59 m.
+
+### DWM1001-DEV TWR preset (`dwm1001dev_twr`)
+
+**Line of sight, static and slow ground motion only.** One pair at fixed distances, Turtlebots standing still or driving at up to 0.5 m/s, and a platform carried at 1.0 m at up to about 1 m/s. Nothing in this preset is calibrated for flight or for obstacles.
+
+Calibrated from Morón et al.'s dataset [10]: Qorvo DWM1001-DEV boards (DW1000, on-board antenna) running TIERS's ToF firmware. The dataset gives ranges only, without timestamps or received power, with OptiTrack ground truth. Its radio settings come from the authors' public firmware, assumed to be the one used: channel 5 (6.5 GHz), 64 MHz PRF, 128-symbol preamble, 6.8 Mbps, SS-TWR with the clock drift corrected from the carrier integrator, the same fixed antenna delays on every unit, and the transmit power at the chip's default. The scripts are in [`tools/calibration/dwm1001dev/`](../tools/calibration/dwm1001dev/). Four of its five experiments are public:
+
+| Case | Experiment | Used for |
+| --- | --- | --- |
+| I | One pair, static, facing each other and rotated about three axes, 1-16 m with OptiTrack and 18-50 m with nominal distances only (good to about 9 cm), about 100 ranges per setting | Noise and bias against distance; the effect of orientation (not modelled yet) |
+| II | Two nodes on a platform carried at 1.0 m, ranging with four static nodes, 16 runs | Noise, outliers and missed rounds while moving |
+| III | Eight Turtlebots standing still, all ranging with all, three layouts, 1-8 m | Offsets per radio, received-power bias |
+| IV | Seven tracked Turtlebots, some driving, all ranging with all, three runs | Noise, outliers and missed rounds between moving robots |
+
+- **Offsets: only their spread.** Each radio reads +9 to +24 cm long at 2 m (Case III), from the firmware's fixed antenna delays, so pairs read +29 cm long on average. As in every preset, the offsets are centred on zero and only their spread is kept.
+- **Motion doesn't add noise.** While moving, the noise from one range to the next is 2.5-3.0 cm, the same as standing still; the larger spread along a path changes slowly with position and orientation.
+- **Outliers aren't tied to speed.** About 2 % of ranges read over 30 cm long in Cases II and IV, just as often with the pair standing still, but only with something moving nearby: most likely bodies blocking the line of sight. The plugin's moving outliers follow speed, so they're off.
+
+| Parameter | Value | Origin |
+| --- | --- | --- |
+| `carrier_frequency_ghz` | 6.5 | Channel 5, from the firmware |
+| `path_loss_exponent` | 2.0 | *Assumption:* free space, as for `dws1000_twr`; the data has no received power |
+| `max_link_loss_db` | 35 | *Assumption:* just beyond 50 m, the farthest distance where ranges still arrive (Case I: 34 dB) |
+| `min_noise_stddev_cm`, `max_noise_stddev_cm` | 2.6, 2.6 | Flat from 1 to 50 m, static and moving (2.5-3.0 cm) |
+| `min_dropout_probability` | 0.02 | 1-3.5 % of rounds missed at up to 10 m (Cases II, IV) |
+| `dropout_center_loss_db`, `dropout_width_db` | 29.7, 2.14 | *Assumption:* `dws1000_twr`'s curve (same chip and channel), moved so its blackout lands at `max_link_loss_db`. Failed attempts aren't logged beyond 10 m |
+| `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 1.0, 6.0 | Case I +1.03 (one pair, 1-16 m), Case III +0.94 (eight radios) |
+| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -13.9, 13.9 | Pair offsets: 8.0 cm sd, mean (+29 cm) removed |
+| `moving_outlier_probability` | 0 | Outliers don't follow speed (Cases II, IV) |
+| `update_rate_hz` | 10 | *Assumption:* the default; the data ranges at 7-45 Hz per pair |
+| Obstacles, materials | as `lps_tdoa` at 6.5 GHz | *Assumption:* no NLOS in the data |
+
+Cases I and III were replayed through the plugin (20 replicates, the plugin's own random pair offsets) and compared as for the other presets. The simulated ranges were rounded to the data's resolution (Case I 18.76 mm, Case III 1 cm), and each case's uncalibrated mean removed from the real ones (+17.3 cm for Case I's pair, +29.0 cm per pair in Case III). W1 is 1.03 cm raw, 1.52 cm centred per anchor, and 0.50 cm for the noise around each link's median (Figure 9).
+
+![DWM1001-DEV static data: noise shape, received-power bias and coverage](images/dwm1001dev_static.png)
+
+*Figure 9: DWM1001-DEV static data (Cases I and III) against the plugin. Panels as in Figure 7. Real coverage is measured only in Case III (up to 8 m); beyond it, the simulated curve is the assumption above.*
+
+- **The noise matches:** 3.0 cm robust sd, real and simulated (2.8 cm in Case I), apart from a few spots in Case I (6, 8, 11, 13 and 14 m).
+- **The received-power bias matches across radios:** +1.10 cm/dB real against +1.08 simulated within each anchor (Case III). Case I's single pair gives +0.72 against +1.11 over 1-50 m: up to 16 m they agree (+1.14 against +1.04), but beyond it the real bias grows more slowly (9 cm below the line on average). That may be the bias saturating, as APS011's curve does [6], but the nominal distances can't confirm it, so the preset keeps the line.
+- **Offsets and a persistent error per position:** within each anchor, link medians spread by 8.4 cm real against 9.0 cm simulated (Case III), which the random pair offsets account for. Around a single line across all pairs, though, the real medians spread 10.7 cm against 8.0 cm simulated: about 7 cm of per-position error isn't modelled, as for the other presets.
+- **Ranges received match where measured:** 97.3-97.9 % real against 97.8-98.0 % simulated up to 8 m (Case III). Beyond 10 m the curve is the assumption above: 90 % at 15-20 m, 33 % at 30-45 m, 7 % at 45-70 m simulated.
+- **Orientation matters but isn't modelled:** tilting one board 90 degrees (the peer off its antenna's horizontal plane) adds 20-24 cm and 1.5-1.8 times the noise (Case I); turning it in the horizontal plane adds at most 7 cm.
+
+## Sim-to-real gap
+
+What to keep in mind when moving from the simulator to real hardware. The numbers come from [Calibration](#calibration).
+
+| Effect | In the simulator | Depends on | On real hardware |
+| --- | --- | --- | --- |
+| Received-power bias | Modelled ($`k_P`$) | The chip; distance and obstacles, through the loss | Predictable from the geometry, so an estimator can correct it |
+| Obstacle (NLOS) bias and noise | Approximate: calibrated on solid boxes, which over-predict hollow objects by about 4 cm | Each obstacle's size and material | Predictable only if the obstacles and their materials are mapped |
+| Fixed per-transceiver offset | Approximate when drawn at random (smaller than in UTIL's flights); exact when set per transceiver | Antenna delay and mounting | Measure it with a short LOS distance test, and set it as `bias_cm` in the layout |
+| Outliers while moving or flying | Approximate: the same rate for every anchor | Motion of the tag or anchor | Reject them in the estimator |
+| Installation's overall noise level | One value per preset | The installation | Up to about threefold between installations; measure it with a short flight |
+| Per-anchor noise and outlier level | Not modelled | Which anchors, mounted where | A calibration flight finds the noisy anchors to down-weight |
+| Direction-dependent anchor bias | Not modelled | Each anchor's mounting and surroundings | A calibration flight fits part of it (4-21 % of the error variance) |
+| Time-correlated errors | Not modelled | Probably the direction-dependent bias, seen over about 1 m of travel | As above |
+| Reflections off walls and ceiling | Only statistically, through the noise | The room | -- |
+| Corrupted values (metres off) | Not modelled | Hardware, firmware or logging | Gate them out in the estimator |
+| TDOA clock synchronisation | Not modelled; its effect wasn't measured | The anchor-to-anchor links | -- |
+
+**Also worth knowing:**
+- Each link is one straight ray, so reflections off specific walls aren't traced, and nothing diffracts around an obstacle's edges: the loss is the material along the straight line. Planes, heightmaps, polylines, cones and open meshes use a bounding box, which over-estimates the blocked length (see [Link geometry](measurement_model.md#link-geometry)).
+- TDOA uses a fixed reference anchor (lowest id), and the anchor-to-anchor link isn't simulated.
+- Each run draws its own anchor offsets, so one run can move results by about 4 cm: average over seeds, or set measured offsets with `bias_cm`.
+- The data covers 0.5-10 m. Beyond that, noise, dropout and the received-power bias are extrapolated, and Eliko's curves follow its documentation.
+- The plastic, cardboard and foam properties and the metal detour loss are assumptions, tested only on UTIL's objects.
+- `lps_twr` describes flight: on the ground, the real noise is about 3 cm with almost no outliers.
+- `eliko_twr`, `lps_tdoa` and `lps_twr` are for DW1000-based hardware on channel 2 (Loco, Eliko). `dws1000_twr` (DW1000) and `dwm3000evb_twr` (DW3000) cover Qorvo's boards on channel 5, from static LOS data only, and `dwm1001dev_twr` (DW1000) the DWM1001-DEV on channel 5, from static and slow ground-motion LOS data. Other systems need their own calibration.
+
+**In practice:** test estimators with more noise and outliers than the simulation produces, and recalibrate the preset with a LOS distance test and a short flight at the target site.
+
+## Reproducing the results
+
+Each calibrated preset has a folder of numbered scripts under [`tools/calibration/`](../tools/calibration/), named after its system, with a README listing the scripts and every decision; the datasets themselves aren't in the repository (each README says where to get them). The replays and comparisons share the code in [`tools/calibration/plugin_replay/`](../tools/calibration/plugin_replay/): the harness below, `replay.py` and `compare.py`.
+
+### The replay harness
+
+`harness_twr` runs the plugin's real code without Gazebo's simulation loop, on static setups: it builds the entities Gazebo would create (a world, one model and link per transceiver), calls the plugin's `Configure` and then `PreUpdate` at the preset's rate, and prints every range the plugin publishes. TWR mode only; no obstacles.
+
+**Building.** It needs the simulator container's Gazebo libraries. From the host, with the container running:
+
+```
+bash tools/calibration/plugin_replay/build.sh
+```
+
+The binary goes to `tools/calibration/plugin_replay/build/harness_twr` (gitignored). It compiles `uwb_gazebo_plugin/UWBGazeboSystem.cpp` in, with warnings as errors like PX4's build, so rebuild it after any change to the plugin.
+
+**Running**, inside the container:
+
+```
+harness_twr <params.txt> <jobs.txt> <seconds>
+```
+
+- `params.txt`: the preset as one line of SDF elements, `<key>value</key>...` (booleans as `true`/`false`).
+- `jobs.txt`: one job per line, `<setup file> <seed> <label>`. Each job builds a new plugin instance with `<random_seed>` set to the seed.
+- Setup file: one transceiver per line, `anchor <id> x y z [bias_cm]` or `tag <id> x y z` (metres). One tag. The optional `bias_cm` is the anchor's fixed offset: the harness sets it on the anchor's link as `<uwb:bias_cm>`, as a world file would, and the plugin then uses it instead of a random pair offset.
+- `seconds`: simulated time per job.
+
+Output, on stdout:
+
+- `R <label> <anchor id> <true distance cm> <range cm>`: one line per published range.
+- `N <label> <anchor id> <updates> <published>`: per anchor, how many updates ran and how many ranges were published (the rest were dropped).
+
+**Random offsets are drawn per job.** Each job is a new plugin instance, so with `apply_pair_bias: true` and no `bias_cm`, every setup gets new offsets. To replay a campaign where the same anchors serve every point, draw one offset per anchor and replicate and pass it as `bias_cm` in every setup of that replicate.
+
+## References
+
+1. W. Zhao, A. Goudar, X. Qiao, A. P. Schoellig, "UTIL: An Ultra-Wideband Time-Difference-of-Arrival Indoor Localization Dataset", *IJRR*, 2024. Data: https://github.com/utiasDSL/util-uwb-dataset
+2. S. Pfeiffer, C. de Wagter, G. C. H. E. de Croon, "A Computationally Efficient Moving Horizon Estimator for Ultra-Wideband Localization on Small Quadrotors", *IEEE RA-L*, 2021. Data: https://doi.org/10.4121/14827680
+3. Eliko, *UWB RTLS: Ultra-Wideband Real-Time Location System* (tag update rate). https://eliko.tech/uwb-rtls-ultra-wideband-real-time-location-system/
+4. Bitcraze discussion #1076 (TDoA2 update rate with 8 anchors, user report). https://github.com/orgs/bitcraze/discussions/1076
+5. ITU-R Recommendation P.2040-3, *Effects of building materials and structures on radiowave propagation above about 100 MHz*.
+6. Decawave, *APS011 Application Note: Sources of Error in DW1000 Based Two-Way Ranging (TWR) Schemes*, v1.0, 2014.
+7. A. Martínez-Silva, D. Alejo, L. Merino, F. Caballero, "UWBPX4Sim: Ultra-Wideband simulator for multi-robot applications", Robot Meets Ranging workshop, ICRA 2026.
+8. A. Martínez-Silva, D. Alejo, L. Merino, F. Caballero, "Radio-based Multi-Robot Odometry and Relative Localization", *IEEE ICRA*, 2026, pp. 17557–17564. https://doi.org/10.1109/ICRA57385.2026.11696767. Data: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/KNKWMJ
+9. J. C. Santamaria-Pedrón, R. Berkvens, C. Reaño, J. J. Pérez-Solano, J. Torres-Sospedra, "Performance Evaluation of UWB in Indoor Environments: CIR and Coverage Analysis", *IEEE SENSORS*, 2026 (to appear). Data: https://doi.org/10.5281/zenodo.21099647
+10. P. Torrico Morón, S. Salimpour, L. Fu, X. Yu, J. Peña Queralta, T. Westerlund, "Benchmarking UWB-Based Infrastructure-Free Positioning and Multi-Robot Relative Localization: Dataset and Characterization", *IEEE Sensors Applications Symposium (SAS)*, 2023. Data: https://github.com/TIERS/uwb-relative-localization-dataset

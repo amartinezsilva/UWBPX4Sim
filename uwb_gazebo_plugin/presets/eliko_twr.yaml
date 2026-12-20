@@ -11,7 +11,7 @@
 # between them the curves follow the link budget's shape. NLOS is not
 # calibrated by this dataset (it was recorded in LOS): in the absence of an
 # Eliko NLOS calibration, the obstacle and material parameters are UTIL's
-# (lps_tdoa). See docs/measurement_model.md.
+# (lps_tdoa). See docs/validation.md.
 #
 # Values marked ASSUMPTION aren't measured on this system's data.
 #

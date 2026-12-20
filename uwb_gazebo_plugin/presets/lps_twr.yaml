@@ -7,7 +7,7 @@
 # used for fitting and the other six for validation. Flights only cover
 # 3.4-10 m in line of sight, so the long-range shape and the obstacle
 # parameters are lps_tdoa's, not validated here. See
-# docs/measurement_model.md.
+# docs/validation.md.
 #
 # Values marked ASSUMPTION aren't measured on this system's data.
 #
