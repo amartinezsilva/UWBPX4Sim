@@ -14,7 +14,7 @@ Scripts for a preset for Qorvo's DWM1001-DEV boards (DW1000) running TIERS's ToF
 | `moving.py` | Shared by steps 5 and 6: residuals, time lag, short-term noise, outliers by speed, missed rounds |
 | `06_case4_moving.py` | Case IV: the same analysis for moving Turtlebots (pairs with node 8, which has no pose, left out) |
 | `07_case1_orientation.py` | Case I: each rotated setting's shift, noise and gross share against the 0-degree setting of the same plane and distance. Analysis only |
-| `08_replay.py` | Replays Cases I and III through the plugin (`../plugin_replay/harness_twr`, build it first) with `dwm1001dev_twr`, 20 replicates, the plugin's own random pair offsets; output in `build/replay/` |
+| `08_replay.py` | Replays Cases I and III through the plugin (`../plugin_replay/harness`, build it first) with `dwm1001dev_twr`, 20 replicates, the plugin's own random pair offsets; output in `build/replay/` |
 | `09_compare.py` | Real against simulated with the standard comparison (`../plugin_replay/compare.py`: `evaluate`, as for every preset): Cases I and III as links, simulated ranges rounded to the data's resolution; saves `docs/images/dwm1001dev_static.png` (Figure 9) |
 
 ## Decisions and findings

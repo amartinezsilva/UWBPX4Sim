@@ -525,6 +525,20 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
              << "' (expected 'twr' or 'tdoa'). Keeping 'twr'.\n";
   }
 
+  if (_sdf && _sdf->HasElement("tdoa_pairing"))
+  {
+    std::string pairingStr = _sdf->Get<std::string>("tdoa_pairing");
+    std::transform(pairingStr.begin(), pairingStr.end(), pairingStr.begin(),
+                   [](const unsigned char c) { return std::tolower(c); });
+    if (pairingStr == "consecutive")
+      this->tdoaPairing_ = TdoaPairing::Consecutive;
+    else if (pairingStr == "reference")
+      this->tdoaPairing_ = TdoaPairing::Reference;
+    else
+      gzwarn << "[UWBGazeboSystem] Unknown tdoa_pairing '" << pairingStr
+             << "' (expected 'reference' or 'consecutive'). Keeping 'reference'.\n";
+  }
+
   readString("tdoa_topic", this->tdoaTopic_);
   readString("tdoa_ground_truth_topic", this->tdoaGroundTruthTopic_);
 
@@ -676,6 +690,7 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
         << ", bias_cm=[" << this->biasMinCm_ << ", " << this->biasMaxCm_ << "]"
         << ", random_seed=" << this->randomSeed_
         << ", uwb_mode=" << (this->uwbMode_ == UwbMode::Tdoa ? "tdoa" : "twr")
+        << ", tdoa_pairing=" << (this->tdoaPairing_ == TdoaPairing::Consecutive ? "consecutive" : "reference")
         << ", topic=" << this->topic_
         << ", ground_truth_topic=" << this->groundTruthTopic_
         << ", enable_material_attenuation=" << std::boolalpha << this->enableMaterialAttenuation_
@@ -1683,86 +1698,97 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 			return;
 		}
 
-		// Reference ("master") anchor: the one with the smallest numeric id,
-		// matching a centralized/TDOA2-style deployment (all other anchors'
-		// arrival times get compared against this one). Not configurable yet
-		// -- a fixed, deterministic choice is enough to produce realistic
-		// TDOA statistics without simulating the clock-sync protocol. Ids are
-		// all-digit (enforced by extractSensorId above), so stoul is safe.
+		// Anchors in numeric id order. Ids are all-digit (enforced by
+		// extractSensorId above), so stoul is safe.
 		auto anchorNumericId = [](const std::string &_anchorName)
 		{
 			return std::stoul(_anchorName.substr(_anchorName.find_last_of('_') + 1));
 		};
-		const auto refIt = std::min_element(anchors.begin(), anchors.end(),
+		std::vector<std::pair<std::string, gz::sim::Entity>> orderedAnchors(anchors.begin(), anchors.end());
+		std::sort(orderedAnchors.begin(), orderedAnchors.end(),
 			[&](const auto &_lhs, const auto &_rhs)
 			{
 				return anchorNumericId(_lhs.first) < anchorNumericId(_rhs.first);
 			});
-		const auto &[refAnchorName, refAnchorEntity] = *refIt;
-		const std::string refAnchorId = refAnchorName.substr(refAnchorName.find_last_of('_') + 1);
+
+		// Which anchor pairs (A, B) are measured, each as d_B - d_A:
+		// "reference": every anchor against the smallest id, as a
+		// centralised deployment; "consecutive": each anchor against the
+		// next one in id order, the last against the first, as LPS TDoA2
+		// (anchors transmit in id-ordered slots and the tag differences
+		// consecutive arrivals). Clock synchronisation isn't simulated.
+		std::vector<std::pair<std::size_t, std::size_t>> anchorPairs;
+		if (this->tdoaPairing_ == TdoaPairing::Consecutive)
+		{
+			for (std::size_t i = 0; i < orderedAnchors.size(); ++i)
+				anchorPairs.emplace_back(i, (i + 1) % orderedAnchors.size());
+			if (orderedAnchors.size() == 2)
+				anchorPairs.pop_back();  // (1, 0) would repeat (0, 1)
+		}
+		else
+		{
+			for (std::size_t i = 1; i < orderedAnchors.size(); ++i)
+				anchorPairs.emplace_back(0, i);
+		}
 
 		for (const auto &[tagName, tagEntity] : tags)
 		{
 			const auto tagPose = computeWorldPose(tagEntity, ecm);
 			const std::string tagId = tagName.substr(tagName.find_last_of('_') + 1);
-			const auto refAnchorPose = computeWorldPose(refAnchorEntity, ecm);
 
-			const LinkState refLink =
-				evaluateLink(tagEntity, tagPose.Pos(), refAnchorEntity, refAnchorPose.Pos());
-
-			// One reference-anchor arrival per tag per update, shared by every
-			// TDOA formed against it: if it's lost, all of them are lost, and
-			// its error enters all of them with the same value (and sign).
-			const bool refDropped =
-				std::bernoulli_distribution(refLink.dropoutProbability)(this->rng_);
-			double refErrorCm = 0.0;
-			if (!refDropped)
+			// One arrival per anchor per tag per update, shared by every TDOA
+			// it enters: if it's lost, all of them are lost, and its error
+			// enters all of them with the same value. Each leg's error is
+			// e = n + beta + b_anchor; the tag's own delay is common to both
+			// legs and cancels in the difference.
+			struct Arrival
 			{
-				refErrorCm = drawLinkErrorCm(refLink);
-				// The tag's own offset cancels in the difference.
-				if (const auto bias = configuredBiasCm(refAnchorEntity, refAnchorName))
-					refErrorCm += *bias;
-				else if (this->applyPairBias_)
-					refErrorCm += persistentBiasCm("tdoa_a" + refAnchorId);
+				LinkState link;
+				bool dropped{false};
+				double errorCm{0.0};
+			};
+			std::vector<Arrival> arrivals;
+			for (const auto &[anchorName, anchorEntity] : orderedAnchors)
+			{
+				Arrival arrival;
+				arrival.link = evaluateLink(tagEntity, tagPose.Pos(), anchorEntity,
+				                            computeWorldPose(anchorEntity, ecm).Pos());
+				arrival.dropped = std::bernoulli_distribution(arrival.link.dropoutProbability)(this->rng_);
+				if (!arrival.dropped)
+				{
+					arrival.errorCm = drawLinkErrorCm(arrival.link);
+					const std::string anchorId = anchorName.substr(anchorName.find_last_of('_') + 1);
+					if (const auto bias = configuredBiasCm(anchorEntity, anchorName))
+						arrival.errorCm += *bias;
+					else if (this->applyPairBias_)
+						arrival.errorCm += persistentBiasCm("tdoa_a" + anchorId);
+				}
+				arrivals.push_back(arrival);
 			}
 
-			for (const auto &[anchorName, anchorEntity] : anchors)
+			for (const auto &[a, b] : anchorPairs)
 			{
-				if (anchorEntity == refAnchorEntity)
-					continue;
-
-				const auto anchorPose = computeWorldPose(anchorEntity, ecm);
-				const std::string anchorId = anchorName.substr(anchorName.find_last_of('_') + 1);
+				const std::string &nameA = orderedAnchors[a].first;
+				const std::string &nameB = orderedAnchors[b].first;
 				// 3-component pairId (vs. TWR's 2-component "a<id>t<id>")
 				// clearly marks this as a differential measurement between
 				// two anchors, not a single-anchor range.
-				const std::string pairId = "a" + refAnchorId + "a" + anchorId + "t" + tagId;
-
-				const LinkState link = evaluateLink(tagEntity, tagPose.Pos(), anchorEntity, anchorPose.Pos());
+				const std::string pairId = "a" + nameA.substr(nameA.find_last_of('_') + 1) +
+				                           "a" + nameB.substr(nameB.find_last_of('_') + 1) + "t" + tagId;
 
 				// Ground truth per the UTIL dataset paper (Zhao et al. 2023,
-				// Eq. 1): d_ij = ||p-a_j|| - ||p-a_i||, with anchor i the
-				// reference.
-				const double groundTruthTdoaCm = (link.distanceM - refLink.distanceM) * 100.0;
+				// Eq. 1): d_AB = ||p-a_B|| - ||p-a_A||.
+				const double groundTruthTdoaCm =
+					(arrivals[b].link.distanceM - arrivals[a].link.distanceM) * 100.0;
 				publishTo(this->groundTruthPublishers_,
 				          makePairTopic(this->tdoaGroundTruthTopic_, pairId),
 				          groundTruthTdoaCm);
 
-				if (refDropped || std::bernoulli_distribution(link.dropoutProbability)(this->rng_))
+				if (arrivals[a].dropped || arrivals[b].dropped)
 					continue;
-
-				// d_ij = d_ij_true + e_j - e_i, each leg's error e = n + beta + b_anchor.
-				// The per-anchor bias stands in for antenna delay; the tag's own
-				// delay is common to both legs and cancels in the difference.
-				double legErrorCm = drawLinkErrorCm(link);
-				if (const auto bias = configuredBiasCm(anchorEntity, anchorName))
-					legErrorCm += *bias;
-				else if (this->applyPairBias_)
-					legErrorCm += persistentBiasCm("tdoa_a" + anchorId);
-
 				publishTo(this->publishers_,
 				          makePairTopic(this->tdoaTopic_, pairId),
-				          groundTruthTdoaCm + legErrorCm - refErrorCm);
+				          groundTruthTdoaCm + arrivals[b].errorCm - arrivals[a].errorCm);
 			}
 		}
 	}

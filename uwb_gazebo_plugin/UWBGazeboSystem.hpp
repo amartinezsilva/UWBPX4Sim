@@ -165,6 +165,11 @@ private:
   // anchor infrastructure, never both.
   enum class UwbMode { Twr, Tdoa };
   UwbMode uwbMode_{UwbMode::Twr};
+  // TDOA anchor pairs: every anchor against the smallest id (reference), or
+  // each against the next in id order, the last against the first
+  // (consecutive, as LPS TDoA2).
+  enum class TdoaPairing { Reference, Consecutive };
+  TdoaPairing tdoaPairing_{TdoaPairing::Reference};
   // Topics used only in TDOA mode (kept separate from topic_/groundTruthTopic_
   // -- a TDOA value isn't a distance, and conflating them would mislead any
   // downstream consumer expecting the existing TWR topics' semantics).

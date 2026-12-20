@@ -72,7 +72,14 @@ There are two variants:
 - **Downlink:** the anchors transmit and the tag only listens, as in the Loco Positioning System and the UTIL dataset [5], [9]. New tags add no load, so any number of tags can be used [5].
 - **Uplink:** the tag transmits short "blinks", and synchronised anchors timestamp them for a central location engine [16].
 
-Accuracy depends on the anchors' timing, and is best inside the volume the anchors surround [5], [15]. Differences that share a reference anchor share that anchor's error, so they're correlated.
+Accuracy depends on the anchors' timing, and is best inside the volume the anchors surround [5], [15]. Differences that share an anchor share that anchor's error, so they're correlated.
+
+Which anchor pairs are differenced depends on the system. The simulator offers two pairings (`tdoa_pairing`, see [TDOA measurement](measurement_model.md#tdoa-measurement)):
+
+- **Reference:** every anchor is compared against the same reference anchor, as in centralised deployments. A problem with the reference's signal (lost or blocked) affects every difference.
+- **Consecutive:** each anchor is compared against the next one in id order, and the last against the first, forming a ring. This is how Loco Positioning's TDoA 2 data looks in the UTIL dataset [9]: the anchors transmit in turn, and the tag differences consecutive arrivals (pairs 0-1, 1-2, ..., 7-0). A problem with one anchor's signal affects only its two pairs.
+
+Loco Positioning's TDoA 3 mode, where anchors transmit at random times and the tag can difference any two anchors it hears [5], isn't simulated as such.
 
 ## Signals through obstacles
 

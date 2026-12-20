@@ -1,4 +1,4 @@
-"""Replays a static campaign's geometry through the plugin (harness_twr).
+"""Replays a static campaign's geometry through the plugin (harness).
 
 Shared by the calibrations of Santamaria-Pedrón et al.'s dataset
 (tools/calibration/dws1000/, dwm3000evb/): their step scripts call run().
@@ -29,7 +29,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-HARNESS = HERE / "build" / "harness_twr"
+HARNESS = HERE / "build" / "harness"
 PRESETS = REPO / "uwb_gazebo_plugin" / "presets"
 
 FACE_TO_FACE_M = (0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0)

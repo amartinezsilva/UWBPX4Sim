@@ -32,6 +32,7 @@ const PARAM_UI = {
   bias_min_cm: { type: "number", step: 0.1 },
   bias_max_cm: { type: "number", step: 0.1 },
   uwb_mode: { type: "select", options: ["twr", "tdoa"] },
+  tdoa_pairing: { type: "select", options: ["reference", "consecutive"] },
   tdoa_topic: { type: "text" },
   tdoa_ground_truth_topic: { type: "text" },
   update_rate_hz: { type: "slider", min: 1, max: 75, step: 1 },

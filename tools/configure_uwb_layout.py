@@ -929,10 +929,16 @@ def generate_bridge_yaml(layout: UwbLayout) -> str:
         for tag_id in tag_ids:
             append_bridge(f"/uwb_gz_simulator/distances_ground_truth/a{anchor_id}t{tag_id}")
 
-    # TDOA topics are always bridged too: the mode comes from the plugin preset,
-    # which the layout doesn't know, and the unused set simply stays idle. The
-    # reference is the lowest anchor id, matching the plugin.
-    tdoa_pairs = [f"a{anchor_ids[0]}a{anchor_id}t{tag_id}" for anchor_id in anchor_ids[1:] for tag_id in tag_ids]
+    # TDOA topics are always bridged too: the mode and the pairing come from
+    # the plugin preset, which the layout doesn't know, and unused topics
+    # simply stay idle. Both pairings, as the plugin forms them: every anchor
+    # against the lowest id (reference), and each against the next in id
+    # order, the last against the first (consecutive).
+    anchor_pairs = [(anchor_ids[0], anchor_id) for anchor_id in anchor_ids[1:]]
+    if len(anchor_ids) > 2:
+        anchor_pairs += [(anchor_ids[i], anchor_ids[i + 1]) for i in range(1, len(anchor_ids) - 1)]
+        anchor_pairs.append((anchor_ids[-1], anchor_ids[0]))
+    tdoa_pairs = [f"a{a}a{b}t{tag_id}" for a, b in anchor_pairs for tag_id in tag_ids]
 
     lines.append("# UWB TDOA topic bridges (GZ_TO_ROS only)")
     lines.append("")

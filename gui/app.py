@@ -190,6 +190,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
     PARAM_GROUPS: list[tuple[str, list[tuple[str, Any]]]] = [
         ("Ranging mode and topics.", [
             ("uwb_mode", "twr"),
+            ("tdoa_pairing", "reference"),
             ("topic", "/uwb_gz_simulator/distances"),
             ("ground_truth_topic", "/uwb_gz_simulator/distances_ground_truth"),
             ("tdoa_topic", "/uwb_gz_simulator/tdoa"),

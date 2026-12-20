@@ -20,6 +20,9 @@
 
 # Ranging mode: TDOA, matching UTIL's own infrastructure (Bitcraze LPS).
 uwb_mode: tdoa
+# Each anchor against the next in id order, the last against the first:
+# LPS TDoA2, as in UTIL's tdoa2 flights (pairs 0-1, 1-2, ..., 7-0).
+tdoa_pairing: consecutive
 topic: /uwb_gz_simulator/distances
 ground_truth_topic: /uwb_gz_simulator/distances_ground_truth
 tdoa_topic: /uwb_gz_simulator/tdoa
