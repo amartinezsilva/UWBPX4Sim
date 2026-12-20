@@ -12,7 +12,11 @@
 //   setup lines:    anchor <id> x y z [bias_cm]  |  tag <id> x y z
 //                   (bias_cm: the anchor's fixed offset, set on its link as
 //                   <uwb:bias_cm>, as a world file would)
-// Output: R <label> <anchor id> <true distance cm> <range cm>
+//                   Instead of x y z, "track <file>" moves the transceiver
+//                   along a recorded path: lines "t x y z" (s, m),
+//                   interpolated linearly at each update (held at the ends).
+// Output: R <label> <anchor id> <true distance cm> <range cm>   (static setups)
+//         M <label> <anchor id> <t s> <true distance cm> <range cm>   (setups with a track)
 //         N <label> <anchor id> <updates> <published>
 #include "UWBGazeboSystem.hpp"
 #include <gz/common/Console.hh>
@@ -29,14 +33,39 @@
 #include <sdf/Model.hh>
 #include <sdf/Root.hh>
 #include <sdf/World.hh>
+#include <array>
 #include <fstream>
 #include <iostream>
+#include <algorithm>
 #include <map>
 #include <mutex>
 #include <sstream>
 #include <thread>
 
 using namespace gz;
+
+// A recorded path: "t x y z" lines, linear interpolation, held at the ends.
+struct Track
+{
+  std::vector<std::array<double, 4>> points;
+  bool Load(const std::string &_path)
+  {
+    std::ifstream in(_path);
+    double t, x, y, z;
+    while (in >> t >> x >> y >> z) points.push_back({t, x, y, z});
+    return !points.empty();
+  }
+  math::Vector3d At(double _t) const
+  {
+    if (_t <= points.front()[0]) return {points.front()[1], points.front()[2], points.front()[3]};
+    if (_t >= points.back()[0]) return {points.back()[1], points.back()[2], points.back()[3]};
+    auto hi = std::upper_bound(points.begin(), points.end(), _t,
+                               [](double v, const std::array<double, 4> &p) { return v < p[0]; });
+    const auto &b = *hi; const auto &a = *(hi - 1);
+    const double f = (_t - a[0]) / (b[0] - a[0]);
+    return {a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2]), a[3] + f * (b[3] - a[3])};
+  }
+};
 
 int main(int argc, char **argv)
 {
@@ -47,7 +76,14 @@ int main(int argc, char **argv)
   const double seconds = std::stod(argv[3]);
 
   std::mutex mtx;
-  std::map<int, std::vector<double>> received;
+  // Per anchor: (simulation-time stamp ns, value), in arrival order. The
+  // plugin stamps every message with its update's simulation time; delivery
+  // is asynchronous, so ranges are matched to updates by stamp.
+  using Stamped = std::vector<std::pair<int64_t, double>>;
+  std::map<int, Stamped> received;
+  std::map<int, Stamped> truth;
+  auto stampOf = [](const msgs::Double &_m)
+  { return static_cast<int64_t>(_m.header().stamp().sec()) * 1000000000 + _m.header().stamp().nsec(); };
   transport::Node node;
   std::map<int, bool> subscribed;
 
@@ -59,20 +95,36 @@ int main(int argc, char **argv)
     std::ifstream setup(setupPath);
     std::map<int, math::Vector3d> anchors;
     std::map<int, double> anchorBiasCm;
+    std::map<int, Track> anchorTracks;
     math::Vector3d tag;
+    Track tagTrack;
     std::string line;
     while (std::getline(setup, line))
     {
       std::istringstream fields(line);
-      std::string key; int id; double x, y, z, bias;
-      if (!(fields >> key >> id >> x >> y >> z)) continue;
+      std::string key, first; int id; double x, y, z, bias;
+      if (!(fields >> key >> id >> first)) continue;
+      Track track;
+      if (first == "track")
+      {
+        std::string path;
+        if (!(fields >> path) || !track.Load(path)) { std::cerr << "bad track in " << setupPath << "\n"; return 1; }
+        const auto start = track.At(0.0); x = start.X(); y = start.Y(); z = start.Z();
+      }
+      else
+      {
+        x = std::stod(first);
+        if (!(fields >> y >> z)) continue;
+      }
       if (key == "anchor")
       {
         anchors[id] = {x, y, z};
+        if (!track.points.empty()) anchorTracks[id] = track;
         if (fields >> bias) anchorBiasCm[id] = bias;
       }
-      else tag = {x, y, z};
+      else { tag = {x, y, z}; tagTrack = track; }
     }
+    const bool moving = !tagTrack.points.empty() || !anchorTracks.empty();
 
     sim::EntityComponentManager ecm;
     const auto world = ecm.CreateEntity();
@@ -94,11 +146,13 @@ int main(int argc, char **argv)
       ecm.SetParentEntity(l, m);
       return m;
     };
+    std::map<int, sim::Entity> anchorModels;
     for (const auto &[aid, p] : anchors)
     {
       const std::string model = "anchor" + std::to_string(aid);
       const std::string link = "uwb_anchor_" + std::to_string(aid);
       const auto m = addModelLink(model, link, p);
+      anchorModels[aid] = m;
       const auto bias = anchorBiasCm.find(aid);
       if (bias == anchorBiasCm.end()) continue;
       // The plugin reads a fixed offset from the model's SDF, on the link:
@@ -117,14 +171,19 @@ int main(int argc, char **argv)
       }
       ecm.CreateComponent(m, sim::components::ModelSdf(*modelRoot.Model()));
     }
-    addModelLink("tag", "uwb_tag_0", tag);
+    const auto tagModel = addModelLink("tag", "uwb_tag_0", tag);
 
     for (const auto &[aid, p] : anchors)
     {
       if (subscribed[aid]) continue;
       std::function<void(const msgs::Double &)> cb = [&, aid = aid](const msgs::Double &_m)
-      { std::lock_guard<std::mutex> lock(mtx); received[aid].push_back(_m.data()); };
+      { std::lock_guard<std::mutex> lock(mtx); received[aid].emplace_back(stampOf(_m), _m.data()); };
       node.Subscribe("/uwb_gz_simulator/distances/a" + std::to_string(aid) + "t0", cb);
+      // The plugin publishes the true distance at every update, before deciding
+      // whether the range is dropped: it marks the updates (moving setups).
+      std::function<void(const msgs::Double &)> gcb = [&, aid = aid](const msgs::Double &_m)
+      { std::lock_guard<std::mutex> lock(mtx); truth[aid].emplace_back(stampOf(_m), _m.data()); };
+      node.Subscribe("/uwb_gz_simulator/distances_ground_truth/a" + std::to_string(aid) + "t0", gcb);
       subscribed[aid] = true;
     }
 
@@ -139,7 +198,7 @@ int main(int argc, char **argv)
     sim::EventManager events;
     system.Configure(world, root.WorldByIndex(0)->Element()->GetElement("plugin"), ecm, events);
 
-    { std::lock_guard<std::mutex> lock(mtx); received.clear(); }
+    { std::lock_guard<std::mutex> lock(mtx); received.clear(); truth.clear(); }
     // Rate from the preset is applied by the plugin; step at 1 ms and count
     // updates by the ground-truth-free route: every step the plugin decides.
     double rate = 10.0;
@@ -154,15 +213,55 @@ int main(int argc, char **argv)
     {
       info.simTime = std::chrono::duration_cast<std::chrono::steady_clock::duration>(period * k);
       info.iterations = k;
+      if (!moving)
+      {
+        system.PreUpdate(info, ecm);
+        continue;
+      }
+      // Move the tracked transceivers to where they are at this update.
+      const double t = k / rate;
+      if (!tagTrack.points.empty())
+        ecm.Component<sim::components::Pose>(tagModel)->Data() = math::Pose3d(tagTrack.At(t), math::Quaterniond::Identity);
+      for (const auto &[aid, track] : anchorTracks)
+        ecm.Component<sim::components::Pose>(anchorModels[aid])->Data() = math::Pose3d(track.At(t), math::Quaterniond::Identity);
       system.PreUpdate(info, ecm);
+    }
+    // Wait until every update's true distance has arrived (one per anchor per
+    // update), then a little longer for the last update's ranges.
+    for (int waited = 0;; ++waited)
+    {
+      bool complete = true;
+      {
+        std::lock_guard<std::mutex> lock(mtx);
+        for (const auto &[aid, p] : anchors)
+          complete = complete && truth[aid].size() >= static_cast<std::size_t>(updates);
+      }
+      if (complete) break;
+      if (waited > 5000)
+      {
+        std::cerr << label << ": not every update's true distance arrived within 5 s\n";
+        return 1;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     std::lock_guard<std::mutex> lock(mtx);
+    if (moving)
+      for (const auto &[aid, p] : anchors)
+      {
+        std::map<int64_t, double> truthAt(truth[aid].begin(), truth[aid].end());
+        Stamped ranges = received[aid];
+        std::sort(ranges.begin(), ranges.end());
+        for (const auto &[stamp, value] : ranges)
+          std::cout << "M " << label << " " << aid << " " << stamp * 1e-9 << " " << truthAt.at(stamp)
+                    << " " << value << "\n";
+      }
     for (const auto &[aid, p] : anchors)
     {
       const double gt = tag.Distance(p) * 100.0;
-      for (const double v : received[aid])
-        std::cout << "R " << label << " " << aid << " " << gt << " " << v << "\n";
+      if (!moving)
+        for (const auto &[stamp, v] : received[aid])
+          std::cout << "R " << label << " " << aid << " " << gt << " " << v << "\n";
       std::cout << "N " << label << " " << aid << " " << updates << " " << received[aid].size() << "\n";
     }
   }

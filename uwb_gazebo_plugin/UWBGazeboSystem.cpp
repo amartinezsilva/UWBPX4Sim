@@ -1612,7 +1612,12 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		if (_publishers.find(_topic) == _publishers.end())
 			_publishers[_topic] = this->node_.Advertise<gz::msgs::Double>(_topic);
 
+		// Stamped with the simulation time of this update, so a subscriber can
+		// tell which update a message came from (delivery is asynchronous).
 		gz::msgs::Double msg;
+		const auto stampNs = std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count();
+		msg.mutable_header()->mutable_stamp()->set_sec(stampNs / 1000000000);
+		msg.mutable_header()->mutable_stamp()->set_nsec(static_cast<int32_t>(stampNs % 1000000000));
 		msg.set_data(_value);
 		_publishers[_topic].Publish(msg);
 	};
