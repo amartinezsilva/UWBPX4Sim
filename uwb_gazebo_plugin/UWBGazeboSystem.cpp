@@ -1039,7 +1039,7 @@ void segmentMeshIntervals(const gz::math::Vector3d &_start, const gz::math::Vect
   // and closes an empty interval instead of leaving the counter unbalanced.
   std::sort(hits.begin(), hits.end(),
             [](const auto &_a, const auto &_b)
-            { return _a.first < _b.first || (_a.first == _b.first && _a.second > _b.second); });
+            { return _a.first < _b.first || (!(_b.first < _a.first) && _a.second > _b.second); });
 
   // A crossing through a shared edge or vertex is reported by each adjacent
   // triangle: keep one per (t, direction).

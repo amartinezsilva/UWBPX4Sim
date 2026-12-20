@@ -18,7 +18,7 @@ PKGS="gz-sim8 gz-transport13 gz-plugin2 sdformat14 gz-common5-graphics"
 docker exec -u 0 -e HOME=/tmp "$CONTAINER" bash -lc "
   set -e
   mkdir -p '$DIR/build'
-  g++ -O2 -std=c++17 -Wall -Wextra -I'$REPO/uwb_gazebo_plugin' \$(pkg-config --cflags $PKGS) \
+  g++ -O2 -std=c++17 -Wall -Wextra -Wfloat-equal -Werror -I'$REPO/uwb_gazebo_plugin' \$(pkg-config --cflags $PKGS) \
     '$DIR/harness_twr.cpp' '$REPO/uwb_gazebo_plugin/UWBGazeboSystem.cpp' \
     -o '$DIR/build/harness_twr' \$(pkg-config --libs $PKGS)
   chown -R $(id -u):$(id -g) '$DIR/build'
