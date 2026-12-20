@@ -1,19 +1,24 @@
-"""Real against simulated, for a static campaign replayed with replay.py.
+"""Real against simulated: the evaluation protocol (docs/validation.md, Method).
 
-Shared by the calibrations of Santamaria-Pedrón et al.'s dataset
-(tools/calibration/dws1000/, dwm3000evb/): their step scripts call run().
-Checks, per environment (lab, corridor):
+evaluate() is the standard comparison every preset uses; a dataset only
+supplies links (see its loader). run() is the loader for Santamaria-Pedrón
+et al.'s dataset (tools/calibration/dws1000/, dwm3000evb/). The metrics
+themselves are in protocol.py. Per experiment (environment), and pooled:
 
-- error distributions (W1), raw and centred per anchor;
-- noise shape, each link's median removed (W1, KS, robust sd);
-- the spread between positions: link medians with each anchor's median
-  removed (not modelled by the plugin);
-- received-power bias within anchor, against 20 log10(d);
-- face to face, per distance;
-- coverage against distance.
+- total error and noise (each link's median removed): W1, KS D and JSD
+  against the real data, each simulated replicate separately, reported as
+  the median and 5-95 % range over replicates;
+- median, 90th and 95th percentile of the absolute error, noise robust sd
+  and sd, short-term noise, tail outliers (above 5 x the real robust noise
+  sd) and gross outliers (1 m or more, also 3 m or more), real and simulated;
+- the spread of link medians within anchor (per-position error);
+- the received-power bias within anchor, against 20 log10(d);
+- face to face, per distance, where the dataset has it;
+- packet reception ratio (PRR) against distance.
 
-Prints a summary and saves a three-panel figure (noise shape, power bias,
-coverage). Runs inside the container (matplotlib, scipy).
+Gross outliers are excluded from the distribution metrics, and every link
+counts equally. Saves a four-panel figure: error CDF, noise histogram,
+error against L, PRR. Runs inside the container (matplotlib, scipy).
 """
 
 from __future__ import annotations
@@ -25,13 +30,15 @@ from pathlib import Path
 
 import matplotlib
 import numpy as np
-from scipy.stats import ks_2samp, wasserstein_distance as w1
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import santamaria  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import protocol as P  # noqa: E402
 
 EMPTY_FILE_ROUNDS = 20  # empty files: the lab's nominal number of rounds
 ENVS = ("lab", "corridor")
@@ -104,16 +111,6 @@ def group_by(links, key):
     return groups
 
 
-def centred(links, key):
-    """Errors with each group's median removed."""
-    return cat([cat([v["err"] for v in g]) - np.median(cat([v["err"] for v in g]))
-                for g in group_by(links, key).values() if len(cat([v["err"] for v in g]))])
-
-
-def noise(links):
-    return cat([v["err"] - np.median(v["err"]) for v in links.values() if len(v["err"]) >= 5])
-
-
 def between_link(links, key):
     """Link medians with each group's (anchor's) median removed."""
     out = []
@@ -146,35 +143,98 @@ def run(dataset, zip_path: Path, sim_path: Path, figure: Path, *,
     noise row (an anchor the preset's noise wasn't fitted on)."""
     real, real_face, geo = load_real(dataset, zip_path, mean_offset_cm)
     sim, sim_face = load_sim(sim_path, geo)
-    evaluate(real, real_face, sim, sim_face, figure, envs=ENVS, split_anchor=split_anchor)
+    evaluate(real, real_face, sim, sim_face, figure, envs=ENVS, split_anchor=split_anchor,
+             reference={"all": face_to_face_reference(dataset, zip_path)})
 
 
-def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_anchor: int | None = None) -> None:
-    """The standard comparison, for any dataset: prints the numbers and saves
-    the three-panel figure (noise shape, received-power bias, coverage).
+def face_to_face_reference(dataset, zip_path: Path, distance_m: float = 2.0):
+    """Real-against-real reference for the noise: each radio face to face with
+    the tag at 2 m, anchor 0 (calibration_anc0) against anchors 1-3
+    (calibration_anchors). Same distance and setup, different radios: a floor
+    for the noise metrics, not for the total error (the radios' offsets differ)."""
+    a, b = defaultdict(list), defaultdict(list)
+    for e in dataset.load(zip_path):
+        if getattr(e, "corrupt", False) or e.true_m != distance_m:
+            continue
+        side = a if e.folder == "calibration_anc0" else b if e.folder == "calibration_anchors" else None
+        if side is not None:
+            side[e.anchor].append(100 * e.error_m)
+    as_links = lambda d: [{"err": np.array(v), "d": distance_m, "k": len(v), "n": 0} for v in d.values()]  # noqa: E731
+    return as_links(a), as_links(b), "noise"
 
-    real: {(env, point, anchor): {d, err (cm), k, n}}; sim: the same keyed by
-    (env, point, anchor, replicate), as load_sim() returns. A link with n = 0
-    has no measured attempts: its coverage reads "not measured". real_face /
-    sim_face: face-to-face errors {d: [cm]} / {(d, replicate): [cm]}, or empty."""
-    anchor_r = lambda k: (k[0], k[2])          # real: per environment and anchor
-    anchor_s = lambda k: (k[0], k[2], k[3])    # sim: also per replicate (its own offsets)
 
-    print("Error distributions, W1 (cm), real against simulated:")
-    print(f"  {'':<9} {'raw':>6} {'centred':>8} {'noise':>6} {'KS':>6} {'noise sd real/sim':>18}")
-    for env in tuple(envs) + (("both",) if len(envs) > 1 else ()):
-        r = {k: v for k, v in real.items() if env == "both" or k[0] == env}
-        s = {k: v for k, v in sim.items() if env == "both" or k[0] == env}
-        rn, sn = noise(r), noise(s)
-        print(f"  {env:<9} {w1(cat([v['err'] for v in r.values()]), cat([v['err'] for v in s.values()])):>6.2f} "
-              f"{w1(centred(r, anchor_r), centred(s, anchor_s)):>8.2f} {w1(rn, sn):>6.2f} "
-              f"{ks_2samp(rn, sn).statistic:>6.3f} {robust_sd(rn):>9.1f} / {robust_sd(sn):.1f}")
+def _select(links, env=None, rep=None, exclude_anchor=None):
+    return [v for k, v in links.items()
+            if (env is None or k[0] == env) and (rep is None or k[3] == rep)
+            and (exclude_anchor is None or k[2] != exclude_anchor)]
+
+
+def _fmt(v, digits=2):
+    return "-" if v != v else f"{v:.{digits}f}"
+
+
+def _report(label, real_links, sim_by_rep, bin_cm, ref=None, resolution_cm=0.0):
+    """Prints the protocol's table for one group of links; returns the real
+    and pooled simulated preparations, for the figure."""
+    real = P.prepare(real_links)
+    s_real = P.statistics(real, dither_cm=resolution_cm)
+    stats, dists = [], []
+    for links in sim_by_rep:
+        sim = P.prepare(links)
+        stats.append(P.statistics(sim, s_real["tail threshold"], dither_cm=resolution_cm))
+        dists.append(P.compare_sets(real, sim, bin_cm))
+    d_ref = P.compare_sets(P.prepare(ref[0]), P.prepare(ref[1]), bin_cm) if ref else {}
+    if ref and len(ref) > 2 and ref[2] == "noise":    # a reference valid for the noise only
+        d_ref = {k: v for k, v in d_ref.items() if k.startswith("noise")}
+    print(f"\n{label}: {len(real)} real links, {len(sim_by_rep)} simulated replicates; "
+          f"JSD bins {bin_cm:.2f} cm; tail threshold {s_real['tail threshold']:.1f} cm")
+    print(f"  {'metric':<22} {'real':>8} {'simulated: median [5-95 %]':>30} {'real vs real':>13}")
+    for key in dists[0]:
+        m, lo, hi = P.summarise([d[key] for d in dists])
+        print(f"  {key:<22} {'':>8} {_fmt(m, 3):>12} [{_fmt(lo, 3)}, {_fmt(hi, 3)}] {_fmt(d_ref.get(key, float('nan')), 3):>13}")
+    for key in s_real:
+        if key == "tail threshold":
+            continue
+        m, lo, hi = P.summarise([s[key] for s in stats])
+        print(f"  {key:<22} {_fmt(s_real[key]):>8} {_fmt(m):>12} [{_fmt(lo)}, {_fmt(hi)}]")
+    return real, dists
+
+
+def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_anchor: int | None = None,
+             resolution_cm=None, reference=None) -> None:
+    """The standard comparison (docs/validation.md, Method), for any dataset.
+
+    real: {(env, point, anchor): {d, err (cm, time-ordered), k, n}}; sim: the
+    same keyed by (env, point, anchor, replicate), as load_sim() returns. A
+    link with n = 0 has no measured attempts: its PRR reads "not measured".
+    real_face / sim_face: face-to-face errors {d: [cm]} / {(d, replicate): [cm]},
+    or empty. resolution_cm: the data's output resolution if its ranges are
+    quantised, one value or {env: value}: the JSD bins are this wide (at
+    least 1 cm), and the robust noise sd and short-term noise are dithered by
+    it; None for unquantised data (1 cm bins, no dithering). reference: optional {group: (links A,
+    links B[, "noise"])}, two real subsets that should agree, for the
+    real-against-real column (group: an environment or "all"); with "noise",
+    only the noise distances are shown (the subsets differ in offsets). split_anchor: an anchor also left out in an extra group (one the
+    preset's noise wasn't fitted on)."""
+    reps = sorted({k[3] for k in sim})
+    res_of = ((lambda env: resolution_cm.get(env, 0.0)) if isinstance(resolution_cm, dict)
+              else (lambda env: resolution_cm or 0.0))
+    bins_of = lambda env: max(1.0, res_of(env))   # noqa: E731
+    groups = [(env, env) for env in envs] + ([("all", None)] if len(envs) > 1 else [])
+    figure_data = None
+    for label, env in groups:
+        b = bins_of(env) if env else max(bins_of(e) for e in envs)
+        ref = (reference or {}).get(label)
+        res = res_of(env) if env else max(res_of(e) for e in envs)
+        real_prep, dists = _report(label, _select(real, env), [_select(sim, env, r) for r in reps], b, ref, res)
+        if env is None or len(envs) == 1:
+            figure_data = (real_prep, dists, b)
     if split_anchor is not None:
-        r2 = {k: v for k, v in real.items() if k[2] != split_anchor}
-        s2 = {k: v for k, v in sim.items() if k[2] != split_anchor}
-        rn2, sn2 = noise(r2), noise(s2)
-        print(f"  {'no anc. ' + str(split_anchor):<9} {'':>6} {'':>8} {w1(rn2, sn2):>6.2f} "
-              f"{ks_2samp(rn2, sn2).statistic:>6.3f} {robust_sd(rn2):>9.1f} / {robust_sd(sn2):.1f}")
+        _report(f"all without anchor {split_anchor}", _select(real, exclude_anchor=split_anchor),
+                [_select(sim, rep=r, exclude_anchor=split_anchor) for r in reps], max(bins_of(e) for e in envs))
+
+    anchor_r = lambda k: (k[0], k[2])          # noqa: E731  real: per environment and anchor
+    anchor_s = lambda k: (k[0], k[2], k[3])    # noqa: E731  sim: also per replicate (its own offsets)
 
     print("\nSpread between positions (link medians, each anchor's median removed), robust sd:")
     for env in envs:
@@ -191,7 +251,7 @@ def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_a
     kr, xr, yr = power_slope(real, anchor_r)
     ks, xs, ys = power_slope(sim, anchor_s)
     if len(envs) > 1:
-        print(f"  {'both':<9} real {kr:+.2f}, sim {ks:+.2f}")
+        print(f"  {'all':<9} real {kr:+.2f}, sim {ks:+.2f}")
 
     # Each replicate has its own anchor-0 offset: the simulated noise is taken
     # around each replicate's median, and the median shown is their mean.
@@ -199,14 +259,14 @@ def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_a
         print("\nFace to face (anchor 0), error median / noise robust sd (cm):")
     for d in sorted(real_face):
         r = np.array(real_face[d])
-        reps = [np.array(v) for (dd, _), v in sim_face.items() if dd == d]
-        s_med = float(np.mean([np.median(v) for v in reps]))
-        s_sd = robust_sd(cat([v - np.median(v) for v in reps]))
+        reps_d = [np.array(v) for (dd, _), v in sim_face.items() if dd == d]
+        s_med = float(np.mean([np.median(v) for v in reps_d]))
+        s_sd = robust_sd(cat([v - np.median(v) for v in reps_d]))
         print(f"  {d:3.1f} m  real {np.median(r):+6.1f} / {robust_sd(r):3.1f}   sim {s_med:+6.1f} / {s_sd:3.1f}")
 
     bins = [(0, 5), (5, 10), (10, 15), (15, 20), (20, 30), (30, 45), (45, 70)]
-    coverage = {env: [] for env in envs}
-    print("\nRanges received by distance (- : no links, or attempts not measured):")
+    prr = {env: [] for env in envs}
+    print("\nPacket reception ratio by distance (- : no links, or attempts not measured):")
     print(f"  {'dist. (m)':<10}" + "".join(f" {env + ' real':>14} {env + ' sim':>13}" for env in envs))
     for lo, hi in bins:
         row = f"  {lo:>2}-{hi:<7}"
@@ -215,21 +275,36 @@ def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_a
             for links in (real, sim):
                 g = [v for k, v in links.items() if k[0] == env and lo <= v["d"] < hi and v["n"] > 0]
                 vals.append(sum(v["k"] for v in g) / sum(v["n"] for v in g) if g else float("nan"))
-            coverage[env].append(vals)
+            prr[env].append(vals)
             row += "".join(f" {100 * x:>13.1f}%" if x == x else f" {'-':>14}" for x in vals)
         print(row)
 
-    # Figure: three panels, as Figures 7-9 in docs/validation.md.
+    # Figure: four panels (docs/validation.md, Reporting).
+    real_prep, dists, b = figure_data
+    sim_prep = P.prepare(_select(sim, None if len(envs) > 1 else envs[0]))
     real_c, sim_c = "#1f4e79", "#e07b28"
-    fig, ax = plt.subplots(1, 3, figsize=(16, 4.8))
-    rn, sn = noise(real), noise(sim)
-    edges = np.linspace(-15, 15, 61)
-    ax[0].hist(rn, bins=edges, density=True, alpha=0.65, color=real_c, label="real")
-    ax[0].hist(sn, bins=edges, density=True, alpha=0.55, color=sim_c, label="simulated")
-    ax[0].set_title(f"Noise shape: W1 {w1(rn, sn):.2f} cm, KS {ks_2samp(rn, sn).statistic:.3f}")
-    ax[0].set_xlabel("TWR error, link median removed [cm]")
-    ax[0].set_ylabel("density")
-    ax[0].legend()
+    fig, ax = plt.subplots(1, 4, figsize=(21, 4.8))
+
+    rt, wrt = P.pool(real_prep, "kept"); st, wst = P.pool(sim_prep, "kept")
+    for x, w, c, name in ((rt, wrt, real_c, "real"), (st, wst, sim_c, "simulated")):
+        order = np.argsort(x)
+        ax[0].step(x[order], np.cumsum(w[order]) / w.sum(), where="post", color=c, label=name)
+    # Range: each data set's own 0.5-99.5 % (link-weighted), so neither side's tails are cut.
+    lo = min(P.weighted_quantile(rt, wrt, 0.005), P.weighted_quantile(st, wst, 0.005))
+    hi = max(P.weighted_quantile(rt, wrt, 0.995), P.weighted_quantile(st, wst, 0.995))
+    ax[0].set_xlim(lo - 5, hi + 5)
+    w1m = P.summarise([d["total W1"] for d in dists])[0]
+    jsm = P.summarise([d["total JSD"] for d in dists])[0]
+    ax[0].set_title(f"Error CDF: W1 {w1m:.2f} cm, JSD {jsm:.3f}")
+    ax[0].set_xlabel("TWR error [cm]"); ax[0].set_ylabel("cumulative share"); ax[0].legend()
+
+    rn, wrn = P.pool(real_prep, "noise"); sn, wsn = P.pool(sim_prep, "noise")
+    edges = np.arange(-15, 15 + b, b)
+    ax[1].hist(rn, bins=edges, weights=wrn, density=True, alpha=0.65, color=real_c, label="real")
+    ax[1].hist(sn, bins=edges, weights=wsn, density=True, alpha=0.55, color=sim_c, label="simulated")
+    w1n, ksn, jsn = (P.summarise([d[f"noise {m}"] for d in dists])[0] for m in ("W1", "KS", "JSD"))
+    ax[1].set_title(f"Noise: W1 {w1n:.2f} cm, KS {ksn:.3f}, JSD {jsn:.3f}")
+    ax[1].set_xlabel("TWR error, link median removed [cm]"); ax[1].set_ylabel("density"); ax[1].legend()
 
     centres = np.arange(-15, 16, 3)
     for x, y, c, name, k in ((xr, yr, real_c, "real", kr), (xs, ys, sim_c, "simulated", ks)):
@@ -239,22 +314,22 @@ def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_a
             if m.sum() >= 5:
                 cx.append(x[m].mean())
                 cy.append(np.median(y[m]))
-        ax[1].plot(cx, cy, "o", color=c, label=f"{name}: k = {k:+.2f} cm/dB")
-        ax[1].plot([-15, 15], [-15 * k, 15 * k], "-", color=c)
-    ax[1].set_title("Received-power bias (within anchor)")
-    ax[1].set_xlabel("L, anchor mean removed [dB]")
-    ax[1].set_ylabel("link median error, anchor mean removed [cm]")
-    ax[1].legend()
+        ax[2].plot(cx, cy, "o", color=c, label=f"{name}: k = {k:+.2f} cm/dB")
+        ax[2].plot([-15, 15], [-15 * k, 15 * k], "-", color=c)
+    ax[2].set_title("Error against L (within anchor)")
+    ax[2].set_xlabel("L, anchor mean removed [dB]")
+    ax[2].set_ylabel("link median error, anchor mean removed [cm]")
+    ax[2].legend()
 
     mid = [(lo + hi) / 2 for lo, hi in bins]
     for env, marker in zip(envs, ("s", "o", "^", "D")):
-        ax[2].plot(mid, [100 * v[0] for v in coverage[env]], marker + "-", color=real_c, label=f"real, {env}")
-        ax[2].plot(mid, [100 * v[1] for v in coverage[env]], marker + "--", color=sim_c, label=f"simulated, {env}")
-    ax[2].set_title("Coverage")
-    ax[2].set_xlabel("distance [m]")
-    ax[2].set_ylabel("ranges received [%]")
-    ax[2].set_ylim(0, 105)
-    ax[2].legend(loc="lower left")
+        ax[3].plot(mid, [100 * v[0] for v in prr[env]], marker + "-", color=real_c, label=f"real, {env}")
+        ax[3].plot(mid, [100 * v[1] for v in prr[env]], marker + "--", color=sim_c, label=f"simulated, {env}")
+    ax[3].set_title("Packet reception ratio")
+    ax[3].set_xlabel("distance [m]")
+    ax[3].set_ylabel("PRR [%]")
+    ax[3].set_ylim(0, 105)
+    ax[3].legend(loc="lower left")
     fig.tight_layout()
     fig.savefig(figure, dpi=150)
     print(f"\nFigure saved to {figure}")

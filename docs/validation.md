@@ -49,7 +49,7 @@ The unit of comparison is the **link**: one tag-anchor pair at a known geometry 
 1. **Ground truth**: the dataset's (motion capture or survey). Nominal distances only where nothing better exists, stated as such.
 2. **Corrupted exchanges**: excluded by a rule stated per dataset (e.g. the DW3000's exchanges reading over 50 cm short), and counted.
 3. **Mean offset**: presets centre pair offsets on zero (a calibrated system), so the real data's documented uncalibrated mean is removed from its errors before comparing.
-4. **Resolution**: simulated ranges are rounded to the data's output resolution where it is coarser than its noise warrants (e.g. 18.76 mm, 1 cm), for the comparison only.
+4. **Resolution**: where the data's ranges are quantised (e.g. 18.76 mm, 1 cm), the dataset declares that resolution, and the simulated ranges are rounded to it, for the comparison only. Unquantised data (ranges computed from raw timestamps) declares none.
 5. **Gross outliers** (section 3) are excluded from the distribution metrics and reported on their own.
 6. **Weighting**: every link counts equally (each range weighted by 1 / its link's number of ranges), so links with more ranges don't dominate.
 7. **Simulated replicates**: 20, each with its own seed and offsets (as many as the data has radios, kept fixed across a campaign's positions when the same radios serve them all).
@@ -62,12 +62,12 @@ The unit of comparison is the **link**: one tag-anchor pair at a known geometry 
 | --- | --- |
 | W1 | Wasserstein-1 (earth mover's) distance between real and simulated errors, cm |
 | KS D | Kolmogorov-Smirnov statistic (the D value, not a p-value: with this many samples any difference is "significant") |
-| JSD | Jensen-Shannon divergence, bits (0-1), from histograms on a common grid of 1 cm bins (or the data's resolution if coarser), with a small constant added to empty bins |
+| JSD | Jensen-Shannon divergence, bits (0-1), from histograms on a common grid of 1 cm bins (or the declared resolution if coarser), with a small constant added to empty bins |
 | Median, 90th and 95th percentile of the absolute error | cm, real and simulated |
 
 Plot: empirical CDF of the error, real against simulated.
 
-**Noise** (each link's median removed): W1, KS D, JSD and robust sd (1.4826 x MAD; plain sd where quantisation makes the MAD degenerate). Plot: histogram. Also the **short-term noise** (robust sd of consecutive differences / sqrt 2) against the long-term one, which measures how correlated the real errors are over time (the plugin draws independent errors).
+**Noise** (each link's median removed): W1, KS D, JSD, robust sd (1.4826 x MAD) and plain sd. On quantised data the median absolute deviation is a whole number of steps, so the robust sd and the short-term noise are computed after dithering: uniform noise of +-half a step added to every range, real and simulated alike, with a fixed seed (this adds the step's variance, q^2/12, to both sides). Plot: histogram. Also the **short-term noise** (robust sd of consecutive differences / sqrt 2) against the long-term one, which measures how correlated the real errors are over time (the plugin draws independent errors).
 
 **Error against signal strength**: the slope of each link's median error against L = 20 log10(d), each anchor's mean removed, real against simulated. Plot: binned medians against L.
 
@@ -87,7 +87,7 @@ Plot: empirical CDF of the error, real against simulated.
 ### Uncertainty and references
 
 - **Monte Carlo**: every simulated metric is reported as the median and the 5-95 % range over the 20 replicates.
-- **Real-against-real reference**: each metric also computed between two real subsets that should agree (repeated runs, repeated settings, two flights of one trajectory), wherever the data allows; it's the floor a simulation can't be expected to beat.
+- **Real-against-real reference**: each metric also computed between two real subsets that should agree (repeated runs, repeated settings, two flights of one trajectory), wherever the data allows; it's the floor a simulation can't be expected to beat. Where the two subsets come from different radios (same setup, different offsets), the reference is given for the noise metrics only. Per dataset: Santamaria-Pedrón et al., anchor 0 face to face at 2 m against anchors 1-3 at 2 m (noise only); Morón et al., Case I's 0-degree pose, recorded once per rotation plane: yaw against pitch and roll.
 - **In-sample or held-out**: every result says whether the data was used to fit the preset. Held-out checks wherever the data splits naturally (e.g. fit on the lab, test on the corridor; fit on TIERS Cases I and III, test on II and IV; Pfeiffer's and UTIL's held-out flights).
 
 ### Reporting
@@ -109,7 +109,7 @@ At least one experiment per dataset, run end to end and shipped for users:
 
 ### Current state
 
-- `dws1000_twr`, `dwm3000evb_twr` and `dwm1001dev_twr` use the shared comparison with W1, KS, robust sd, the power-bias slope, coverage and the spread between positions. Missing: JSD, the error CDF and percentiles, link weighting, Monte-Carlo ranges, the two outlier metrics, real-against-real references.
+- `dws1000_twr`, `dwm3000evb_twr` and `dwm1001dev_twr` follow this protocol (`plugin_replay/compare.py` and `protocol.py`), with real-against-real references (`dws1000_twr` and `dwm3000evb_twr`: noise only). Still missing: held-out checks, and the end-to-end demos.
 - `lps_tdoa` and `lps_twr` (Figures 3-6) come from earlier scripts that weren't kept, with a different evaluation; to rebuild with this protocol (the harness needs TDOA mode, moving transceivers and obstacles for them).
 - `eliko_twr` has no replay comparison.
 - Demos: three exist; the Valencia and TIERS ones are to make; no equivalence test has been run yet.
@@ -117,7 +117,7 @@ At least one experiment per dataset, run end to end and shipped for users:
 
 ## Calibration
 
-Each preset is checked against real data with the Wasserstein-1 distance (W1, in cm; lower is better) between real and simulated errors. *Raw* compares the errors as they are; *centred* first removes each anchor's (TWR) or anchor pair's (TDOA) median, leaving the noise shape.
+Each preset is evaluated with the protocol in [Method](#method): its tables give the real value, the simulated median and 5-95 % range over 20 replicates, and a real-against-real reference where the data has one. The sections for `lps_tdoa` and `lps_twr` (Figures 2-6) still come from an earlier evaluation, with the Wasserstein-1 distance (W1, in cm) alone: *raw* compares the errors as they are, *centred* first removes each anchor's (TWR) or anchor pair's (TDOA) median.
 
 In every preset's table, values marked *Assumption* aren't measured on that system's data: they're borrowed from another preset or a datasheet, or are defaults, and the Origin column says which. The preset files mark the same values `ASSUMPTION`.
 
@@ -293,17 +293,34 @@ Calibrated from Santamaria-Pedrón et al.'s dataset [9]: Qorvo DWM3000EVB module
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -5.4, 5.4 | The 4 anchors' offsets at 2 m: 3.1 cm sd, mean (-1.2 cm) removed |
 | `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | *Assumption:* not covered by the data (default rate; no motion; obstacles and materials from `lps_tdoa`) |
 
-The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 13.5 cm raw, 7.6 cm centred, and 1.06 cm for the noise around each link's median (Figure 7).
+The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign), and compared with the real ranges, the anchors' -1.2 cm mean removed (Figure 7; lab and corridor pooled):
 
-![DW3000 static data: noise shape, received-power bias and coverage](images/dw3000_static.png)
+| Metric | Real | Simulated | Real vs real |
+| --- | ---: | ---: | ---: |
+| Noise W1 (cm) | | 1.06 [1.03, 1.10] | 1.21 |
+| Noise KS D | | 0.102 [0.099, 0.109] | 0.156 |
+| Noise JSD (bits) | | 0.042 [0.041, 0.046] | 0.085 |
+| Noise robust sd (cm) | 2.09 | 3.30 [3.25, 3.37] | |
+| Short-term noise (cm) | 2.14 | 3.42 [3.39, 3.50] | |
+| Total error W1 (cm) | | 14.4 [13.5, 17.1] | |
+| Total error JSD (bits) | | 0.41 [0.38, 0.52] | |
+| 95th percentile of \|error\| (cm) | 38.6 | 20.8 [17.9, 23.6] | |
+| Tails beyond 10.5 cm (5 sd) | 2.5 % | 1.2 % [1.0, 1.3] | |
+| Gross outliers (1 m or more) | 0.01 % | 0 % | |
+| Error against L, within anchor (cm/dB) | +0.66 | +0.58 | |
 
-*Figure 7: DW3000 static data against the plugin. Left: error with each link's median removed. Centre: each link's median error against $`L = 20 \log_{10} d`$, both with the anchor's mean removed. Right: share of ranges received against distance.*
+The real-against-real reference is each radio face to face at 2 m (anchor 0 against anchors 1-3): the same setup with different radios, so it applies to the noise only.
 
-- **The noise shape matches**, with a slightly wider simulated core (robust std 3.1 against 2.2 cm). Like the DW1000 in the same campaign, the noise doesn't grow before links start dropping.
-- **The received-power bias matches:** 0.68 cm/dB real against 0.60 simulated, within each anchor.
+![DW3000 static data: error CDF, noise, error against L and packet reception ratio](images/dw3000_static.png)
+
+*Figure 7: DW3000 static data against the plugin. From left: CDF of the error; noise, each link's median removed; each link's median error against $`L = 20 \log_{10} d`$, both with the anchor's mean removed; packet reception ratio against distance.*
+
+- **The noise is matched within the real radios' own variability** (noise W1 1.06 cm simulated, 1.21 cm between real radios), but the simulated core is too wide: 3.3 cm robust sd against 2.1 cm. Like the DW1000 in the same campaign, the noise doesn't grow before links start dropping.
+- **The received-power bias matches:** +0.66 cm/dB real against +0.58 simulated, within each anchor.
 - **Offsets are small:** the DW3000's antenna delays were calibrated, so the anchors read within a few cm (-1.2 cm mean), unlike `lps_twr`'s -22.5 cm and `dws1000_twr`'s +81 cm.
-- **A persistent error per position isn't modelled:** link medians spread by 7.9 cm (lab) and 12.7 cm (corridor) around each anchor's, against 2.0 and 4.2 cm simulated, which come from the received-power bias alone. It dominates the centred W1. The lab also reads about 13 cm shorter than the corridor at similar losses.
-- **Coverage matches up to 30 m** (lab 97.2-98.9 % simulated against 99.5-99.7 % real; corridor 20-30 m 74 % against 68 %), but the real corridor carries the signal farther, because it guides it: power falls with $`n \approx`$ 1.5 there, and about 30 % of ranges still arrive from 30 to 60 m. The dropout curve compromises: 47 % simulated against 28 % real at 30-45 m, and 9 % against 35 % beyond 45 m. The preset describes free-space propagation.
+- **A persistent error per position isn't modelled, and dominates the total error:** link medians spread by 7.9 cm (lab) and 12.7 cm (corridor) around each anchor's, against 2.0 and 4.2 cm simulated, which come from the received-power bias alone; the 95th percentile of the absolute error is 38.6 cm real against 20.8 cm simulated. The lab also reads about 13 cm shorter than the corridor at similar losses.
+- **Real tails:** 2.5 % of ranges beyond 5 sd of the noise, against 1.2 % simulated, which come from the noise growing near the end of the range rather than from a tail model.
+- **Packet reception matches up to 30 m** (lab 97.2-98.9 % simulated against 99.5-99.7 % real; corridor 20-30 m 74 % against 68 %), but the real corridor carries the signal farther, because it guides it: power falls with $`n \approx`$ 1.5 there, and about 30 % of ranges still arrive from 30 to 60 m. The dropout curve compromises: 47 % simulated against 28 % real at 30-45 m, and 9 % against 35 % beyond 45 m. The preset describes free-space propagation.
 
 ### DWS1000 TWR preset (`dws1000_twr`)
 
@@ -327,17 +344,33 @@ Calibrated from the DW1000 half of the same dataset [9]: Qorvo DWS1000 shields (
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -18.9, 18.9 | The 4 anchors' offsets at 2 m: 10.9 cm sd, mean removed |
 | `update_rate_hz`, outliers, obstacles, materials | 10, none, as `lps_tdoa` at 6.5 GHz | *Assumption:* not covered by the data (default rate; no motion; obstacles and materials from `lps_tdoa`) |
 
-The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign): W1 is 4.1 cm raw (the +81 cm removed from the real ranges), 8.3 cm centred per anchor, and 1.32 cm for the noise around each link's median, 0.68 cm without the noisier anchor (Figure 8).
+The same geometry was replayed through the plugin (all points, 20 replicates, each anchor keeping one offset at every point, as in the campaign), and compared with the real ranges, their +81 cm mean removed (Figure 8; lab and corridor pooled; in brackets, without the noisier anchor):
 
-![DWS1000 static data: noise shape, received-power bias and coverage](images/dws1000_static.png)
+| Metric | Real | Simulated | Real vs real |
+| --- | ---: | ---: | ---: |
+| Noise W1 (cm) | | 1.30 [1.28, 1.31] (0.70) | 1.67 |
+| Noise KS D | | 0.076 [0.073, 0.078] (0.025) | 0.169 |
+| Noise JSD (bits) | | 0.054 [0.050, 0.055] (0.020) | 0.125 |
+| Noise robust sd (cm) | 2.40 (1.94) | 2.00 [1.98, 2.07] (2.02) | |
+| Noise sd (cm) | 5.62 | 2.08 [2.06, 2.12] | |
+| Total error W1 (cm) | | 7.4 [5.4, 13.4] | |
+| Total error JSD (bits) | | 0.29 [0.20, 0.44] | |
+| 95th percentile of \|error\| (cm) | 37.8 | 17.9 [11.1, 20.3] | |
+| Tails beyond 12.0 cm (5 sd) | 3.6 % | 0 % | |
+| Gross outliers (1 m or more) | 0 % | 0 % | |
+| Error against L, within anchor (cm/dB) | +0.04 | 0.00 | |
+
+The real-against-real reference is each radio face to face at 2 m (anchor 0 against anchors 1-3), for the noise only.
+
+![DWS1000 static data: error CDF, noise, error against L and packet reception ratio](images/dws1000_static.png)
 
 *Figure 8: DWS1000 static data against the plugin, all four anchors. Panels as in Figure 7.*
 
-- **The noise matches:** 2.0 cm robust std, real and simulated, without the noisier anchor. With it, the real distribution has wider tails.
+- **The noise is matched within the real radios' own variability:** noise W1 1.30 cm simulated against 1.67 cm between real radios, and 2.0 cm robust sd, real and simulated, without the noisier anchor. The real noise has tails the preset doesn't produce: 3.6 % of ranges beyond 5 sd, so its plain sd is 5.6 cm against 2.1 cm.
 - **No received-power bias**, real (+0.04 cm/dB) or simulated, unlike the DWM3000EVB (+0.6) and Loco (+0.99) on the same kind of data: the bias belongs to each system, not to the chip.
-- **A persistent error per position isn't modelled:** link medians spread by 8.8 cm (lab) and 10.9 cm (corridor) around each anchor's. It dominates the centred W1.
+- **A persistent error per position isn't modelled, and dominates the total error:** link medians spread by 8.8 cm (lab) and 10.9 cm (corridor) around each anchor's; the 95th percentile of the absolute error is 37.8 cm real against 17.9 cm simulated.
 - **A short-range bias isn't modelled:** face to face, the error goes from -8.8 cm at 0.5 m to +6.5 cm at 1.5-2 m and back to -1.6 cm at 5 m. It looks like the DW1000's range bias at strong signals [6], but the power estimate saturates there, so the data can't confirm it.
-- **Coverage matches up to 10 m and beyond 20 m** (lab 97.5-99.8 % simulated against 100 % real; corridor 20-30 m 20.9 % against 23.3 %), but is over-predicted at 10-20 m (60-88 % against 47-73 %): the logistic compromises between the drop at 12-20 m and the corridor's long tail, which carries a few ranges to 59 m.
+- **Packet reception matches up to 10 m and beyond 20 m** (lab 97.5-99.8 % simulated against 100 % real; corridor 20-30 m 20.9 % against 23.3 %), but is over-predicted at 10-20 m (60-88 % against 47-73 %): the logistic compromises between the drop at 12-20 m and the corridor's long tail, which carries a few ranges to 59 m.
 
 ### DWM1001-DEV TWR preset (`dwm1001dev_twr`)
 
@@ -370,16 +403,32 @@ Calibrated from Morón et al.'s dataset [10]: Qorvo DWM1001-DEV boards (DW1000, 
 | `update_rate_hz` | 10 | *Assumption:* the default; the data ranges at 7-45 Hz per pair |
 | Obstacles, materials | as `lps_tdoa` at 6.5 GHz | *Assumption:* no NLOS in the data |
 
-Cases I and III were replayed through the plugin (20 replicates, the plugin's own random pair offsets) and compared as for the other presets. The simulated ranges were rounded to the data's resolution (Case I 18.76 mm, Case III 1 cm), and each case's uncalibrated mean removed from the real ones (+17.3 cm for Case I's pair, +29.0 cm per pair in Case III). W1 is 1.03 cm raw, 1.52 cm centred per anchor, and 0.50 cm for the noise around each link's median (Figure 9).
+Cases I and III were replayed through the plugin (20 replicates, the plugin's own random pair offsets) and compared with the real ranges, each case's uncalibrated mean removed (+17.3 cm for Case I's pair, +29.0 cm per pair in Case III). The simulated ranges were rounded to the data's resolution (Case I 18.76 mm, Case III 1 cm), which also sets the JSD bins and the dithering (Figure 9; Cases I and III pooled, Case I's real-against-real reference in the last column):
 
-![DWM1001-DEV static data: noise shape, received-power bias and coverage](images/dwm1001dev_static.png)
+| Metric | Real | Simulated | Real vs real (Case I) |
+| --- | ---: | ---: | ---: |
+| Noise W1 (cm) | | 0.58 [0.57, 0.60] | 0.42 (simulated: 0.63) |
+| Noise KS D | | 0.085 [0.078, 0.093] | 0.029 (0.157) |
+| Noise JSD (bits) | | 0.020 [0.018, 0.021] | 0.009 (0.027) |
+| Noise robust sd (cm) | 2.79 | 2.63 [2.58, 2.67] | |
+| Short-term noise (cm) | 2.55 | 2.67 [2.62, 2.71] | |
+| Total error W1 (cm) | | 2.24 [1.33, 3.15] | 3.98 (simulated: 3.75) |
+| Total error JSD (bits) | | 0.024 [0.018, 0.034] | 0.066 (0.083) |
+| 95th percentile of \|error\| (cm) | 30.5 | 25.8 [23.1, 28.9] | |
+| Tails beyond 13.9 cm (5 sd) | 1.0 % | 0 % | |
+| Gross outliers (1 m or more) | 0 % | 0 % | |
+| Error against L, within anchor (cm/dB) | +1.10 (Case III), +0.72 (Case I) | +1.08, +1.11 | |
 
-*Figure 9: DWM1001-DEV static data (Cases I and III) against the plugin. Panels as in Figure 7. Real coverage is measured only in Case III (up to 8 m); beyond it, the simulated curve is the assumption above.*
+![DWM1001-DEV static data: error CDF, noise, error against L and packet reception ratio](images/dwm1001dev_static.png)
 
-- **The noise matches:** 3.0 cm robust sd, real and simulated (2.8 cm in Case I), apart from a few spots in Case I (6, 8, 11, 13 and 14 m).
+*Figure 9: DWM1001-DEV static data (Cases I and III) against the plugin. Panels as in Figure 7. Real packet reception is measured only in Case III (up to 8 m); beyond it, the simulated curve is the assumption above.*
+
+- **The total error is matched as closely as two real recordings match each other:** in Case I, W1 3.75 cm simulated against 3.98 cm between the three real recordings of the same pose.
+- **The noise is close but not within real-against-real variability:** noise W1 0.63 cm simulated against 0.42 cm between real recordings (Case I). The robust sd matches (2.8 real, 2.6 cm simulated); the real noise also has 1.0 % of ranges beyond 5 sd, which the preset doesn't produce.
 - **The received-power bias matches across radios:** +1.10 cm/dB real against +1.08 simulated within each anchor (Case III). Case I's single pair gives +0.72 against +1.11 over 1-50 m: up to 16 m they agree (+1.14 against +1.04), but beyond it the real bias grows more slowly (9 cm below the line on average). That may be the bias saturating, as APS011's curve does [6], but the nominal distances can't confirm it, so the preset keeps the line.
-- **Offsets and a persistent error per position:** within each anchor, link medians spread by 8.4 cm real against 9.0 cm simulated (Case III), which the random pair offsets account for. Around a single line across all pairs, though, the real medians spread 10.7 cm against 8.0 cm simulated: about 7 cm of per-position error isn't modelled, as for the other presets.
-- **Ranges received match where measured:** 97.3-97.9 % real against 97.8-98.0 % simulated up to 8 m (Case III). Beyond 10 m the curve is the assumption above: 90 % at 15-20 m, 33 % at 30-45 m, 7 % at 45-70 m simulated.
+- **Offsets:** within each anchor, link medians spread by 8.4 cm real against 9.0 cm simulated (Case III), which the random pair offsets account for.
+- **Packet reception matches where measured:** 97.3-97.9 % real against 97.8-98.0 % simulated up to 8 m (Case III). Beyond 10 m the curve is the assumption above: 90 % at 15-20 m, 33 % at 30-45 m, 7 % at 45-70 m simulated.
+
 - **Orientation matters but isn't modelled:** tilting one board 90 degrees (the peer off its antenna's horizontal plane) adds 20-24 cm and 1.5-1.8 times the noise (Case I); turning it in the horizontal plane adds at most 7 cm.
 
 ## Sim-to-real gap

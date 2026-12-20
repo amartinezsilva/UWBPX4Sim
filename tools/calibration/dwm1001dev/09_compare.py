@@ -17,7 +17,9 @@ The preset centres offsets on zero, so each case's uncalibrated mean is
 removed from its real errors: +17.3 cm for Case I's pair (step 2's fit at
 2 m) and +29.0 cm per pair for Case III (step 4). The simulated ranges are
 rounded to the data's resolution (Case I 18.76 mm, Case III 1 cm) before
-comparing, so the distributions are compared at the same resolution.
+comparing, so the distributions are compared at the same resolution; the
+comparison uses it for the JSD bins and to dither the robust statistics. Case I's three recordings of the
+0-degree pose (one per rotation plane) give the real-against-real reference.
 
 Saves docs/images/dwm1001dev_static.png. Runs inside the container (ROS 2,
 numpy, scipy, matplotlib).
@@ -104,7 +106,13 @@ def main() -> None:
         # its face-to-face section expects them keyed by (distance, replicate).
         if env == "case1":
             sim_face[(float(point), rep)] = list(link["err"])
-    compare.evaluate(real, dict(real_face), sim, sim_face, FIGURE, envs=ENVS)
+    # Real-against-real reference: Case I's 0-degree pose was recorded three
+    # times, once per rotation plane; yaw against pitch and roll.
+    case1 = {k: v for k, v in real.items() if k[0] == "case1"}
+    reference = {"case1": ([v for k, v in case1.items() if k[1].endswith("-yaw")],
+                           [v for k, v in case1.items() if not k[1].endswith("-yaw")])}
+    compare.evaluate(real, dict(real_face), sim, sim_face, FIGURE, envs=ENVS,
+                     resolution_cm=RESOLUTION_CM, reference=reference)
 
 
 if __name__ == "__main__":
