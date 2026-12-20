@@ -44,7 +44,7 @@ So each dataset also gets a **demo**: a layout and world reproducing at least on
 
 ### Data preparation
 
-The unit of comparison is the **link**: one tag-anchor pair at a known geometry (a static position, or a flight segment), with its range errors and, where the data allows, its attempts and successes.
+The unit of comparison is the **link**: one tag-anchor pair at a known geometry, with its range errors in time order, their times and, where the data allows, its attempts and successes. In a static experiment a link is one position. In an experiment that moves there is no fixed geometry, so each tag-anchor pair's run is split into **segments of 0.5 m of true distance**, each a link; the time-structure block uses the whole run instead (see Metrics).
 
 1. **Ground truth**: the dataset's (motion capture or survey). Nominal distances only where nothing better exists, stated as such.
 2. **Corrupted exchanges**: excluded by a rule stated per dataset (e.g. the DW3000's exchanges reading over 50 cm short), and counted.
@@ -53,10 +53,13 @@ The unit of comparison is the **link**: one tag-anchor pair at a known geometry 
 5. **Gross outliers** (section 3) are excluded from the distribution metrics and reported on their own.
 6. **Weighting**: every link counts equally (each range weighted by 1 / its link's number of ranges), so links with more ranges don't dominate.
 7. **Simulated replicates**: 20, each with its own seed and offsets (as many as the data has radios, kept fixed across a campaign's positions when the same radios serve them all).
+8. **Times**: every range carries a time, real (the data's timestamps) and simulated (the update's simulation time). Where the data has none, it is reconstructed and stated (TIERS Case I: row order at the nominal 45 Hz). Where the data ranged slowly, short time scales can't be measured (Santamaria-Pedrón et al.: one range per anchor about every 6 s, because the CIR was logged).
 
 ### Metrics
 
-**Error distribution** (total error, mean offset removed):
+The metrics come in blocks. Every experiment gets the **core** and the **time structure**; static experiments add the **fixed-geometry decomposition**; experiments containing the effect add the **motion** or **NLOS** block.
+
+**Core: error distribution** (total error, mean offset removed):
 
 | Metric | Definition |
 | --- | --- |
@@ -67,32 +70,36 @@ The unit of comparison is the **link**: one tag-anchor pair at a known geometry 
 
 Plot: empirical CDF of the error, real against simulated.
 
-**Noise** (each link's median removed): W1, KS D, JSD, robust sd (1.4826 x MAD) and plain sd. On quantised data the median absolute deviation is a whole number of steps, so the robust sd and the short-term noise are computed after dithering: uniform noise of +-half a step added to every range, real and simulated alike, with a fixed seed (this adds the step's variance, q^2/12, to both sides). Plot: histogram. Also the **short-term noise** (robust sd of consecutive differences / sqrt 2) against the long-term one, which measures how correlated the real errors are over time (the plugin draws independent errors).
+**Core: noise** (each link's median removed): W1, KS D, JSD, robust sd (1.4826 x MAD) and plain sd. On quantised data the median absolute deviation is a whole number of steps, so the robust sd and the short-term noise are computed after dithering: uniform noise of +-half a step added to every range, real and simulated alike, with a fixed seed (this adds the step's variance, q^2/12, to both sides). Plot: histogram, over at least +-15 cm, or +-4 robust sd of the real noise where wider.
 
-**Error against signal strength**: the slope of each link's median error against L = 20 log10(d), each anchor's mean removed, real against simulated. Plot: binned medians against L.
+**Core: error against signal strength**: the slope of each link's median error against L = 20 log10(d), each anchor's mean removed, real against simulated. Plot: binned medians against L.
 
-**Reception**: packet reception ratio (PRR) against distance, successes over attempts, with attempts from the data's sequence counters or ranging schedule; "not measured" where the data can't tell. Plot: PRR curve.
+**Core: reception**: packet reception ratio (PRR) against distance, successes over attempts, with attempts from the data's sequence counters or ranging schedule; "not measured" where the data can't tell. Plot: PRR curve.
 
-**Outliers**, measured from each link's median:
+**Core: outliers**, measured from each link's median:
 
 | Kind | Threshold | Meaning |
 | --- | --- | --- |
 | Tail | above 5 x the real data's robust noise sd (same threshold for real and simulated) | Excess of the kind the plugin's moving outliers model |
 | Gross | 1 m or more (also reported: 3 m or more) | Failures the plugin doesn't model; excluded from the distribution metrics |
 
-**Unmodelled per-position error**: robust spread of link medians within anchor, real against simulated.
+**Time structure** (every experiment): the **short-term noise** (robust sd of consecutive differences / sqrt 2), and the **autocorrelation** of each link's error at 0.1, 0.3, 1, 3 and 10 s: each range paired with the range closest to that lag later (within +-25 % of it), the link's mean removed, links averaged equally. A lag no link's timing reaches reads "not measured". The **correlation time** is where the autocorrelation falls below 1/e, interpolated linearly in log(lag) between the lags either side ("at most 0.1 s" if already below at the first lag), given only when every shorter lag was measured. In experiments that move, this block uses each tag-anchor pair's whole run, a time series, rather than its distance segments.
 
-**NLOS only** (experiments with obstacles): per obstacle and material, the shift of the median and the change of robust sd against the same geometry in LOS, real against simulated, and PRR behind the obstacle.
+**Fixed-geometry decomposition** (static experiments): the robust spread of link medians within anchor, real against simulated: the per-position error, which the plugin doesn't model. In experiments that move the time-structure block takes its place.
+
+**Motion** (experiments that move): per speed band (0-0.1, 0.1-0.3, 0.3-0.6, 0.6-1 and above 1 m/s), the tail share and the noise robust sd, real against simulated, with each range's speed from the recorded path.
+
+**NLOS** (experiments with obstacles): per obstacle and material, the shift of the median and the change of robust sd against the same geometry in LOS, real against simulated, and PRR behind the obstacle.
 
 ### Uncertainty and references
 
 - **Monte Carlo**: every simulated metric is reported as the median and the 5-95 % range over the 20 replicates.
-- **Real-against-real reference**: each metric also computed between two real subsets that should agree (repeated runs, repeated settings, two flights of one trajectory), wherever the data allows; it's the floor a simulation can't be expected to beat. Where the two subsets come from different radios (same setup, different offsets), the reference is given for the noise metrics only. Per dataset: Santamaria-Pedrón et al., anchor 0 face to face at 2 m against anchors 1-3 at 2 m (noise only); Morón et al., Case I's 0-degree pose, recorded once per rotation plane: yaw against pitch and roll.
+- **Real-against-real reference**: each metric also computed between two real subsets that should agree (repeated runs, repeated settings, two flights of one trajectory), wherever the data allows; it's the floor a simulation can't be expected to beat. Where the two subsets come from different radios (same setup, different offsets), the reference is given for the noise metrics only. Per dataset: Santamaria-Pedrón et al., anchor 0 face to face at 2 m against anchors 1-3 at 2 m (noise only); Morón et al., Case I's 0-degree pose, recorded once per rotation plane: yaw against pitch and roll; Pfeiffer et al., the two flights of each trajectory: the fitting flights against the held-out ones.
 - **In-sample or held-out**: every result says whether the data was used to fit the preset. Held-out checks wherever the data splits naturally (e.g. fit on the lab, test on the corridor; fit on TIERS Cases I and III, test on II and IV; Pfeiffer's and UTIL's held-out flights).
 
 ### Reporting
 
-Per preset and experiment: one figure with four panels (error CDF, noise histogram, error against L, PRR), and one table with every metric above (real, simulated median and range, real-against-real reference). The same code produces them for every preset ([`plugin_replay/compare.py`](../tools/calibration/plugin_replay/compare.py)); a dataset only supplies a loader that turns its data into links.
+Per preset and experiment: one figure with four panels (error CDF, noise histogram, error against L, PRR), and one table with every metric of the blocks that apply (real, simulated median and range, real-against-real reference). The same code produces them for every preset ([`plugin_replay/compare.py`](../tools/calibration/plugin_replay/compare.py)); a dataset only supplies a loader that turns its data into links.
 
 ### Demos
 
@@ -109,15 +116,15 @@ At least one experiment per dataset, run end to end and shipped for users:
 
 ### Current state
 
-- `dws1000_twr`, `dwm3000evb_twr` and `dwm1001dev_twr` follow this protocol (`plugin_replay/compare.py` and `protocol.py`), with real-against-real references (`dws1000_twr` and `dwm3000evb_twr`: noise only). Still missing: held-out checks, and the end-to-end demos.
-- `lps_tdoa` and `lps_twr` (Figures 3-6) come from earlier scripts that weren't kept, with a different evaluation; to rebuild with this protocol (the harness needs TDOA mode, moving transceivers and obstacles for them).
+- `dws1000_twr`, `dwm3000evb_twr` and `dwm1001dev_twr` follow this protocol (`plugin_replay/compare.py` and `protocol.py`), with real-against-real references (`dws1000_twr` and `dwm3000evb_twr`: noise only); `lps_twr` too, on its held-out flights. Still missing: held-out checks for the static presets, and the end-to-end demos.
+- `lps_tdoa` (Figures 2-5) comes from earlier scripts that weren't kept, with a different evaluation; to rebuild with this protocol (the harness needs TDOA mode and obstacles for it).
 - `eliko_twr` has no replay comparison.
 - Demos: three exist; the Valencia and TIERS ones are to make; no equivalence test has been run yet.
 
 
 ## Calibration
 
-Each preset is evaluated with the protocol in [Method](#method): its tables give the real value, the simulated median and 5-95 % range over 20 replicates, and a real-against-real reference where the data has one. The sections for `lps_tdoa` and `lps_twr` (Figures 2-6) still come from an earlier evaluation, with the Wasserstein-1 distance (W1, in cm) alone: *raw* compares the errors as they are, *centred* first removes each anchor's (TWR) or anchor pair's (TDOA) median.
+Each preset is evaluated with the protocol in [Method](#method): its tables give the real value, the simulated median and 5-95 % range over 20 replicates, and a real-against-real reference where the data has one. The section for `lps_tdoa` (Figures 2-5) still comes from an earlier evaluation, with the Wasserstein-1 distance (W1, in cm) alone: *raw* compares the errors as they are, *centred* first removes each anchor's (TWR) or anchor pair's (TDOA) median.
 
 In every preset's table, values marked *Assumption* aren't measured on that system's data: they're borrowed from another preset or a datasheet, or are defaults, and the Origin column says which. The preset files mark the same values `ASSUMPTION`.
 
@@ -258,18 +265,34 @@ Calibrated from the TWR flights of Pfeiffer et al.'s dataset [2]: a Crazyflie 2.
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -12.0, 12.0 | The 8 anchors' offsets: 6.9 cm sd, mean (-22.5 cm) removed |
 | Long-range shape, dropout floor, obstacles, materials | as `lps_tdoa` | *Assumption:* not covered by these flights |
 
-The held-out flights were replayed through the plugin along their recorded paths, with the offsets' measured mean still in place: W1 is 3.86 cm raw and 0.96 cm centred, against 1.06 cm raw between two real flights of the same trajectory (Figure 6).
+All 12 flights were replayed through the plugin with the tag following each flight's recorded OptiTrack path over its flying part (z above 0.3 m), 20 replicates, each anchor keeping one offset across the flights, and compared with the real ranges, the anchors' -22.5 cm mean removed. Links are 0.5 m segments of each anchor's distance; the time-structure block uses each anchor's whole flight. Packet reception isn't measured: the logs repeat the last range between ranges. The scripts are in [`tools/calibration/lps_twr/`](../tools/calibration/lps_twr/). Held-out flights (Figure 6), with the two flights of each trajectory as the real-against-real reference:
 
-![Loco Positioning TWR flights: noise shape and received-power bias](images/lps_twr_flights.png)
+| Metric | Real | Simulated | Real vs real |
+| --- | ---: | ---: | ---: |
+| Total error W1 (cm) | | 1.74 [0.55, 4.89] | 0.33 |
+| Total error JSD (bits) | | 0.010 [0.005, 0.035] | 0.002 |
+| 95th percentile of \|error\| (cm) | 33.8 | 33.3 [30.3, 35.2] | |
+| Error against L, within anchor (cm/dB) | +0.74 (fitting flights: +1.02) | +0.99 | |
+| Noise W1 (cm) | | 2.97 [2.89, 3.05] | 0.13 |
+| Noise robust sd (cm) | 5.74 | 10.26 [10.20, 10.39] | |
+| Short-term noise (cm) | 2.67 | 11.16 [11.07, 11.32] | |
+| Autocorrelation at 0.1 / 0.3 / 1 / 3 s | 0.79 / 0.64 / 0.35 / 0.11 | 0.01 / 0.02 / 0.02 / 0.01 | |
+| Correlation time | 0.93 s | at most 0.1 s | |
+| Noise robust sd hovering (below 0.1 m/s) / above 1 m/s (cm) | 3.4 / 8.1 | 10.3 / 10.2 | |
+| Tails beyond 28.7 cm (5 sd), hovering / above 1 m/s | 1.6 % / 4.8 % | 4.8 % / 4.7 % | |
+| Gross outliers (1 m or more) | 0.04 % | 0.04 % | |
 
-*Figure 6: Held-out Loco TWR flights replayed through the plugin. Panels as in Figure 3, per anchor instead of per anchor pair: the right panel plots the TWR error against $`L = 20 \log_{10} d`$.*
+![Loco Positioning TWR flights: error CDF, noise, error against L and packet reception ratio](images/lps_twr_flights.png)
 
+*Figure 6: Held-out and fitting Loco TWR flights against the plugin. Panels as in Figure 7; noise and error against L per 0.5 m segment of each anchor's distance; real packet reception isn't measured.*
+
+- **The error distribution is reproduced on held-out flights:** the CDFs almost coincide (W1 1.74 cm, JSD 0.010), with the same 95th percentile (33.8 cm real, 33.3 cm simulated); the remaining difference is larger than between two real flights of the same trajectory (W1 0.33 cm).
+- **The received-power bias matches UTIL's:** 0.99 cm/dB fitted here, 0.98 on UTIL, on the same radio; within each anchor, +0.74 (held-out) and +1.02 cm/dB (fitting) real against +0.99 simulated.
+- **The error's structure in time isn't reproduced.** In flight the real error drifts: its autocorrelation is 0.79 at 0.1 s and 0.35 at 1 s (correlation time 0.93 s), and consecutive ranges differ by only 2.7 cm. The plugin draws independent noise at every range, so the same total spread appears as 11 cm from range to range and no correlation. Standing still, the real radios of the other datasets show no such correlation (at most 0.1 s), so it comes with motion.
+- **The real noise grows with speed; the simulated one doesn't:** robust sd 3.4 cm hovering, close to static radios, rising to 8.1 cm above 1 m/s, against 10.3 cm simulated at every speed; tails rise from 1.6 to 4.8 %, against about 4.8 % simulated throughout. Together with the drift, this points to an error that varies slowly with position and is swept faster the faster the tag moves. Not modelled: a candidate extension is a correlated error over distance travelled, to add if other moving data supports it.
 - **TWR reads short:** anchor offsets average -22.5 cm and repeat between flights (correlation 0.99). Like every preset, `lps_twr` removes this mean and keeps the spread. TDOA cancels a common offset, which is why UTIL needed none.
-- **The received-power bias matches UTIL's:** 0.99 cm/dB fitted here, 0.98 on UTIL, on the same radio (0.72 real against 0.92 simulated in Figure 6).
-- **Outliers come with flying, not with speed:** they're as frequent while hovering (4.1 % beyond 30 cm) as while moving, and rare on the ground (0.6 %). The 2 mm/s threshold counts a hovering SITL drone as moving (see [Moving outliers](measurement_model.md#moving-outliers)).
-- **The noise shape matches**, with a slightly wider simulated core (robust std 10.8 against 9.4 cm).
 
-**With measured anchor offsets** (`bias_cm`, from the training flights), W1 raw drops from 3.86 to 2.44 cm and the error per anchor halves. The rest of the gap is what isn't modelled per anchor (see [Sim-to-real gap](#sim-to-real-gap)).
+**Earlier evaluation** (November, W1 only, the offsets' mean in place): W1 was 3.86 cm raw and 0.96 cm centred on the held-out flights, against 1.06 cm raw between two real flights of the same trajectory, and **with measured anchor offsets** (`bias_cm`, from the training flights) W1 raw dropped to 2.44 cm, halving the error per anchor. Outliers beyond 30 cm from each anchor's offset were then found as frequent hovering (4.1 %) as moving, and rare on the ground (0.6 %), which set the 2 mm/s threshold (see [Moving outliers](measurement_model.md#moving-outliers)); measured from each 0.5 m segment's median instead, as above, the tails do grow with speed.
 
 **Alternatives considered.** Pfeiffer et al.'s mixture model (see [TWR measurement](measurement_model.md#twr-measurement)) doesn't fit these flights as published (W1 raw 35 cm): it's centred at +10 cm while the ranges read 19.5 cm short. Refitted, it performs like ours without anchor offsets, and only the per-anchor offsets reproduce the noise around each anchor (W1 centred 1.40 against 2.38 cm). A gamma-shaped excess, noise growing with distance, and a per-anchor spread of noise levels didn't improve the held-out fit, so none was added.
 
@@ -302,6 +325,7 @@ The same geometry was replayed through the plugin (all points, 20 replicates, ea
 | Noise JSD (bits) | | 0.042 [0.041, 0.046] | 0.085 |
 | Noise robust sd (cm) | 2.09 | 3.30 [3.25, 3.37] | |
 | Short-term noise (cm) | 2.14 | 3.42 [3.39, 3.50] | |
+| Correlation time | not measured (about 0 at 3 and 10 s) | at most 0.1 s | |
 | Total error W1 (cm) | | 14.4 [13.5, 17.1] | |
 | Total error JSD (bits) | | 0.41 [0.38, 0.52] | |
 | 95th percentile of \|error\| (cm) | 38.6 | 20.8 [17.9, 23.6] | |
@@ -353,6 +377,7 @@ The same geometry was replayed through the plugin (all points, 20 replicates, ea
 | Noise JSD (bits) | | 0.054 [0.050, 0.055] (0.020) | 0.125 |
 | Noise robust sd (cm) | 2.40 (1.94) | 2.00 [1.98, 2.07] (2.02) | |
 | Noise sd (cm) | 5.62 | 2.08 [2.06, 2.12] | |
+| Correlation time | not measured (about 0 at 10 s) | at most 0.1 s | |
 | Total error W1 (cm) | | 7.4 [5.4, 13.4] | |
 | Total error JSD (bits) | | 0.29 [0.20, 0.44] | |
 | 95th percentile of \|error\| (cm) | 37.8 | 17.9 [11.1, 20.3] | |
@@ -412,6 +437,7 @@ Cases I and III were replayed through the plugin (20 replicates, the plugin's ow
 | Noise JSD (bits) | | 0.020 [0.018, 0.021] | 0.009 (0.027) |
 | Noise robust sd (cm) | 2.79 | 2.63 [2.58, 2.67] | |
 | Short-term noise (cm) | 2.55 | 2.67 [2.62, 2.71] | |
+| Correlation time | at most 0.1 s | at most 0.1 s | |
 | Total error W1 (cm) | | 2.24 [1.33, 3.15] | 3.98 (simulated: 3.75) |
 | Total error JSD (bits) | | 0.024 [0.018, 0.034] | 0.066 (0.083) |
 | 95th percentile of \|error\| (cm) | 30.5 | 25.8 [23.1, 28.9] | |
@@ -484,13 +510,16 @@ harness_twr <params.txt> <jobs.txt> <seconds>
 
 - `params.txt`: the preset as one line of SDF elements, `<key>value</key>...` (booleans as `true`/`false`).
 - `jobs.txt`: one job per line, `<setup file> <seed> <label>`. Each job builds a new plugin instance with `<random_seed>` set to the seed.
-- Setup file: one transceiver per line, `anchor <id> x y z [bias_cm]` or `tag <id> x y z` (metres). One tag. The optional `bias_cm` is the anchor's fixed offset: the harness sets it on the anchor's link as `<uwb:bias_cm>`, as a world file would, and the plugin then uses it instead of a random pair offset.
+- Setup file: one transceiver per line, `anchor <id> x y z [bias_cm]` or `tag <id> x y z` (metres). One tag. The optional `bias_cm` is the anchor's fixed offset: the harness sets it on the anchor's link as `<uwb:bias_cm>`, as a world file would, and the plugin then uses it instead of a random pair offset. Instead of `x y z`, `track <file>` moves a transceiver along a recorded path: lines `t x y z` (s, m), interpolated linearly at each update.
 - `seconds`: simulated time per job.
 
 Output, on stdout:
 
-- `R <label> <anchor id> <true distance cm> <range cm>`: one line per published range.
-- `N <label> <anchor id> <updates> <published>`: per anchor, how many updates ran and how many ranges were published (the rest were dropped).
+- `M <label> <anchor id> <t s> <true distance cm> <range cm>`: one line per published range, with its update's simulation time.
+- `D <label> <anchor id> <t s> <true distance cm>`: one line per update whose range was dropped.
+- `N <label> <anchor id> <updates> <published>`: per anchor, how many updates ran and how many ranges were published.
+
+The plugin stamps each message with its update's simulation time, so the harness matches ranges and true distances by stamp; in-process delivery is asynchronous. After a job's last update it waits until every update's true distance has arrived, or stops with an error.
 
 **Random offsets are drawn per job.** Each job is a new plugin instance, so with `apply_pair_bias: true` and no `bias_cm`, every setup gets new offsets. To replay a campaign where the same anchors serve every point, draw one offset per anchor and replicate and pass it as `bias_cm` in every setup of that replicate.
 

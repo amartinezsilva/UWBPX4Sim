@@ -25,7 +25,6 @@ from __future__ import annotations
 import sys
 import zipfile
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -52,6 +51,7 @@ class Exchange:
     rx_pwr: float
     fp_pwr: float     # under-read at strong signals (firmware bug); not used
     temp: float
+    t_s: float = float("nan")   # logged wall-clock time
 
     @property
     def error_m(self) -> float:
@@ -59,7 +59,7 @@ class Exchange:
 
 
 def _wall_s(r: dict) -> float:
-    return datetime.strptime(r["ts"], "%Y%m%d_%H%M%S.%f").timestamp()
+    return santamaria.wall_s(r)
 
 
 def _unwrap(rows: list[dict], key: str) -> list[int]:
@@ -103,5 +103,6 @@ def load(zip_path: Path = DEFAULT_ZIP) -> list[Exchange]:
             for r, range_m in zip(mine, rebuilt_ranges_m(mine)):
                 out.append(Exchange(folder, Path(name).name, point, anchor, int(r["Num"]), true_m,
                                     range_m, range_m < true_m - CORRUPT_SHORT_M,
-                                    float(r["rx_pwr"]), float(r["fp_pwr"]), float(r["temp"])))
+                                    float(r["rx_pwr"]), float(r["fp_pwr"]), float(r["temp"]),
+                                    santamaria.wall_s(r)))
     return out

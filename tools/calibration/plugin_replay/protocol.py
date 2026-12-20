@@ -27,6 +27,10 @@ GROSS_FAR_CM = 300.0
 TAIL_SIGMAS = 5.0
 JSD_FLOOR = 1e-12
 DITHER_SEED = 0
+ACF_LAGS_S = (0.1, 0.3, 1.0, 3.0, 10.0)
+ACF_TOLERANCE = 0.25      # a pair counts for a lag if its time difference is within +-25 % of it
+ACF_MIN_PAIRS = 5
+SPEED_BANDS_MPS = (0.0, 0.1, 0.3, 0.6, 1.0, float("inf"))
 
 
 # ---------------------------------------------------------------- weighted statistics
@@ -92,9 +96,19 @@ def prepare(links):
         kept = e[~gross]
         if len(kept) == 0:
             continue
+        # A segment of a moving link brings its own consecutive differences
+        # (in the flight's time order); otherwise they come from its ranges.
+        # (A segment's differences may span a gross outlier: those are dropped.)
+        if "diffs" in link:
+            diffs = np.asarray(link["diffs"], float)
+            diffs = diffs[np.abs(diffs) < GROSS_CM]
+        else:
+            diffs = np.diff(kept)
+        times = np.asarray(link["t_s"], float)[~gross] if "t_s" in link else None
+        speeds = np.asarray(link["speed"], float)[~gross] if "speed" in link else None
         out.append({**link, "kept": kept, "noise": kept - np.median(kept),
-                    "w": np.full(len(kept), 1.0 / len(kept)),
-                    "diffs": np.diff(kept), "n_all": len(e),
+                    "w": np.full(len(kept), 1.0 / len(kept)), "t_kept": times, "speed_kept": speeds,
+                    "diffs": diffs, "n_all": len(e),
                     "gross": int(gross.sum()),
                     "gross_far": int((np.abs(e - med) >= GROSS_FAR_CM).sum())})
     return out
@@ -121,11 +135,85 @@ def _dithered(prepared, step_cm: float):
     return out
 
 
-def statistics(prepared, tail_threshold_cm: float | None = None, dither_cm: float = 0.0) -> dict:
+def autocorrelation(prepared, lags_s=ACF_LAGS_S) -> dict:
+    """Autocorrelation of the error at fixed time lags: per link, each range is
+    paired with the range closest to lag seconds later (within +-ACF_TOLERANCE
+    of the lag), with the link's mean removed; links with at least
+    ACF_MIN_PAIRS pairs are averaged, each counting equally. NaN where no link
+    has such pairs (the data's timing can't show that lag). Also the
+    correlation time: where the correlation falls below 1/e, interpolated
+    linearly in log(lag) between the two lags either side (the first lag
+    itself, read "at most", if it's already below there), given only when every
+    shorter lag was measured (else NaN); infinite if it never falls below
+    within the lags."""
+    out = {}
+    for lag in lags_s:
+        values = []
+        for p in prepared:
+            t = p.get("t_kept")
+            if t is None or len(t) < ACF_MIN_PAIRS + 1:
+                continue
+            order = np.argsort(t)
+            t, x = t[order], p["kept"][order] - np.mean(p["kept"])
+            var = np.mean(x * x)
+            if var <= 0:
+                continue
+            j = np.searchsorted(t, t + lag)
+            j = np.clip(j, 1, len(t) - 1)
+            closer = np.where(np.abs(t[j - 1] - (t + lag)) < np.abs(t[j] - (t + lag)), j - 1, j)
+            ok = (np.abs(t[closer] - t - lag) <= ACF_TOLERANCE * lag) & (closer > np.arange(len(t)))
+            if ok.sum() >= ACF_MIN_PAIRS:
+                values.append(np.mean(x[ok] * x[closer[ok]]) / var)
+        out[f"ACF {lag:g} s"] = float(np.mean(values)) if values else float("nan")
+    corr_time, previous = float("inf"), None
+    for lag in lags_s:
+        value = out[f"ACF {lag:g} s"]
+        if value != value:                 # a shorter lag not measured: can't tell
+            corr_time = float("nan")
+            break
+        if value < np.exp(-1):
+            if previous is None:           # already below at the first lag: at most that
+                corr_time = lag
+            else:                          # where it crosses 1/e, linear in log(lag)
+                lag0, value0 = previous
+                f = (value0 - np.exp(-1)) / (value0 - value)
+                corr_time = float(np.exp(np.log(lag0) + f * (np.log(lag) - np.log(lag0))))
+            break
+        previous = (lag, value)
+    out["correlation time s"] = corr_time
+    return out
+
+
+def motion(prepared, tail_threshold_cm: float) -> dict:
+    """Experiments that move (links with a per-range speed, m/s): per speed
+    band, the share of ranges beyond the tail threshold and the noise robust sd
+    (link median removed), every link counting equally. Empty when no link has
+    speeds."""
+    if not prepared or any(p.get("speed_kept") is None for p in prepared):
+        return {}
+    v = np.concatenate([p["speed_kept"] for p in prepared])
+    x = np.concatenate([p["noise"] for p in prepared])
+    w = np.concatenate([p["w"] for p in prepared])
+    out = {}
+    for lo, hi in zip(SPEED_BANDS_MPS, SPEED_BANDS_MPS[1:]):
+        band = f"{lo:g}-{hi:g} m/s" if hi != float("inf") else f">{lo:g} m/s"
+        m = (v >= lo) & (v < hi)
+        if m.sum() < 20:
+            out[f"tail % {band}"] = out[f"noise robust sd {band}"] = float("nan")
+            continue
+        out[f"tail % {band}"] = 100 * float(np.sum(w[m][np.abs(x[m]) > tail_threshold_cm]) / np.sum(w[m]))
+        out[f"noise robust sd {band}"] = weighted_robust_sd(x[m], w[m])
+    return out
+
+
+def statistics(prepared, tail_threshold_cm: float | None = None, dither_cm: float = 0.0,
+               time_prepared=None) -> dict:
     """The per-data-set numbers: percentiles of the absolute error, noise sd
     (robust and plain), short-term noise, outlier shares. dither_cm: the
     data's resolution, if the robust noise sd and short-term noise need
-    dithering (see the module docstring); 0 for none."""
+    dithering (see the module docstring); 0 for none. time_prepared: the links
+    for the autocorrelation, if not these (moving experiments: whole time
+    series, while the other metrics use distance segments)."""
     total, wt = pool(prepared, "kept")
     noise, wn = pool(prepared, "noise")
     robust_src = _dithered(prepared, dither_cm) if dither_cm > 0 else prepared
@@ -145,6 +233,8 @@ def statistics(prepared, tail_threshold_cm: float | None = None, dither_cm: floa
         "gross % (>=1 m)": 100 * sum(p["gross"] for p in prepared) / n_all,
         "gross % (>=3 m)": 100 * sum(p["gross_far"] for p in prepared) / n_all,
         "tail threshold": tail,
+        **autocorrelation(time_prepared if time_prepared is not None else prepared),
+        **motion(prepared, tail),
     }
 
 

@@ -21,6 +21,7 @@ import json
 import math
 import re
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 DEFAULT_ZIP = Path.home() / "datasets" / "santamaria_uwb" / "data.zip"
@@ -34,6 +35,11 @@ C = 299_792_458.0
 HEIGHT_M = 1.5
 
 FOLDERS = ("calibration_anc0", "calibration_anchors", "lab", "corridor")
+
+
+def wall_s(r: dict) -> float:
+    """An exchange's logged wall-clock time, s ("ts": "YYYYmmdd_HHMMSS.ffffff")."""
+    return datetime.strptime(r["ts"], "%Y%m%d_%H%M%S.%f").timestamp()
 
 
 def span(a: int, b: int) -> int:

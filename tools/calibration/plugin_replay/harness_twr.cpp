@@ -15,8 +15,8 @@
 //                   Instead of x y z, "track <file>" moves the transceiver
 //                   along a recorded path: lines "t x y z" (s, m),
 //                   interpolated linearly at each update (held at the ends).
-// Output: R <label> <anchor id> <true distance cm> <range cm>   (static setups)
-//         M <label> <anchor id> <t s> <true distance cm> <range cm>   (setups with a track)
+// Output: M <label> <anchor id> <t s> <true distance cm> <range cm>   (each published range)
+//         D <label> <anchor id> <t s> <true distance cm>   (each update whose range was dropped)
 //         N <label> <anchor id> <updates> <published>
 #include "UWBGazeboSystem.hpp"
 #include <gz/common/Console.hh>
@@ -246,8 +246,7 @@ int main(int argc, char **argv)
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     std::lock_guard<std::mutex> lock(mtx);
-    if (moving)
-      for (const auto &[aid, p] : anchors)
+    for (const auto &[aid, p] : anchors)
       {
         std::map<int64_t, double> truthAt(truth[aid].begin(), truth[aid].end());
         Stamped ranges = received[aid];
@@ -255,15 +254,15 @@ int main(int argc, char **argv)
         for (const auto &[stamp, value] : ranges)
           std::cout << "M " << label << " " << aid << " " << stamp * 1e-9 << " " << truthAt.at(stamp)
                     << " " << value << "\n";
+        // Updates without a range: their true distance, so reception can be
+        // counted against distance.
+        std::map<int64_t, double> rangeAt(ranges.begin(), ranges.end());
+        for (const auto &[stamp, gt] : truthAt)
+          if (rangeAt.find(stamp) == rangeAt.end())
+            std::cout << "D " << label << " " << aid << " " << stamp * 1e-9 << " " << gt << "\n";
       }
     for (const auto &[aid, p] : anchors)
-    {
-      const double gt = tag.Distance(p) * 100.0;
-      if (!moving)
-        for (const auto &[stamp, v] : received[aid])
-          std::cout << "R " << label << " " << aid << " " << gt << " " << v << "\n";
       std::cout << "N " << label << " " << aid << " " << updates << " " << received[aid].size() << "\n";
-    }
   }
   return 0;
 }

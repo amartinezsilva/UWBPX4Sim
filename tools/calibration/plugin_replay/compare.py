@@ -61,10 +61,11 @@ def load_real(dataset, zip_path: Path, mean_offset_cm: float):
     corrupted exchange still counts as received."""
     z = zipfile.ZipFile(zip_path)
     geo = dataset.Geometry(z)
-    errors = defaultdict(list)
+    errors, times = defaultdict(list), defaultdict(list)
     for e in dataset.load(zip_path):
         if not getattr(e, "corrupt", False):
             errors[(e.folder, e.point, e.anchor)].append(100 * e.error_m - mean_offset_cm)
+            times[(e.folder, e.point, e.anchor)].append(e.t_s)
     links, face = {}, defaultdict(list)
     for folder, name, point in dataset.log_files(z):
         if folder == "calibration_anc0":
@@ -77,31 +78,85 @@ def load_real(dataset, zip_path: Path, mean_offset_cm: float):
         for a in range(4):
             links[(folder, point, a)] = {"d": geo.true_m(folder, point, a),
                                          "err": np.array(errors[(folder, point, a)]),
+                                         "t_s": np.array(times[(folder, point, a)]),
                                          "k": sum(r["Anc"] == a for r in rows), "n": rounds}
     return links, face, geo
 
 
-def load_sim(sim_path: Path, geo):
-    """Links {(env, point, anchor, replicate): {d, err, k, n}}, and face to face {d: err}."""
-    links = defaultdict(lambda: {"err": [], "k": 0, "n": 0, "d": None})
+def load_sim(sim_path: Path, geo=None):
+    """Links {(env, point, anchor, replicate): {d, err, k, n}}, and face to face {d: err}.
+
+    Reads the harness's M lines (each range with its time and true distance;
+    the true distances are kept as truth_m, the times as t_s, and the link's d
+    is their median), D lines (the true distance of each update whose range was
+    dropped, kept as dropped_m) and N lines (updates, published). R lines, from
+    older harness builds (static setups, no times), take the distance from
+    geo.true_m."""
+    links = defaultdict(lambda: {"err": [], "k": 0, "n": 0, "d": None, "truth": [], "dropped": [], "t": []})
     face = defaultdict(list)
     for line in open(sim_path):
-        kind, label, anchor, a3, a4 = line.split()
+        fields = line.split()
+        kind, label, anchor = fields[0], fields[1], fields[2]
         position, rep = label.split("|")
         env, point = position.split("-", 1)
         if env == "face":
             if kind == "R":
-                face[(float(point), int(rep))].append(float(a4) - float(a3))
+                face[(float(point), int(rep))].append(float(fields[4]) - float(fields[3]))
+            elif kind == "M":
+                face[(float(point), int(rep))].append(float(fields[5]) - float(fields[4]))
             continue
         link = links[(env, point, int(anchor), int(rep))]
         if kind == "R":
-            link["err"].append(float(a4) - float(a3))
+            link["err"].append(float(fields[4]) - float(fields[3]))
+        elif kind == "M":                     # M label anchor t truth range
+            link["err"].append(float(fields[5]) - float(fields[4]))
+            link["truth"].append(float(fields[4]))
+            link["t"].append(float(fields[3]))
+        elif kind == "D":                     # D label anchor t truth
+            link["dropped"].append(float(fields[4]))
         else:
-            link["n"], link["k"] = int(a3), int(a4)
+            link["n"], link["k"] = int(fields[3]), int(fields[4])
     for (env, point, a, _), link in links.items():
-        link["d"] = geo.true_m(env, point, a)
+        if link["truth"]:
+            link["truth_m"] = np.array(link["truth"]) / 100
+            link["dropped_m"] = np.array(link["dropped"]) / 100
+            link["t_s"] = np.array(link["t"])
+            link["d"] = float(np.median(link["truth_m"]))
+        else:
+            link["d"] = geo.true_m(env, point, a)
+        del link["truth"], link["dropped"], link["t"]
         link["err"] = np.array(link["err"])
     return dict(links), face
+
+
+def segment_by_distance(links, width_m: float = 0.5):
+    """Splits moving links (with per-range truth_m) into segments of true
+    distance, each a link of its own (docs/validation.md, Data preparation):
+    key (env, "<point>@<bin>", anchor[, replicate]). A segment keeps, as
+    "diffs", the differences between each of its ranges and the link's
+    previous range in time, so the short-term noise still measures the
+    error's structure in time. Its attempts (n) are its ranges plus the
+    link's dropped updates in the same bin, if those are known (dropped_m);
+    else 0 (not measured)."""
+    out = {}
+    for key, link in links.items():
+        truth = link["truth_m"]
+        err = np.asarray(link["err"], float)
+        bins = np.floor(truth / width_m).astype(int)
+        diffs = np.r_[np.nan, np.diff(err)]
+        dropped = np.floor(link.get("dropped_m", np.array([])) / width_m).astype(int)
+        for b in np.unique(bins):
+            sel = bins == b
+            seg_key = (key[0], f"{key[1]}@{b * width_m:.1f}") + tuple(key[2:])
+            k = int(sel.sum())
+            n = k + int((dropped == b).sum()) if "dropped_m" in link else 0
+            d = diffs[sel]
+            out[seg_key] = {"d": float(np.median(truth[sel])), "err": err[sel], "k": k, "n": n,
+                            "diffs": d[np.isfinite(d)]}
+            for per_range in ("t_s", "speed"):       # carried with each range
+                if per_range in link:
+                    out[seg_key][per_range] = np.asarray(link[per_range])[sel]
+    return out
 
 
 def group_by(links, key):
@@ -173,15 +228,17 @@ def _fmt(v, digits=2):
     return "-" if v != v else f"{v:.{digits}f}"
 
 
-def _report(label, real_links, sim_by_rep, bin_cm, ref=None, resolution_cm=0.0):
+def _report(label, real_links, sim_by_rep, bin_cm, ref=None, resolution_cm=0.0, time_links=None):
     """Prints the protocol's table for one group of links; returns the real
     and pooled simulated preparations, for the figure."""
     real = P.prepare(real_links)
-    s_real = P.statistics(real, dither_cm=resolution_cm)
+    real_time = P.prepare(time_links[0]) if time_links else None
+    s_real = P.statistics(real, dither_cm=resolution_cm, time_prepared=real_time)
     stats, dists = [], []
-    for links in sim_by_rep:
+    for i, links in enumerate(sim_by_rep):
         sim = P.prepare(links)
-        stats.append(P.statistics(sim, s_real["tail threshold"], dither_cm=resolution_cm))
+        sim_time = P.prepare(time_links[1][i]) if time_links else None
+        stats.append(P.statistics(sim, s_real["tail threshold"], dither_cm=resolution_cm, time_prepared=sim_time))
         dists.append(P.compare_sets(real, sim, bin_cm))
     d_ref = P.compare_sets(P.prepare(ref[0]), P.prepare(ref[1]), bin_cm) if ref else {}
     if ref and len(ref) > 2 and ref[2] == "noise":    # a reference valid for the noise only
@@ -201,7 +258,7 @@ def _report(label, real_links, sim_by_rep, bin_cm, ref=None, resolution_cm=0.0):
 
 
 def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_anchor: int | None = None,
-             resolution_cm=None, reference=None) -> None:
+             resolution_cm=None, reference=None, time_links=None) -> None:
     """The standard comparison (docs/validation.md, Method), for any dataset.
 
     real: {(env, point, anchor): {d, err (cm, time-ordered), k, n}}; sim: the
@@ -215,7 +272,9 @@ def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_a
     links B[, "noise"])}, two real subsets that should agree, for the
     real-against-real column (group: an environment or "all"); with "noise",
     only the noise distances are shown (the subsets differ in offsets). split_anchor: an anchor also left out in an extra group (one the
-    preset's noise wasn't fitted on)."""
+    preset's noise wasn't fitted on). time_links: optional (real, sim) links,
+    keyed like real and sim, for the autocorrelation (moving experiments: whole
+    time series, when real and sim are distance segments)."""
     reps = sorted({k[3] for k in sim})
     res_of = ((lambda env: resolution_cm.get(env, 0.0)) if isinstance(resolution_cm, dict)
               else (lambda env: resolution_cm or 0.0))
@@ -226,7 +285,9 @@ def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_a
         b = bins_of(env) if env else max(bins_of(e) for e in envs)
         ref = (reference or {}).get(label)
         res = res_of(env) if env else max(res_of(e) for e in envs)
-        real_prep, dists = _report(label, _select(real, env), [_select(sim, env, r) for r in reps], b, ref, res)
+        tl = ((_select(time_links[0], env), [_select(time_links[1], env, r) for r in reps])
+              if time_links else None)
+        real_prep, dists = _report(label, _select(real, env), [_select(sim, env, r) for r in reps], b, ref, res, tl)
         if env is None or len(envs) == 1:
             figure_data = (real_prep, dists, b)
     if split_anchor is not None:
@@ -299,7 +360,8 @@ def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_a
     ax[0].set_xlabel("TWR error [cm]"); ax[0].set_ylabel("cumulative share"); ax[0].legend()
 
     rn, wrn = P.pool(real_prep, "noise"); sn, wsn = P.pool(sim_prep, "noise")
-    edges = np.arange(-15, 15 + b, b)
+    half = max(15.0, 4 * P.weighted_robust_sd(rn, wrn))   # at least +-15 cm, else +-4 robust sd
+    edges = np.arange(-half, half + b, b)
     ax[1].hist(rn, bins=edges, weights=wrn, density=True, alpha=0.65, color=real_c, label="real")
     ax[1].hist(sn, bins=edges, weights=wsn, density=True, alpha=0.55, color=sim_c, label="simulated")
     w1n, ksn, jsn = (P.summarise([d[f"noise {m}"] for d in dists])[0] for m in ("W1", "KS", "JSD"))

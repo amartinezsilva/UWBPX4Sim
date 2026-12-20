@@ -38,6 +38,7 @@ class Exchange:
     rx_pwr: float     # received power estimate (dBm)
     fp_pwr: float     # first-path power estimate (dBm)
     temp: float
+    t_s: float = float("nan")   # logged wall-clock time
 
     @property
     def error_m(self) -> float:
@@ -61,5 +62,6 @@ def load(zip_path: Path = DEFAULT_ZIP) -> list[Exchange]:
             anchor = int(r["Anc"])
             out.append(Exchange(folder, Path(name).name, point, anchor, int(r["Num"]),
                                 geo.true_m(folder, point, anchor), ds_twr_range_m(r),
-                                float(r["rx_pwr"]), float(r["fp_pwr"]), float(r["temp"])))
+                                float(r["rx_pwr"]), float(r["fp_pwr"]), float(r["temp"]),
+                                santamaria.wall_s(r)))
     return out

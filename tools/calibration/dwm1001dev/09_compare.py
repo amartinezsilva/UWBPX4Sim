@@ -50,6 +50,7 @@ MEAN_OFFSET_CM = {"case1": 17.3, "case3": 29.0}
 # The data's range resolution: Case I's firmware float32 step, Case III's 1 cm rounding.
 RESOLUTION_CM = {"case1": 100 * dataset.QUANTUM_M, "case3": 1.0}
 ENVS = ("case1", "case3")
+CASE1_RATE_HZ = 45.0   # the paper's Case I rate: the CSV has no timestamps
 
 
 class Geometry:
@@ -75,8 +76,10 @@ def main() -> None:
             settings[(r.nominal_m, r.plane)].append(r)
     for (d, plane), rs in sorted(settings.items()):
         err = np.array([100 * r.error_m - MEAN_OFFSET_CM["case1"] for r in rs])
+        # Case I has no timestamps: row order at the paper's 45 Hz (approximate).
         real[("case1", f"{d:g}-{plane}", 0)] = {"d": statistics.median(r.true_m for r in rs),
-                                                "err": err, "k": len(err), "n": 0}
+                                                "err": err, "k": len(err), "n": 0,
+                                                "t_s": np.arange(len(err)) / CASE1_RATE_HZ}
         real_face[d] += list(err)
 
     positions = {}
@@ -92,7 +95,7 @@ def main() -> None:
             missed = int(np.maximum(np.round(dt / np.median(dt)) - 1, 0).sum())
             real[("case3", f"{layout}-{i}", j)] = {
                 "d": d, "err": np.array([100 * (r - d) - MEAN_OFFSET_CM["case3"] for _, r in rs]),
-                "k": len(rs), "n": len(rs) + missed}
+                "k": len(rs), "n": len(rs) + missed, "t_s": np.array([t for t, _ in rs])}
 
     sim, sim_face = compare.load_sim(SIM, Geometry(positions))
     for (env, point, _, rep), link in sim.items():
