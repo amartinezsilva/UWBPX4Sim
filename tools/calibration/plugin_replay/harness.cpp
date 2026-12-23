@@ -19,6 +19,8 @@
 //                   interpolated linearly at each update (held at the ends).
 //                   "world <file.sdf>" adds the world file's models as
 //                   obstacles (links, collisions and their poses).
+//                   "field_seed <n>" sets the plugin's noise_field_seed
+//                   (the room), so setups of one session share a field.
 // Output: M <label> <anchor id> <t s> <true distance cm> <range cm>   (each published range)
 //         D <label> <anchor id> <t s> <true distance cm>   (each update whose range was dropped)
 //         N <label> <anchor id> <updates> <published>
@@ -113,6 +115,7 @@ int main(int argc, char **argv)
     math::Vector3d tag;
     Track tagTrack;
     std::vector<std::string> worldFiles;
+    std::string fieldSeed;
     std::string line;
     while (std::getline(setup, line))
     {
@@ -121,6 +124,11 @@ int main(int argc, char **argv)
       {
         std::string key, path; fields >> key >> path;
         worldFiles.push_back(path);
+        continue;
+      }
+      if (line.rfind("field_seed ", 0) == 0)
+      {
+        std::string key; fields >> key >> fieldSeed;
         continue;
       }
       std::string key, first; int id; double x, y, z, bias;
@@ -294,7 +302,8 @@ int main(int argc, char **argv)
 
     const std::string xml = "<?xml version='1.0'?><sdf version='1.9'><world name='w'>"
                             "<plugin filename='x' name='custom::UWBGazeboSystem'>" + params.str() +
-                            "<random_seed>" + std::to_string(seed) + "</random_seed>"
+                            "<random_seed>" + std::to_string(seed) + "</random_seed>" +
+                            (fieldSeed.empty() ? "" : "<noise_field_seed>" + fieldSeed + "</noise_field_seed>") +
                             "</plugin></world></sdf>";
     sdf::Root root;
     const auto errors = root.LoadSdfString(xml);

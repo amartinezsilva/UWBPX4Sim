@@ -323,7 +323,7 @@ def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_a
         r = {k: v for k, v in real.items() if k[0] == env}
         s = {k: v for k, v in sim.items() if k[0] == env}
         print(f"  {env:<9} real {robust_sd(between_link(r, anchor_r)):.1f} cm, "
-              f"sim {robust_sd(between_link(s, anchor_s)):.1f} cm (not modelled)")
+              f"sim {robust_sd(between_link(s, anchor_s)):.1f} cm")
 
     print("\nReceived-power bias within anchor (cm/dB):")
     for env in envs:

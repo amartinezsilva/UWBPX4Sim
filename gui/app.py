@@ -237,6 +237,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             ("power_bias_cm_per_db", 0.0),
             ("power_bias_ref_loss_db", 0.0),
             ("random_seed", 0),
+            ("noise_field_seed", 0),
         ]),
     ]
     PARAM_DEFAULTS = {k: v for _label, kv in PARAM_GROUPS for k, v in kv}

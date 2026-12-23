@@ -61,6 +61,7 @@ const PARAM_UI = {
   power_bias_cm_per_db: { type: "number", step: 0.05 },
   power_bias_ref_loss_db: { type: "number", step: 0.5 },
   random_seed: { type: "number", step: 1 },
+  noise_field_seed: { type: "number", step: 1 },
 };
 
 let trajectoryOptions = [];

@@ -4,6 +4,7 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <exception>
 #include <sstream>
 #include <string>
@@ -394,6 +395,22 @@ void UWBGazeboSystem::ValidateAndNormalizeParameters()
   clampNonNegative(this->movingOutlierMeanCm_, "moving_outlier_mean_cm");
   clampNonNegative(this->movingOutlierMinSpeedMps_, "moving_outlier_min_speed_mps");
   this->movingOutlierProbability_ = std::min(this->movingOutlierProbability_, 1.0);
+  if (this->movingOutlierProbability_ > 0.0)
+  {
+    // Level z with P(N(0,1) > z) = p_o (bisection; p_o capped just below 1),
+    // and E[h - z | h > z] = phi(z) / p_o - z.
+    const double p = std::min(this->movingOutlierProbability_, 0.999);
+    double lo = -8.0, hi = 8.0;
+    for (int i = 0; i < 100; ++i)
+    {
+      const double mid = 0.5 * (lo + hi);
+      (0.5 * std::erfc(mid / std::sqrt(2.0)) > p ? lo : hi) = mid;
+    }
+    const double z = 0.5 * (lo + hi);
+    const double phi = std::exp(-0.5 * z * z) / std::sqrt(2.0 * GZ_PI);
+    this->outlierZoneLevel_ = z;
+    this->outlierZoneMeanExcursion_ = std::max(phi / p - z, kPositiveEpsilon);
+  }
   clampNonNegative(this->noiseFieldShare_, "noise_field_share");
   if (this->noiseFieldShare_ > 1.0)
   {
@@ -496,6 +513,8 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
 
   if (_sdf && _sdf->HasElement("random_seed"))
     this->randomSeed_ = _sdf->Get<unsigned int>("random_seed");
+  if (_sdf && _sdf->HasElement("noise_field_seed"))
+    this->noiseFieldSeed_ = _sdf->Get<unsigned int>("noise_field_seed");
   if (this->randomSeed_ != 0)
     this->rng_.seed(this->randomSeed_);
 
@@ -698,7 +717,8 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
         << ", mean_cm=" << this->movingOutlierMeanCm_
         << ", min_speed_mps=" << this->movingOutlierMinSpeedMps_ << "]"
         << ", noise_field=[share=" << this->noiseFieldShare_
-        << ", length_m=" << this->noiseFieldLengthM_ << "]"
+        << ", length_m=" << this->noiseFieldLengthM_
+        << ", seed=" << this->noiseFieldSeed_ << "]"
         << ", power_bias_cm_per_db=" << this->powerBiasCmPerDb_
         << ", power_bias_ref_loss_db=" << this->powerBiasRefLossDb_
         << ", nlos_endpoint_margin_m=" << this->nlosEndpointMarginM_
@@ -1612,8 +1632,11 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 	// Unit-variance noise field of one link at the given tag and anchor
 	// positions: random Fourier features with exponential correlation
 	// exp(-|dx|/length) over the stacked 6-D position (multivariate Cauchy
-	// frequencies). Drawn once per link on first use; the same positions
-	// give the same value. Only called when noise_field_share > 0.
+	// frequencies). Drawn once per link on first use, from the field seed
+	// and the link's name (FNV-1a), so a link's field doesn't depend on the
+	// noise stream or on which links came first; the same positions give
+	// the same value. Used by the noise field (noise_field_share > 0) and by
+	// the outliers' zones (key "<link>/outlier").
 	auto noiseFieldValue = [&](const std::string &_key,
 	                           const gz::math::Vector3d &_tagPos,
 	                           const gz::math::Vector3d &_anchorPos)
@@ -1622,17 +1645,24 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		auto it = this->noiseField_.find(_key);
 		if (it == this->noiseField_.end())
 		{
+			std::uint64_t hash = 1469598103934665603ULL;
+			for (const unsigned char c : _key)
+				hash = (hash ^ c) * 1099511628211ULL;
+			const unsigned int roomSeed = this->noiseFieldSeed_ != 0 ? this->noiseFieldSeed_ : this->randomSeed_;
+			std::seed_seq seq{roomSeed, static_cast<unsigned int>(hash & 0xffffffffULL),
+			                  static_cast<unsigned int>(hash >> 32)};
+			std::mt19937 fieldRng(seq);
 			std::normal_distribution<double> gauss(0.0, 1.0);
 			std::uniform_real_distribution<double> phase(0.0, 2.0 * GZ_PI);
 			std::vector<NoiseFieldFeature> features(kFeatures);
 			for (auto &feature : features)
 			{
 				for (auto &w : feature.omega)
-					w = gauss(this->rng_);
-				const double scale = std::max(std::abs(gauss(this->rng_)), kPositiveEpsilon);
+					w = gauss(fieldRng);
+				const double scale = std::max(std::abs(gauss(fieldRng)), kPositiveEpsilon);
 				for (auto &w : feature.omega)
 					w /= scale * this->noiseFieldLengthM_;
-				feature.phase = phase(this->rng_);
+				feature.phase = phase(fieldRng);
 			}
 			it = this->noiseField_.emplace(_key, std::move(features)).first;
 		}
@@ -1674,11 +1704,17 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		}
 		if (_link.isNlos && noiseCm < 0.0)
 			noiseCm = -noiseCm;
-		// Occasional late first path, seen only on moving tags in UTIL's data.
-		if (_link.moving && this->movingOutlierProbability_ > 0.0 &&
-		    std::bernoulli_distribution(this->movingOutlierProbability_)(this->rng_))
+		// Late readings in zones fixed in space (seen in flight in UTIL's and
+		// Pfeiffer's data: they come in runs and repeat at the same place):
+		// where the link's second unit field exceeds its 1 - p_o quantile, the
+		// excursion, scaled to mean moving_outlier_mean_cm. Only while an end
+		// moves, as before.
+		if (_link.moving && this->movingOutlierProbability_ > 0.0)
 		{
-			noiseCm += std::exponential_distribution<double>(1.0 / this->movingOutlierMeanCm_)(this->rng_);
+			const double excursion =
+				noiseFieldValue(_key + "/outlier", _tagPos, _anchorPos) - this->outlierZoneLevel_;
+			if (excursion > 0.0)
+				noiseCm += this->movingOutlierMeanCm_ * excursion / this->outlierZoneMeanExcursion_;
 		}
 		return noiseCm + _link.biasCm;
 	};

@@ -12,7 +12,11 @@ run for STATIC_DURATION_S, as long as the real one.
 REPLICATES replicates: each draws one offset per anchor from the preset's
 [bias_min_cm, bias_max_cm] and uses it in every test (the same two radios
 served them all), as the anchor's fixed offset (<uwb:bias_cm>). Offsets and
-seeds come from one generator with a fixed master seed.
+seeds come from one generator with a fixed master seed. Each replicate is
+also one room: its tests share one noise field seed (field_seed), drawn from
+a second generator so the offsets and seeds above don't change. In UTIL's
+obstacle tests only the obstacle moves between placements, so the real
+tests share one field too.
 
 Labels are "<group>-<test>|<replicate>" (group: dist, angle, los, nlos).
 Output in build/replay_static/ (gitignored): setups, worlds, jobs.txt,
@@ -57,6 +61,8 @@ def main() -> None:
     rng = random.Random(MASTER_SEED)
     offsets = [{a: rng.uniform(params["bias_min_cm"], params["bias_max_cm"]) for a in (1, 2)}
                for _ in range(REPLICATES)]
+    field_rng = random.Random(MASTER_SEED + 1)
+    room_seeds = [field_rng.randrange(1, 2**31 - 1) for _ in range(REPLICATES)]
     (OUT / "offsets.txt").write_text("".join(
         f"{rep} {o[1]:.3f} {o[2]:.3f}\n" for rep, o in enumerate(offsets)))
 
@@ -73,6 +79,7 @@ def main() -> None:
             lines.append("tag 0 {:.5f} {:.5f} {:.5f}".format(*s.tag))
             if world:
                 lines.append(f"world {world}")
+            lines.append(f"field_seed {room_seeds[rep]}")
             setup.write_text("\n".join(lines) + "\n")
             jobs.append(f"{setup} {rng.randrange(1, 2**31 - 1)} {s.group}-{s.name}|{rep}")
     (OUT / "jobs.txt").write_text("\n".join(jobs) + "\n")

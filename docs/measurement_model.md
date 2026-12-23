@@ -118,20 +118,20 @@ n = \mu + \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qq
 ```
 
 - $`g_{jt}`$ is a unit-variance random field, one per link (anchor $`j`$, tag $`t`$), over $`\mathbf{x}`$, the tag's and the anchor's positions stacked. With a fixed anchor it varies with the tag's position only. $`\ell_g`$ = `noise_field_length_m`.
-- It's drawn once per link and seed (64 random Fourier features), so a new seed is a new room, or the same room with things moved. The field is a statistical model of multipath, not a ray-traced one: it doesn't know where the walls are, and it doesn't reproduce a dataset's actual error map.
+- It's drawn once per link (64 random Fourier features) from `noise_field_seed` and the link's name, separately from the rest of the noise. By default it follows `random_seed`, so a new seed is a new room, or the same room with things moved; set `noise_field_seed` to keep one room across runs with fresh noise. The field is a statistical model of multipath, not a ray-traced one: it doesn't know where the walls are, and it doesn't reproduce a dataset's actual error map.
 - The total spread is unchanged, but the noise becomes correlated in motion, changes faster on a faster tag, and is smaller around a still tag's offset (only the white part remains, around a constant $`\sigma\sqrt{f}\,g`$).
 - Folding in NLOS and the moving outliers act as before.
 - Off by default ($`f = 0`$, which leaves the noise draw unchanged).
 
 ### Moving outliers
 
-While either end of a link moves faster than `moving_outlier_min_speed_mps` (default 10 cm/s, 1 cm per update at 10 Hz), that link independently reads long with probability $`p_o`$ = `moving_outlier_probability`, by an exponentially distributed excess of mean $`m_o`$ = `moving_outlier_mean_cm`. In the measurement equations below this is the term
+While either end of a link moves faster than `moving_outlier_min_speed_mps` (default 10 cm/s, 1 cm per update at 10 Hz), the link reads long in zones fixed in space: a share $`p_o`$ = `moving_outlier_probability` of positions, by an excess of mean $`m_o`$ = `moving_outlier_mean_cm`. In the measurement equations below this is the term
 
 ```math
-o = B\,X, \qquad B \sim \mathrm{Bernoulli}(p_o) \text{ while moving (otherwise } B = 0\text{)}, \qquad X \sim \mathrm{Exp}(\text{mean } m_o),
+o = m_o\,\frac{\left(h_{jt}(\mathbf{x}) - z\right)_+}{\varphi(z)/p_o - z}, \qquad z = \Phi^{-1}(1 - p_o) \text{ while moving (otherwise } o = 0\text{)},
 ```
 
-drawn independently for every link and update. A link with both ends still is never affected, because UTIL's static recordings have almost no such samples while its flights do. UTIL's anchors never move. In the LPS TWR flights, outliers also occur while hovering, so `lps_twr` lowers the threshold to 2 mm/s: in PX4 SITL that counts a hovering drone (2-41 mm/s) as moving and a parked robot (at most 1 mm/s) as still. Off by default ($`p_o = 0`$). Please note this is an empirical term: it reproduces the error distribution, but the physical cause isn't established.
+where $`h_{jt}`$ is a second unit-variance field per link, built like the [noise field](#noise-field)'s (same length $`\ell_g`$, same room seed, independent of $`g_{jt}`$), and $`\Phi`$, $`\varphi`$ are the standard normal distribution and density. The link reads long wherever $`h`$ exceeds its $`1 - p_o`$ quantile, more so towards a zone's centre; dividing by the mean excursion above $`z`$ makes the excess average $`m_o`$, and its distribution is close to exponential. A tag passing through a zone gets a run of long readings, and the same ones again when it comes back: in UTIL's and Pfeiffer's flights, long readings come in runs (45-48 % of them in runs of 10 or more) and their rate at a place repeats between flights. A link with both ends still is never affected, because UTIL's static recordings have almost no such samples while its flights do. UTIL's anchors never move. In the LPS TWR flights, outliers also occur while hovering, so `lps_twr` lowers the threshold to 2 mm/s: in PX4 SITL that counts a hovering drone (2-41 mm/s) as moving and a parked robot (at most 1 mm/s) as still. Off by default ($`p_o = 0`$). Please note this is an empirical term: it reproduces the error distribution, but the physical cause isn't established.
 
 ### Deterministic bias
 
@@ -238,6 +238,7 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | `bias_min_cm`, `bias_max_cm` | $`b_{\min}`$, $`b_{\max}`$ | `-27.0`, `20.0` |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | $`k_P`$, $`L_P`$ | `0.0`, `0.0` |
 | `random_seed` | noise/bias seed; `0` = fixed default seed | `0` |
+| `noise_field_seed` | the [noise field](#noise-field)'s seed (the room); `0` = `random_seed` | `0` |
 
 Custom materials aren't shown in the setup GUI; add them to a preset by hand. The built-in materials' values are fixed (see the [Material table](#material-table)).
 
