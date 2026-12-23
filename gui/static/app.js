@@ -49,6 +49,8 @@ const PARAM_UI = {
   moving_outlier_probability: { type: "slider", min: 0, max: 0.5, step: 0.005 },
   moving_outlier_mean_cm: { type: "slider", min: 0, max: 100, step: 1 },
   moving_outlier_min_speed_mps: { type: "slider", min: 0, max: 1, step: 0.01 },
+  noise_field_share: { type: "slider", min: 0, max: 1, step: 0.05 },
+  noise_field_length_m: { type: "slider", min: 0.05, max: 3, step: 0.05 },
   nlos_endpoint_margin_m: { type: "slider", min: 0, max: 1, step: 0.01 },
   nlos_min_loss_db: { type: "slider", min: 0, max: 20, step: 0.5 },
   body_shadow_max_loss_db: { type: "slider", min: 0, max: 40, step: 0.5 },

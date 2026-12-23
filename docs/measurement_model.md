@@ -15,6 +15,7 @@ Parameters are introduced below as `code` next to the symbol they set; all of th
   - [Link budget](#link-budget)
 - [Noise, dropout and bias](#noise-dropout-and-bias)
   - [Noise standard deviation and dropout probability](#noise-standard-deviation-and-dropout-probability)
+  - [Noise field](#noise-field)
   - [Moving outliers](#moving-outliers)
   - [Deterministic bias](#deterministic-bias)
 - [TWR measurement](#twr-measurement)
@@ -107,6 +108,21 @@ Figure 1 shows both curves.
 
 *Figure 1: Noise standard deviation and dropout probability against the link budget, with the `eliko_twr` values. In all presets $`L_{\sigma 1}`$ and $`L_{\max}`$ are the same, so $`\sigma`$ reaches $`\sigma_{\max}`$ just as the link closes.*
 
+### Noise field
+
+Part of a real link's noise isn't new at every measurement: it's a pattern fixed in space. A tag passing the same spot twice gets almost the same error, and the error changes as the tag moves about half a metre. This is consistent with multipath: reflections that arrive within the radio's resolution (about $`c/B`$ = 0.6 m for a 500 MHz channel) shift the detected first path, by an amount set by the tag's and the anchor's positions in the room. With `noise_field_share` $`f > 0`$, the Gaussian noise of each link is split into this field and a white part, keeping its variance:
+
+```math
+n = \mu + \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qquad w \sim \mathcal{N}(0, 1), \qquad
+\operatorname{corr}\left(g_{jt}(\mathbf{x}), g_{jt}(\mathbf{x}')\right) = e^{-|\mathbf{x} - \mathbf{x}'| / \ell_g}
+```
+
+- $`g_{jt}`$ is a unit-variance random field, one per link (anchor $`j`$, tag $`t`$), over $`\mathbf{x}`$, the tag's and the anchor's positions stacked. With a fixed anchor it varies with the tag's position only. $`\ell_g`$ = `noise_field_length_m`.
+- It's drawn once per link and seed (64 random Fourier features), so a new seed is a new room, or the same room with things moved. The field is a statistical model of multipath, not a ray-traced one: it doesn't know where the walls are, and it doesn't reproduce a dataset's actual error map.
+- The total spread is unchanged, but the noise becomes correlated in motion, changes faster on a faster tag, and is smaller around a still tag's offset (only the white part remains, around a constant $`\sigma\sqrt{f}\,g`$).
+- Folding in NLOS and the moving outliers act as before.
+- Off by default ($`f = 0`$, which leaves the noise draw unchanged).
+
 ### Moving outliers
 
 While either end of a link moves faster than `moving_outlier_min_speed_mps` (default 10 cm/s, 1 cm per update at 10 Hz), that link independently reads long with probability $`p_o`$ = `moving_outlier_probability`, by an exponentially distributed excess of mean $`m_o`$ = `moving_outlier_mean_cm`. In the measurement equations below this is the term
@@ -143,7 +159,7 @@ n & \text{otherwise}
 \end{cases}
 ```
 
-- $`\mu`$ = `gaussian_noise_mean_cm`.
+- $`\mu`$ = `gaussian_noise_mean_cm`. With a [noise field](#noise-field), part of $`n`$ is fixed in space; its marginal distribution stays $`\mathcal{N}(\mu, \sigma^2)`$.
 - $`o`$ is the moving-outlier excess ([Moving outliers](#moving-outliers)), added after the NLOS folding.
 - $`b_{jt}`$ is the pair's fixed offset. If the anchor or the tag has one set (`bias_cm` in the layout, see [Layout files](advanced_setup.md#layout-files)), $`b_{jt}`$ is the sum of the two, a missing one counting as 0, since a real TWR offset is both antenna delays together. Otherwise $`b_{jt} \sim \mathcal{U}(b_{\min}, b_{\max})`$, with $`b_{\min}, b_{\max}`$ = `bias_min_cm`, `bias_max_cm`, is drawn once per pair and kept for the whole run when `apply_pair_bias` is on (0 otherwise). Set offsets always apply. **Every preset centres $`b_{\min}, b_{\max}`$ on zero**: it models a system whose antenna delays have been calibrated, which takes one line-of-sight measurement at a known distance. What a preset keeps is the spread of offsets between units, which one common antenna delay can't remove. Each preset's measured mean is given in its [Calibration](validation.md#calibration) section; to simulate uncalibrated hardware, shift both bounds by it.
 - Folding $`n`$ in NLOS models the first path arriving late, never early: for $`\mu = 0`$ it adds a mean of $`\sigma\sqrt{2/\pi} \approx 0.8\sigma`$ on top of the deterministic $`\beta`$.
@@ -200,6 +216,7 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | `gaussian_noise_mean_cm` | $`\mu`$ | `0.0` |
 | `moving_outlier_probability`, `moving_outlier_mean_cm` | $`p_o`$, $`m_o`$ | `0.0`, `30.0` |
 | `moving_outlier_min_speed_mps` | slowest speed of either end that counts as moving | `0.1` |
+| `noise_field_share`, `noise_field_length_m` | $`f`$ (0-1), $`\ell_g`$ ([Noise field](#noise-field)) | `0.0`, `0.5` |
 | **Dropout** | | |
 | `max_link_loss_db` | $`L_{\max}`$ | `37.5` |
 | `min_dropout_probability` | $`p_{\min}`$ | `0.02` |

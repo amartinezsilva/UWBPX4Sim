@@ -7,6 +7,8 @@
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
+#include <array>
+#include <vector>
 #include <random>
 #include <chrono>
 #include <string>
@@ -110,6 +112,15 @@ private:
   unsigned int randomSeed_{0};
 
   std::unordered_map<std::string, double> pairBiasCm_;
+  // Random Fourier features of each link's noise field, drawn on first use
+  // (only when noise_field_share > 0). Per feature: omega (6, over the
+  // stacked tag and anchor positions) and phase.
+  struct NoiseFieldFeature
+  {
+    std::array<double, 6> omega{};
+    double phase{0.0};
+  };
+  std::unordered_map<std::string, std::vector<NoiseFieldFeature>> noiseField_;
   // Fixed offset set on a tag or anchor link with <uwb:bias_cm>, read once
   // per link (empty when the link has none, so the random draw applies).
   std::unordered_map<gz::sim::Entity, std::optional<double>> configuredBiasCm_;
@@ -145,6 +156,11 @@ private:
   // Slowest speed of either end that counts as moving (10 cm/s = 1 cm per
   // update at 10 Hz). 0 counts any displacement at all.
   double movingOutlierMinSpeedMps_{0.1};
+  // Share of the noise variance that is a spatial field per link (multipath:
+  // fixed in space, redrawn per seed) instead of white. 0 disables it and
+  // keeps the noise draw unchanged. Field correlation exp(-|dx|/length).
+  double noiseFieldShare_{0.0};
+  double noiseFieldLengthM_{0.5};
   // Ignore intersections too close to endpoints to avoid self-hit artifacts.
   double nlosEndpointMarginM_{0.02};
   // Obstacle loss at or above which a link is NLOS (noise folded positive).

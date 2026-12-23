@@ -8,6 +8,7 @@ Scripts that replay and evaluate the `lps_twr` preset (Bitcraze Loco Positioning
 | `01_check.py` | Reproduces the November calibration: the time lag (205-235 ms, 215 used), ranges per second, per-anchor spread and offsets |
 | `02_replay.py` | Replays every flight with the tag following its recorded path (`track`), 20 replicates, one offset per anchor across flights |
 | `03_compare.py` | The standard comparison: 0.5 m distance segments as links, whole flights for the time structure, speeds for the motion block; saves `docs/images/lps_twr_flights.png` (Figure 6) |
+| `04_error_field.py` | Diagnostic on the real flights: whether the slowly varying error follows time (drift) or position (a field per anchor), by joint time-lag and travel binning, repeatability of cell means between flights and trajectories, and spatial correlation |
 
 ## Decisions and findings
 

@@ -25,6 +25,7 @@
 #include <gz/sim/Link.hh>
 
 #include <gz/sim/EntityComponentManager.hh>
+#include <gz/math/Helpers.hh>
 #include <gz/math/Pose3.hh>
 #include <array>
 #include <limits>
@@ -393,6 +394,17 @@ void UWBGazeboSystem::ValidateAndNormalizeParameters()
   clampNonNegative(this->movingOutlierMeanCm_, "moving_outlier_mean_cm");
   clampNonNegative(this->movingOutlierMinSpeedMps_, "moving_outlier_min_speed_mps");
   this->movingOutlierProbability_ = std::min(this->movingOutlierProbability_, 1.0);
+  clampNonNegative(this->noiseFieldShare_, "noise_field_share");
+  if (this->noiseFieldShare_ > 1.0)
+  {
+    gzwarn << "[UWBGazeboSystem] noise_field_share > 1.0. Clamping to 1.0.\n";
+    this->noiseFieldShare_ = 1.0;
+  }
+  if (this->noiseFieldLengthM_ <= 0.0)
+  {
+    gzwarn << "[UWBGazeboSystem] noise_field_length_m <= 0.0. Using 0.5.\n";
+    this->noiseFieldLengthM_ = 0.5;
+  }
 
   if (this->noiseEndLossDb_ < this->noiseStartLossDb_)
   {
@@ -502,6 +514,8 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readDouble("moving_outlier_probability", this->movingOutlierProbability_);
   readDouble("moving_outlier_mean_cm", this->movingOutlierMeanCm_);
   readDouble("moving_outlier_min_speed_mps", this->movingOutlierMinSpeedMps_);
+  readDouble("noise_field_share", this->noiseFieldShare_);
+  readDouble("noise_field_length_m", this->noiseFieldLengthM_);
   readDouble("nlos_endpoint_margin_m", this->nlosEndpointMarginM_);
   readDouble("nlos_min_loss_db", this->nlosMinLossDb_);
   readDouble("body_shadow_max_loss_db", this->bodyShadowMaxLossDb_);
@@ -644,6 +658,7 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   this->biasCmDist_ =
       std::uniform_real_distribution<double>(this->biasMinCm_, this->biasMaxCm_);
   this->pairBiasCm_.clear();
+  this->noiseField_.clear();
   this->configuredBiasCm_.clear();
   this->publishers_.clear();
   this->groundTruthPublishers_.clear();
@@ -682,6 +697,8 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
         << ", moving_outlier=[p=" << this->movingOutlierProbability_
         << ", mean_cm=" << this->movingOutlierMeanCm_
         << ", min_speed_mps=" << this->movingOutlierMinSpeedMps_ << "]"
+        << ", noise_field=[share=" << this->noiseFieldShare_
+        << ", length_m=" << this->noiseFieldLengthM_ << "]"
         << ", power_bias_cm_per_db=" << this->powerBiasCmPerDb_
         << ", power_bias_ref_loss_db=" << this->powerBiasRefLossDb_
         << ", nlos_endpoint_margin_m=" << this->nlosEndpointMarginM_
@@ -1592,14 +1609,69 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		return link;
 	};
 
+	// Unit-variance noise field of one link at the given tag and anchor
+	// positions: random Fourier features with exponential correlation
+	// exp(-|dx|/length) over the stacked 6-D position (multivariate Cauchy
+	// frequencies). Drawn once per link on first use; the same positions
+	// give the same value. Only called when noise_field_share > 0.
+	auto noiseFieldValue = [&](const std::string &_key,
+	                           const gz::math::Vector3d &_tagPos,
+	                           const gz::math::Vector3d &_anchorPos)
+	{
+		constexpr std::size_t kFeatures = 64;
+		auto it = this->noiseField_.find(_key);
+		if (it == this->noiseField_.end())
+		{
+			std::normal_distribution<double> gauss(0.0, 1.0);
+			std::uniform_real_distribution<double> phase(0.0, 2.0 * GZ_PI);
+			std::vector<NoiseFieldFeature> features(kFeatures);
+			for (auto &feature : features)
+			{
+				for (auto &w : feature.omega)
+					w = gauss(this->rng_);
+				const double scale = std::max(std::abs(gauss(this->rng_)), kPositiveEpsilon);
+				for (auto &w : feature.omega)
+					w /= scale * this->noiseFieldLengthM_;
+				feature.phase = phase(this->rng_);
+			}
+			it = this->noiseField_.emplace(_key, std::move(features)).first;
+		}
+		const std::array<double, 6> x{_tagPos.X(), _tagPos.Y(), _tagPos.Z(),
+		                              _anchorPos.X(), _anchorPos.Y(), _anchorPos.Z()};
+		double sum = 0.0;
+		for (const auto &feature : it->second)
+		{
+			double arg = feature.phase;
+			for (std::size_t i = 0; i < x.size(); ++i)
+				arg += feature.omega[i] * x[i];
+			sum += std::cos(arg);
+		}
+		return std::sqrt(2.0 / static_cast<double>(it->second.size())) * sum;
+	};
+
 	// Random + deterministic range error of one link, in cm (excluding the
 	// persistent per-pair/per-anchor bias, which differs between modes):
 	// Gaussian noise, folded positive in NLOS (the first path arrives late,
-	// never early), plus the materials' excess-delay bias.
-	auto drawLinkErrorCm = [&](const LinkState &_link)
+	// never early), plus the materials' excess-delay bias. With a noise
+	// field, the noise is sigma (sqrt(f) g(x) + sqrt(1-f) w): same variance,
+	// part of it fixed in space.
+	auto drawLinkErrorCm = [&](const LinkState &_link, const std::string &_key,
+	                           const gz::math::Vector3d &_tagPos,
+	                           const gz::math::Vector3d &_anchorPos)
 	{
-		double noiseCm =
-			std::normal_distribution<double>(this->noiseMeanCm_, _link.noiseStddevCm)(this->rng_);
+		double noiseCm = 0.0;
+		if (this->noiseFieldShare_ > 0.0)
+		{
+			const double f = this->noiseFieldShare_;
+			noiseCm = this->noiseMeanCm_ +
+			          _link.noiseStddevCm * std::sqrt(f) * noiseFieldValue(_key, _tagPos, _anchorPos) +
+			          std::normal_distribution<double>(0.0, _link.noiseStddevCm * std::sqrt(1.0 - f))(this->rng_);
+		}
+		else
+		{
+			noiseCm =
+				std::normal_distribution<double>(this->noiseMeanCm_, _link.noiseStddevCm)(this->rng_);
+		}
 		if (_link.isNlos && noiseCm < 0.0)
 			noiseCm = -noiseCm;
 		// Occasional late first path, seen only on moving tags in UTIL's data.
@@ -1674,7 +1746,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 
 				// r = d + n + beta + b_pair. b_pair is the anchor's plus the tag's
 				// configured offset when either has one, else a random draw.
-				double dist = groundTruthDistCm + drawLinkErrorCm(link);
+				double dist = groundTruthDistCm + drawLinkErrorCm(link, pairId, tagPose.Pos(), anchorPose.Pos());
 				const auto anchorBias = configuredBiasCm(anchorEntity, anchorName);
 				const auto tagBias = configuredBiasCm(tagEntity, tagName);
 				if (anchorBias || tagBias)
@@ -1751,13 +1823,14 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 			for (const auto &[anchorName, anchorEntity] : orderedAnchors)
 			{
 				Arrival arrival;
-				arrival.link = evaluateLink(tagEntity, tagPose.Pos(), anchorEntity,
-				                            computeWorldPose(anchorEntity, ecm).Pos());
+				const gz::math::Vector3d anchorPos = computeWorldPose(anchorEntity, ecm).Pos();
+				arrival.link = evaluateLink(tagEntity, tagPose.Pos(), anchorEntity, anchorPos);
 				arrival.dropped = std::bernoulli_distribution(arrival.link.dropoutProbability)(this->rng_);
 				if (!arrival.dropped)
 				{
-					arrival.errorCm = drawLinkErrorCm(arrival.link);
 					const std::string anchorId = anchorName.substr(anchorName.find_last_of('_') + 1);
+					arrival.errorCm = drawLinkErrorCm(arrival.link, "a" + anchorId + "t" + tagId,
+					                                  tagPose.Pos(), anchorPos);
 					if (const auto bias = configuredBiasCm(anchorEntity, anchorName))
 						arrival.errorCm += *bias;
 					else if (this->applyPairBias_)

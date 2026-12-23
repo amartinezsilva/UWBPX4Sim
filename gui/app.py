@@ -229,6 +229,8 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             ("moving_outlier_probability", 0.0),
             ("moving_outlier_mean_cm", 30.0),
             ("moving_outlier_min_speed_mps", 0.1),
+            ("noise_field_share", 0.0),
+            ("noise_field_length_m", 0.5),
             ("apply_pair_bias", False),
             ("bias_min_cm", -27.0),
             ("bias_max_cm", 20.0),
