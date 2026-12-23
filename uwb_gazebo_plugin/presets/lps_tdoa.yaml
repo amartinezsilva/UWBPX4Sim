@@ -41,14 +41,13 @@ noise_end_loss_db: 37.5
 dropout_center_loss_db: 35.5
 dropout_width_db: 1.4
 
-# Noise floor: 4.0 cm per leg, from UTIL's implied single-link noise (TDOA
-# std / sqrt(2): 3.35-4.11 cm across 0.5-6.5 m, no distance trend).
-# A robust fit over all 25 LOS recordings gives 3.2 cm, and 3.2 cm improved
-# every LOS group, but it worsened the fit (W1) behind metal and wood, whose
-# real spread the model already under-produces -- so it was reverted. The
-# real errors' heavier-than-Gaussian tails remain unmodelled.
+# Noise floor: 5.5 cm per leg, 66 % of it a field fixed in space (below).
+# The white part, 5.5 sqrt(0.34) = 3.2 cm, is UTIL's static noise (a robust
+# fit over all 25 LOS recordings: 3.2 cm); the full 5.5 cm is what a moving
+# tag sees (flights' LOS noise: model 7.06 cm TDOA, real 7.10). No distance
+# trend. The real errors' heavier-than-Gaussian tails remain unmodelled.
 # max_noise_stddev_cm carried over.
-min_noise_stddev_cm: 4.0
+min_noise_stddev_cm: 5.5
 max_noise_stddev_cm: 50.0
 
 # Dropout floor: not recalibrated -- would need a timestamp-gap analysis of
@@ -58,12 +57,21 @@ min_dropout_probability: 0.02
 # the metal-blocked pairs keep 78-99 % of the unblocked sample rate, while
 # obstacle dropout left 5-7 %. Static results unchanged.
 enable_nlos_dropout: false
-# Links with a moving tag or anchor only: each leg reads long with this
-# probability, by an exponential excess of this mean. UTIL's flights have
-# 1-16 % outliers (more than 30 cm from the pair's median) where its static
-# tests have about 0 %, so a link with both ends still is never affected.
+# Outliers, on links with a moving tag or anchor only: each leg reads long in
+# zones fixed in space covering 5 % of positions, by an excess of mean 25 cm
+# (UTIL's long readings come in runs, 48 % in runs of 10 or more, and their
+# rate per cell repeats between flights, +0.55). UTIL's flights have 1-16 %
+# outliers (more than 30 cm from the pair's median) where its static tests
+# have about 0 %, so a link with both ends still is never affected.
 moving_outlier_probability: 0.05
 moving_outlier_mean_cm: 25.0
+
+# Noise field (multipath): 66 % of the noise variance is fixed in space per
+# link, correlation length 0.65 m (as lps_twr's, from Pfeiffer's and TIERS's
+# flights), so a still tag sees 5.5 sqrt(0.34) = 3.2 cm per leg around a
+# constant (UTIL's static noise) and a moving tag the full 5.5 cm.
+noise_field_share: 0.66
+noise_field_length_m: 0.65
 
 # Obstacles: carried over.
 nlos_endpoint_margin_m: 0.02

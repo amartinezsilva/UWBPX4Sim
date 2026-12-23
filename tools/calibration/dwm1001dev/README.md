@@ -16,6 +16,7 @@ Scripts for a preset for Qorvo's DWM1001-DEV boards (DW1000) running TIERS's ToF
 | `07_case1_orientation.py` | Case I: each rotated setting's shift, noise and gross share against the 0-degree setting of the same plane and distance. Analysis only |
 | `08_replay.py` | Replays Cases I and III through the plugin (`../plugin_replay/harness`, build it first) with `dwm1001dev_twr`, 20 replicates, the plugin's own random pair offsets; output in `build/replay/` |
 | `09_compare.py` | Real against simulated with the standard comparison (`../plugin_replay/compare.py`: `evaluate`, as for every preset): Cases I and III as links, simulated ranges rounded to the data's resolution; saves `docs/images/dwm1001dev_static.png` (Figure 9) |
+| `10_error_field.py` | Cases II and IV: the slow share of the residual (short-term noise against total), its correlation by time lag against distance travelled, and (Case II) repeatability of 0.15 m cell means between runs and their correlation by separation. Analysis only, the same diagnostic as `lps_twr`'s step 4 |
 
 ## Decisions and findings
 

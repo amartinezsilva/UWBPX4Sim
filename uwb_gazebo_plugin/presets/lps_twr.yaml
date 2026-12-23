@@ -31,10 +31,11 @@ noise_end_loss_db: 37.5
 dropout_center_loss_db: 35.5
 dropout_width_db: 1.4
 
-# Noise floor: 8.3 cm per link in flight, fitted jointly with the outliers
-# and per-anchor offsets below. No consistent trend with distance within
-# anchors, so it stays flat.
-min_noise_stddev_cm: 8.3
+# Noise floor: 7.5 cm per link, 88 % of it a field fixed in space (below), so
+# the white part is 7.5 sqrt(0.12) = 2.6 cm, the flights' short-term noise
+# (TIERS's DWM1001-DEV: 2.4-2.5 cm). No consistent trend with
+# distance within anchors, so it stays flat.
+min_noise_stddev_cm: 7.5
 max_noise_stddev_cm: 50.0
 
 # Dropout floor. ASSUMPTION: from lps_tdoa (the logs hold the last range
@@ -51,13 +52,21 @@ carrier_frequency_ghz: 4.0
 material_metal_detour_loss_db: 20.0
 enable_dielectric_delay: false
 
-# Outliers: 35% of in-flight ranges read long by an exponential excess of
-# mean 14.7 cm, also while hovering (4.1% beyond 30 cm hovering, 0.6% on the
-# ground). 0.002 m/s counts a hovering SITL drone as moving (0.002-0.041 m/s)
-# and a parked robot as still (at most 0.001 m/s).
-moving_outlier_probability: 0.35
-moving_outlier_mean_cm: 14.7
+# Outliers: long readings in zones fixed in space covering 20 % of positions,
+# by an excess of mean 20 cm (they come in runs and repeat in place: the
+# long rate per cell repeats between flights, +0.87). Also
+# while hovering (4.1% beyond 30 cm hovering, 0.6% on the ground). 0.002 m/s
+# counts a hovering SITL drone as moving (0.002-0.041 m/s) and a parked robot
+# as still (at most 0.001 m/s).
+moving_outlier_probability: 0.2
+moving_outlier_mean_cm: 20.0
 moving_outlier_min_speed_mps: 0.002
+
+# Noise field (multipath): 88 % of the noise variance is fixed in space per
+# link, correlation length 0.65 m (exponential fit to the correlation of cell
+# means between flights: 0.58-0.75 m; TIERS 0.62-0.75 m).
+noise_field_share: 0.88
+noise_field_length_m: 0.65
 
 # Received-power bias: 0.99 cm/dB (UTIL, same radio: 0.98), relative to
 # 16.6 dB (6.8 m), the flights' mean loss.
