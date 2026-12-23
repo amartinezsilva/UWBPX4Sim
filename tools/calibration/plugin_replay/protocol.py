@@ -6,7 +6,10 @@ compare.py arranges and reports them; dataset loaders only build links.
 
 Conventions (docs/validation.md, Data preparation and Metrics):
 - gross outliers, 1 m or more from their link's median, are excluded from
-  every distribution metric and counted separately (also 3 m or more);
+  every distribution metric and counted separately (also 3 m or more); in
+  experiments with obstacles only those 3 m or more are excluded
+  (`exclude_cm=GROSS_FAR_CM`), since blocked links' real NLOS errors reach
+  1-3 m (UTIL's metal box), and the 1 m share is still counted;
 - every link counts equally: each range is weighted by 1 / its link's
   number of ranges;
 - JSD in bits, from histograms on a common grid of `bin_cm` bins;
@@ -83,16 +86,17 @@ def distances(x, wx, y, wy, bin_cm: float) -> dict:
 
 # ---------------------------------------------------------------- per-link preparation
 
-def prepare(links):
-    """Per link: errors without gross outliers, their noise (link median
-    removed), weights, consecutive differences, and the gross counts."""
+def prepare(links, exclude_cm: float = GROSS_CM):
+    """Per link: errors without gross outliers (exclude_cm or more from the
+    link's median), their noise (link median removed), weights, consecutive
+    differences, and the gross counts (1 m and 3 m, whatever is excluded)."""
     out = []
     for link in links:
         e = np.asarray(link["err"], float)
         if len(e) == 0:
             continue
         med = np.median(e)
-        gross = np.abs(e - med) >= GROSS_CM
+        gross = np.abs(e - med) >= exclude_cm
         kept = e[~gross]
         if len(kept) == 0:
             continue
@@ -101,7 +105,7 @@ def prepare(links):
         # (A segment's differences may span a gross outlier: those are dropped.)
         if "diffs" in link:
             diffs = np.asarray(link["diffs"], float)
-            diffs = diffs[np.abs(diffs) < GROSS_CM]
+            diffs = diffs[np.abs(diffs) < exclude_cm]
         else:
             diffs = np.diff(kept)
         times = np.asarray(link["t_s"], float)[~gross] if "t_s" in link else None
@@ -109,7 +113,7 @@ def prepare(links):
         out.append({**link, "kept": kept, "noise": kept - np.median(kept),
                     "w": np.full(len(kept), 1.0 / len(kept)), "t_kept": times, "speed_kept": speeds,
                     "diffs": diffs, "n_all": len(e),
-                    "gross": int(gross.sum()),
+                    "gross": int((np.abs(e - med) >= GROSS_CM).sum()),
                     "gross_far": int((np.abs(e - med) >= GROSS_FAR_CM).sum())})
     return out
 
