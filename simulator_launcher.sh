@@ -151,6 +151,8 @@ if [[ ! -f "$UWB_LAYOUT_FILE" ]]; then
   echo "[ERROR] Layout YAML not found: $UWB_LAYOUT_FILE" >&2
   exit 1
 fi
+# Absolute, since the offboard pane runs from $ROS_WS.
+UWB_LAYOUT_FILE="$(realpath "$UWB_LAYOUT_FILE")"
 require_command tmux
 require_command MicroXRCEAgent
 require_command python3

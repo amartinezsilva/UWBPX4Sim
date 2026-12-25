@@ -449,6 +449,8 @@ else
   fi
   (( layout_from_gui )) || select_layout
 fi
+# Absolute, so .setup_env and the launcher's panes (which cd elsewhere) find it.
+LAYOUT_FILE="$(realpath "$LAYOUT_FILE")"
 
 # Resolve the plugin-parameter preset the same way: --params/
 # UWB_PARAMS_PRESET or the GUI's PARAMS_PRESET (sourced by run_gui above)
