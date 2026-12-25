@@ -18,7 +18,7 @@ removed from its real errors: +17.3 cm for Case I's pair (step 2's fit at
 2 m) and +29.0 cm per pair for Case III (step 4). The simulated ranges are
 rounded to the data's resolution (Case I 18.76 mm, Case III 1 cm) before
 comparing, so the distributions are compared at the same resolution; the
-comparison uses it for the JSD bins and to dither the robust statistics. Case I's three recordings of the
+comparison uses it for the noise histogram's bins and to dither the robust statistics. Case I's three recordings of the
 0-degree pose (one per rotation plane) give the real-against-real reference.
 
 Saves docs/images/dwm1001dev_static.png. Runs inside the container (ROS 2,

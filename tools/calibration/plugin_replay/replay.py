@@ -19,6 +19,7 @@ Output in out_dir: setups/, jobs.txt, params.txt, offsets.txt and sim.txt
 
 from __future__ import annotations
 
+import os
 import random
 import subprocess
 import sys
@@ -30,7 +31,9 @@ import yaml
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 HARNESS = HERE / "build" / "harness"
-PRESETS = REPO / "uwb_gazebo_plugin" / "presets"
+# UWB_PRESETS_DIR: read presets from another directory (the ablation driver
+# writes modified copies there); default, the repository's.
+PRESETS = Path(os.environ.get("UWB_PRESETS_DIR", REPO / "uwb_gazebo_plugin" / "presets"))
 
 FACE_TO_FACE_M = (0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0)
 

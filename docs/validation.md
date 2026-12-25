@@ -16,6 +16,7 @@ How each preset was calibrated from real data, and how well it reproduces that d
 - [Sim-to-real gap](#sim-to-real-gap)
 - [Reproducing the results](#reproducing-the-results)
   - [The replay harness](#the-replay-harness)
+  - [All comparisons at once](#all-comparisons-at-once)
 - [References](#references)
 
 ## Method
@@ -71,7 +72,7 @@ Each metric names the model term it tests. Noise means each link's error with it
 | 7 | Tail share | Share beyond 5 x the real robust sd (same threshold for both) | Outliers | All |
 | 8 | Gross share | Share 1 m or more from the link's median (also 3 m or more); with obstacles only 3 m or more is excluded, since 1-3 m errors are real NLOS errors | Failures (not modelled) | All |
 | 9 | Error asymmetry | Quantile skew of the noise, $`(p_{95} + p_5 - 2p_{50})/(p_{95} - p_5)`$: positive when long errors outweigh short ones, as a late first path makes them [12, 13] | NLOS folding, outliers, carrier shadow | All |
-| 10 | Spatial correlation | Correlation of a link's error between ranges whose tag-anchor relative position differs by 0.1, 0.3 and 1 m (±25 %), and the correlation length (where it falls below 1/e) [14] | Noise field | Moving |
+| 10 | Spatial correlation | Correlation of a link's error between ranges 0.1, 0.3 and 1 m apart (±25 %) along the path travelled relative to the anchor (integrated speed; not across gaps over 2 s), and the correlation length (where it falls below 1/e) [14] | Noise field | Moving |
 | 11 | Spread between positions | Robust sd of link medians within anchor: the error field sampled at fixed points | Noise field, pair offsets | Static |
 | 12 | Tail share, moving against still | #7 with either end moving, and with both still | Motion gate | Moving |
 | 13 | Error against L | Slope of link median error against $`L = 20\log_{10} d`$ within anchor, cm/dB [6, 15] | Received-power bias | All |
@@ -79,7 +80,7 @@ Each metric names the model term it tests. Noise means each link's error with it
 | 15 | Reception against L | Packet reception ratio per bin of link loss (path and obstacles), from attempts in the data's counters or schedule [16] | Dropout curve | Attempts known |
 | 16 | NLOS shift | Per material, median shift and change of robust sd against the same geometry in LOS, and #15 behind it | Materials, metal, folding | Obstacles |
 
-On quantised data (a declared resolution), #5 and #6 are computed after dithering: uniform noise of ±half a step added to every range, real and simulated alike, with a fixed seed. In experiments that move, links are 0.5 m segments of true distance (see [Data preparation](#data-preparation)); #6 and #10 use each pair's whole run.
+On quantised data (a declared resolution), #5, #6, #9 and #14 are computed after dithering: uniform noise of ±half a step added to every range, real and simulated alike, with a fixed seed. In experiments that move, links are 0.5 m segments of true distance (see [Data preparation](#data-preparation)); #6 and #10 use each pair's whole run.
 
 ### Uncertainty and references
 
@@ -706,6 +707,10 @@ In TDOA mode the same lines describe anchor pairs, named `a<A>a<B>` in place of 
 The plugin stamps each message with its update's simulation time, so the harness matches ranges and true distances by stamp; in-process delivery is asynchronous. After a job's last update it waits until every update's true distance has arrived, or stops with an error.
 
 **Random offsets are drawn per job.** Each job is a new plugin instance, so with `apply_pair_bias: true` and no `bias_cm`, every setup gets new offsets. To replay a campaign where the same anchors serve every point, draw one offset per anchor and replicate and pass it as `bias_cm` in every setup of that replicate.
+
+### All comparisons at once
+
+[`tools/calibration/ablation/`](../tools/calibration/ablation/) runs every preset's replay and comparison in one go, and each with one model term switched off, and checks each term's effect on metrics named in advance; its README explains the steps.
 
 ## References
 

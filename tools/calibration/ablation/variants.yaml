@@ -1,0 +1,37 @@
+# Preset variants for the ablation (run.py). Each: `set` {key: value} applied
+# to the presets listed in `presets` (default: every preset that has the key);
+# a value "=other_key" copies that key's value in the same preset. Neutral
+# values switch the term off; targets.yaml names what each should change.
+
+baseline: {}
+
+# Multipath: field off, total variance kept (all white).
+no_noise_field:
+  set: {noise_field_share: 0.0}
+
+# Outliers.
+no_moving_outliers:
+  set: {moving_outlier_probability: 0.0}
+no_motion_gate:
+  set: {moving_outlier_min_speed_mps: 0.0}
+  presets: [lps_twr, lps_tdoa, dwm1000_twr]
+no_carrier_shadow:
+  set: {body_shadow_probability_per_db: 0.0}
+
+# First path / link budget.
+no_power_bias:
+  set: {power_bias_cm_per_db: 0.0}
+flat_noise:                      # noise ramp off: sigma stays at its minimum
+  set: {max_noise_stddev_cm: "=min_noise_stddev_cm"}
+
+# Offsets.
+no_pair_offsets:
+  set: {bias_min_cm: 0.0, bias_max_cm: 0.0}
+
+# NLOS.
+no_materials:
+  set: {enable_material_attenuation: false}
+no_metal_detour:
+  set: {material_metal_detour_loss_db: 0.0}
+no_nlos_dropout:
+  set: {enable_nlos_dropout: false}

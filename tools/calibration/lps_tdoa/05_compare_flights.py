@@ -7,7 +7,7 @@ values from other pairs (an anchor's packet lost, the next one used) are
 left out. As in every moving experiment, the metrics use 0.5 m segments
 (here of the true TDOA, compare.segment_by_distance), each with d set to the
 legs' distance ratio d_B / d_A (so 20 log10(d) = L_B - L_A), and the
-autocorrelation uses each pair's whole flight. Speeds from the Vicon path.
+spatial correlation uses each pair's whole flight. Speeds from the Vicon path.
 Reception isn't measured (the log holds received values only).
 
 - LOS: one experiment per constellation (1-3: trials 1-6; 4: trial 1, three

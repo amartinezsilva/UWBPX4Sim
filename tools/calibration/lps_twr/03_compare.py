@@ -15,7 +15,7 @@ result to cite) and the 6 used to fit the preset ("fit").
   reception reads "not measured" for the real data.
 - Real-against-real reference: the two real flights of each trajectory, the
   fitting flights against the held-out ones.
-- The autocorrelation uses each anchor's whole flight (a time series); the
+- The spatial correlation uses each anchor's whole flight (a time series); the
   other metrics use the 0.5 m segments.
 - Motion: each range's speed from the recorded path (real and simulated
   alike), for the tail share and noise per speed band.
@@ -78,7 +78,7 @@ def main() -> None:
     for (env, name, a, rep), link in sim.items():
         f = by_name[name]
         link["speed"] = speed(f, link["t_s"] + flying_start(f))
-    flights_real, flights_sim = real, sim         # whole time series, for the autocorrelation
+    flights_real, flights_sim = real, sim         # whole time series, for the spatial correlation
     real, sim = compare.segment_by_distance(real, SEGMENT_M), compare.segment_by_distance(sim, SEGMENT_M)
     pairs = ([v for k, v in real.items() if k[0] == "fit"], [v for k, v in real.items() if k[0] == "heldout"])
     compare.evaluate(real, {}, sim, {}, FIGURE, envs=ENVS,

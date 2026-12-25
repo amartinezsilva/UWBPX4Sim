@@ -7,7 +7,7 @@ range_raw - gt_range, with the real data's mean offset removed, since every
 preset centres offsets on zero: the mean of the links' median errors over
 their clear samples (below), where the carrier shadow doesn't reach, so the
 offset is the antenna delays' alone. Split into 0.5 m segments of true distance
-(compare.segment_by_distance); the autocorrelation uses each link's whole
+(compare.segment_by_distance); the spatial correlation uses each link's whole
 time series. Attempts aren't logged, so packet reception reads "not
 measured".
 
@@ -21,7 +21,7 @@ Simulated ranges are sampled at the real ones' times: for each real range,
 the first simulated range of the same link and replicate at or after its
 time (at most one update later: 33 ms at 30 Hz). The presets publish at 10-
 30 Hz and MILUV at 1.2-6 Hz per pair, so without this the short-term noise,
-autocorrelation and speed bins would compare different sampling; it also
+spatial correlation and tails moving/still would compare different sampling; it also
 keeps memory to the real data's size (sim.txt is streamed).
 
 Real-against-real reference: each real link's first half in time against

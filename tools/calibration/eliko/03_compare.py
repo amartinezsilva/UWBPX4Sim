@@ -16,7 +16,7 @@ within the replayed span. Two environments:
 In each environment the real data's mean offset (the mean of its links'
 medians) is removed, since every preset centres offsets on zero; both are
 printed. Split into 0.5 m segments of true distance
-(compare.segment_by_distance); the autocorrelation uses each link's whole
+(compare.segment_by_distance); the spatial correlation uses each link's whole
 time series. Attempts aren't logged (the driver's gaps aren't the radio's
 dropouts), so packet reception reads "not measured".
 
