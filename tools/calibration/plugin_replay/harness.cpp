@@ -7,7 +7,8 @@
 // Written on 2026-11-18 for the dwm3000evb_twr replay and recovered from that
 // session's record after its working copy was lost; since then: the optional
 // bias_cm field (2026-12-18); tracks, timed output, TDOA mode and obstacles
-// (2026-12-20).
+// (2026-12-20); the room's field seed (2026-12-23); attitude in tracks and the
+// tag's carrier (2026-12-24).
 //
 // Usage: harness <preset_params.txt> <jobs.txt> <seconds>
 //   jobs.txt lines: <setup file> <seed> <label>
@@ -17,10 +18,17 @@
 //                   Instead of x y z, "track <file>" moves the transceiver
 //                   along a recorded path: lines "t x y z" (s, m),
 //                   interpolated linearly at each update (held at the ends).
+//                   Lines "t x y z qx qy qz qw" add the attitude (body to
+//                   world), interpolated by slerp; it turns the carrier.
+//                   "carrier sx sy sz dx dy dz" mounts the tag on a vehicle
+//                   body: a box of size s (m) centred at d from the tag, in
+//                   the body frame, as the model's base_link (what the
+//                   plugin's body shadow tests).
 //                   "world <file.sdf>" adds the world file's models as
 //                   obstacles (links, collisions and their poses).
 //                   "field_seed <n>" sets the plugin's noise_field_seed
 //                   (the room), so setups of one session share a field.
+// Environment: HARNESS_VERBOSITY (default 1, errors only).
 // Output: M <label> <anchor id> <t s> <true distance cm> <range cm>   (each published range)
 //         D <label> <anchor id> <t s> <true distance cm>   (each update whose range was dropped)
 //         N <label> <anchor id> <updates> <published>
@@ -41,33 +49,66 @@
 #include <gz/sim/components/Pose.hh>
 #include <gz/sim/components/World.hh>
 #include <gz/transport/Node.hh>
+#include <sdf/Box.hh>
 #include <sdf/Collision.hh>
+#include <sdf/Geometry.hh>
 #include <sdf/Link.hh>
 #include <sdf/Model.hh>
 #include <sdf/Root.hh>
 #include <sdf/World.hh>
 #include <array>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <algorithm>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <thread>
 
 using namespace gz;
 
-// A recorded path: "t x y z" lines, linear interpolation, held at the ends.
+// A recorded path: "t x y z" lines, linear interpolation, held at the ends;
+// optionally "t x y z qx qy qz qw" lines (every line or none), the attitude
+// interpolated by slerp.
 struct Track
 {
   std::vector<std::array<double, 4>> points;
+  std::vector<math::Quaterniond> rots;
   bool Load(const std::string &_path)
   {
     std::ifstream in(_path);
-    double t, x, y, z;
-    while (in >> t >> x >> y >> z) points.push_back({t, x, y, z});
+    std::string line;
+    while (std::getline(in, line))
+    {
+      std::istringstream fields(line);
+      std::vector<double> v; double value;
+      while (fields >> value) v.push_back(value);
+      if (v.empty()) continue;
+      if (v.size() != 4 && v.size() != 8) return false;
+      if (!points.empty() && (v.size() == 8) != !rots.empty()) return false;
+      points.push_back({v[0], v[1], v[2], v[3]});
+      if (v.size() == 8)
+      {
+        math::Quaterniond q(v[7], v[4], v[5], v[6]);
+        q.Normalize();
+        rots.push_back(q);
+      }
+    }
     return !points.empty();
+  }
+  math::Quaterniond Rot(double _t) const
+  {
+    if (rots.empty()) return math::Quaterniond::Identity;
+    if (_t <= points.front()[0]) return rots.front();
+    if (_t >= points.back()[0]) return rots.back();
+    const auto hi = std::upper_bound(points.begin(), points.end(), _t,
+                                     [](double v, const std::array<double, 4> &p) { return v < p[0]; });
+    const std::size_t i = hi - points.begin();
+    const double f = (_t - points[i - 1][0]) / (points[i][0] - points[i - 1][0]);
+    return math::Quaterniond::Slerp(f, rots[i - 1], rots[i], true);
   }
   math::Vector3d At(double _t) const
   {
@@ -84,7 +125,9 @@ struct Track
 int main(int argc, char **argv)
 {
   if (argc < 4) { std::cerr << "usage\n"; return 1; }
-  common::Console::SetVerbosity(1);
+  // HARNESS_VERBOSITY=3 shows the plugin's messages (e.g. blocked lengths).
+  const char *verbosity = std::getenv("HARNESS_VERBOSITY");
+  common::Console::SetVerbosity(verbosity ? std::atoi(verbosity) : 1);
   std::ifstream paramFile(argv[1]);
   std::stringstream params; params << paramFile.rdbuf();
   const double seconds = std::stod(argv[3]);
@@ -116,10 +159,19 @@ int main(int argc, char **argv)
     Track tagTrack;
     std::vector<std::string> worldFiles;
     std::string fieldSeed;
+    std::optional<std::pair<math::Vector3d, math::Vector3d>> carrier;  // size, offset
     std::string line;
     while (std::getline(setup, line))
     {
       std::istringstream fields(line);
+      if (line.rfind("carrier ", 0) == 0)
+      {
+        std::string key; double sx, sy, sz, dx, dy, dz;
+        if (!(fields >> key >> sx >> sy >> sz >> dx >> dy >> dz) || sx <= 0.0 || sy <= 0.0 || sz <= 0.0)
+        { std::cerr << "bad carrier in " << setupPath << "\n"; return 1; }
+        carrier = std::make_pair(math::Vector3d(sx, sy, sz), math::Vector3d(dx, dy, dz));
+        continue;
+      }
       if (line.rfind("world ", 0) == 0)
       {
         std::string key, path; fields >> key >> path;
@@ -201,6 +253,31 @@ int main(int argc, char **argv)
       ecm.CreateComponent(m, sim::components::ModelSdf(*modelRoot.Model()));
     }
     const auto tagModel = addModelLink("tag", "uwb_tag_0", tag);
+    if (!tagTrack.points.empty())
+      ecm.Component<sim::components::Pose>(tagModel)->Data().Rot() = tagTrack.Rot(0.0);
+    // The tag's carrier: a base_link with one box collision on the tag's own
+    // model, as a vehicle model carries it (the plugin finds vehicle bodies
+    // as base_link on a model with a UWB link).
+    if (carrier)
+    {
+      const auto l = ecm.CreateEntity();
+      ecm.CreateComponent(l, sim::components::Link());
+      ecm.CreateComponent(l, sim::components::Name("base_link"));
+      ecm.CreateComponent(l, sim::components::Pose(math::Pose3d(carrier->second, math::Quaterniond::Identity)));
+      ecm.CreateComponent(l, sim::components::ParentEntity(tagModel));
+      ecm.SetParentEntity(l, tagModel);
+      sdf::Box box; box.SetSize(carrier->first);
+      sdf::Geometry geometry; geometry.SetType(sdf::GeometryType::BOX); geometry.SetBoxShape(box);
+      sdf::Collision collision; collision.SetName("body"); collision.SetGeom(geometry);
+      const auto c = ecm.CreateEntity();
+      ecm.CreateComponent(c, sim::components::Collision());
+      ecm.CreateComponent(c, sim::components::Name("body"));
+      ecm.CreateComponent(c, sim::components::CollisionElement(collision));
+      ecm.CreateComponent(c, sim::components::Geometry(geometry));
+      ecm.CreateComponent(c, sim::components::Pose(math::Pose3d::Zero));
+      ecm.CreateComponent(c, sim::components::ParentEntity(l));
+      ecm.SetParentEntity(c, l);
+    }
 
     // Obstacles: the world file's models, as Gazebo creates them (model, link
     // and collision entities with their poses, the collision's geometry and
@@ -335,7 +412,7 @@ int main(int argc, char **argv)
       // Move the tracked transceivers to where they are at this update.
       const double t = k / rate;
       if (!tagTrack.points.empty())
-        ecm.Component<sim::components::Pose>(tagModel)->Data() = math::Pose3d(tagTrack.At(t), math::Quaterniond::Identity);
+        ecm.Component<sim::components::Pose>(tagModel)->Data() = math::Pose3d(tagTrack.At(t), tagTrack.Rot(t));
       for (const auto &[aid, track] : anchorTracks)
         ecm.Component<sim::components::Pose>(anchorModels[aid])->Data() = math::Pose3d(track.At(t), math::Quaterniond::Identity);
       system.PreUpdate(info, ecm);
