@@ -76,7 +76,10 @@ noise_field_length_m: 0.65
 # Obstacles: carried over.
 nlos_endpoint_margin_m: 0.02
 nlos_min_loss_db: 3.0
-body_shadow_max_loss_db: 10.0
+# Carrier shadow (tags shadowed by their vehicle's body): off, not measured on
+# this system.
+body_shadow_probability_per_db: 0.0
+body_shadow_mean_cm: 0.0
 
 # Materials: on, at DW1000 channel 2 (~4 GHz), Bitcraze LPS's default --
 # verify against the dataset's setup if exact rates matter.

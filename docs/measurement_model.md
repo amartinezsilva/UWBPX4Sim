@@ -17,6 +17,7 @@ Parameters are introduced below as `code` next to the symbol they set; all of th
   - [Noise standard deviation and dropout probability](#noise-standard-deviation-and-dropout-probability)
   - [Noise field](#noise-field)
   - [Moving outliers](#moving-outliers)
+  - [Carrier shadow](#carrier-shadow)
   - [Deterministic bias](#deterministic-bias)
 - [TWR measurement](#twr-measurement)
 - [TDOA measurement](#tdoa-measurement)
@@ -55,18 +56,18 @@ For a tag at $`\mathbf{p}_t`$ and an anchor at $`\mathbf{a}`$, the true range is
 A mesh can model a hollow object by its actual walls and shelves, but with the current presets, a solid shape is the better model for furniture: the presets were calibrated on solid boxes (see [Static data](validation.md#static-data)). Chord lengths are merged per material, so overlapping collisions or links of one wall aren't counted twice:
 
 - $`\ell_m`$ -- chord length through obstacles of material $`m`$. Untagged obstacles are the `generic` material. With `enable_material_attenuation: true`, an obstacle's material comes from a `<uwb:material>` element inside one of its `<collision>`s or its `<model>`, or else from a `__material_<name>` suffix on its link or model name, e.g. `wall_1__material_concrete`. The most specific one wins: collision, link name, model, then model name. `<uwb:material>` is a custom SDF element, so declare its prefix on the root, `<sdf version="1.9" xmlns:uwb="https://github.com/amartinezsilva/UWBPX4Sim">` (SDF's own `<material>` only describes appearance). Names are case-insensitive. The built-in materials are in the [Material table](#material-table). You can add your own, see [Custom materials](#custom-materials). Any other name logs a warning once and counts as `generic`.
-- $`\ell_{\text{body}}`$ -- chord length through the vehicles' `base_link`s.
+- $`\ell_{\text{body}}`$ -- chord length through the vehicles' `base_link`s (the carrier's own included). It adds no loss; it decides where the [carrier shadow](#carrier-shadow) applies.
 
 ### Link budget
 
 ```math
-L = \underbrace{10\, n \log_{10} \max(d, 1\,\mathrm{m})}_{L_d} \;+\; \underbrace{\sum_{m} \alpha_m \ell_m \;+\; L_{\text{metal}}\, \mathbf{1}[\ell_{\text{metal}} > 0] \;+\; \min\big(\alpha_{\text{generic}}\, \ell_{\text{body}},\ L_{\text{body}}\big)}_{L_{\text{obs}}}
+L = \underbrace{10\, n \log_{10} \max(d, 1\,\mathrm{m})}_{L_d} \;+\; \underbrace{\sum_{m} \alpha_m \ell_m \;+\; L_{\text{metal}}\, \mathbf{1}[\ell_{\text{metal}} > 0]}_{L_{\text{obs}}}
 ```
 
 - $`L_d`$ is free-space path loss relative to 1 m, with path-loss exponent $`n`$ = `path_loss_exponent` (2 in free space).
 - $`\alpha_m`$ is material $`m`$'s attenuation rate in dB/m at the carrier frequency $`f`$ = `carrier_frequency_ghz`. For ITU-R P.2040 [5] building materials (concrete, plasterboard, wood, glass), with relative permittivity $`\varepsilon_r = a`$ and conductivity $`\sigma_c = c\, f^{d}`$ S/m from that recommendation's Table 3, $`\alpha = 1636\, \sigma_c / \sqrt{\varepsilon_r}`$; for the other dielectrics, $`\alpha = 90.96\, f\, \sqrt{\varepsilon_r}\, \tan\delta`$ from their loss tangent. The resulting rates are in the [Material table](#material-table). For what these parameters mean and how the rate grows with carrier frequency, see [UWB basics: Signals through obstacles](uwb_basics.md#signals-through-obstacles). Built-in materials can't be changed; to use other values, define a [custom material](#custom-materials) under a new name.
 - Metal isn't penetrated (see [UWB basics](uwb_basics.md#signals-through-obstacles)): the first path detours around it, costing $`L_{\text{metal}}`$ = `material_metal_detour_loss_db` (20 dB, see the [Material table](#material-table)) once per link however many metal obstacles it crosses.
-- The vehicles' own bodies use the generic rate, capped at $`L_{\text{body}}`$ = `body_shadow_max_loss_db` (a partial blockage by a chassis never kills the link on its own).
+- The vehicles' own bodies add no loss, so they never make a link NLOS: what they do is modelled by the [carrier shadow](#carrier-shadow). (Earlier versions added the generic rate times $`\ell_{\text{body}}`$, capped at `body_shadow_max_loss_db`; that parameter is now ignored with a warning.)
 
 A link is **NLOS** if $`L_{\text{obs}} \ge`$ `nlos_min_loss_db` (3 dB by default -- about 10 cm of generic wall at 4 GHz), and **LOS** otherwise. The NLOS regimes follow from where the total loss falls in the budget, so they depend on distance as well as on the obstacle:
 
@@ -133,6 +134,20 @@ o = m_o\,\frac{\left(h_{jt}(\mathbf{x}) - z\right)_+}{\varphi(z)/p_o - z}, \qqua
 
 where $`h_{jt}`$ is a second unit-variance field per link, built like the [noise field](#noise-field)'s (same length $`\ell_g`$, same room seed, independent of $`g_{jt}`$), and $`\Phi`$, $`\varphi`$ are the standard normal distribution and density. The link reads long wherever $`h`$ exceeds its $`1 - p_o`$ quantile, more so towards a zone's centre; dividing by the mean excursion above $`z`$ makes the excess average $`m_o`$, and its distribution is close to exponential. A tag passing through a zone gets a run of long readings, and the same ones again when it comes back: in UTIL's and Pfeiffer's flights, long readings come in runs (45-48 % of them in runs of 10 or more) and their rate at a place repeats between flights. A link with both ends still is never affected, because UTIL's static recordings have almost no such samples while its flights do. UTIL's anchors never move. In the LPS TWR flights, outliers also occur while hovering, so `lps_twr` lowers the threshold to 2 mm/s: in PX4 SITL that counts a hovering drone (2-41 mm/s) as moving and a parked robot (at most 1 mm/s) as still. Off by default ($`p_o = 0`$). Please note this is an empirical term: it reproduces the error distribution, but the physical cause isn't established.
 
+### Carrier shadow
+
+A tag mounted below or beside a drone's body ranges through that body whenever the anchor is on the other side of it. With `body_shadow_probability_per_db` $`k_s > 0`$ and `body_shadow_mean_cm` $`m_s > 0`$, a link whose segment crosses a vehicle's `base_link` collisions ($`\ell_{\text{body}} > 0`$), while either end moves (the same test as the [moving outliers](#moving-outliers)), reads long in zones fixed in space:
+
+```math
+o_s = m_s\,\frac{\left(h^{s}_{jt}(\mathbf{x}) - z_s\right)_+}{\varphi(z_s)/p_s - z_s}, \qquad z_s = \Phi^{-1}(1 - p_s), \qquad p_s = \min\left(1,\ k_s L_d\right)
+```
+
+- $`h^{s}_{jt}`$ is a third unit-variance field per link, built like the [noise field](#noise-field)'s (same length $`\ell_g`$, same room seed, independent of the other two). As with the moving outliers, a shadowed link reads long over a share $`p_s`$ of positions, by an excess of mean $`m_s`$, in runs that repeat when the tag returns.
+- The share grows with the distance loss $`L_d`$: longer links are shadowed more often at the same geometry. It doesn't depend on how much of the body the segment crosses, only on whether it crosses.
+- Where it applies follows from geometry: the vehicle model's collision shapes and where the tag is mounted. A tag on top of the body, ranging to anchors above it, is never shadowed. Vehicles are found as models carrying a UWB link; their main body is the link named `base_link`.
+- What it does comes from one dataset (MILUV [11]: tags on a quadcopter's legs, below the rotors). There, links whose line passes through the carrier's own body at about rotor height read long 35-45 % of the time in flight, by up to 1 m, in runs; the lower part of their error distribution doesn't move, so it's a mixture, not a shift. Their share rises with link length, doesn't depend on speed, and is weaker on the ground. *Assumption*: the same values for other airframes and radios.
+- Added after the NLOS folding, like the moving outliers. Off by default ($`k_s = 0`$ or $`m_s = 0`$); `dwm1000_twr` sets $`k_s`$ = 0.045 per dB and $`m_s`$ = 40 cm. On MILUV the real effect is wider than a body: drone-side lines that miss the body read long too, and steep lines through it rarely do, so the term reproduces about half of it (see [DWM1000 TWR preset](validation.md#dwm1000-twr-preset-dwm1000_twr)).
+
 ### Deterministic bias
 
 Each link also carries a deterministic range bias $`\beta`$ from two sources:
@@ -160,7 +175,7 @@ n & \text{otherwise}
 ```
 
 - $`\mu`$ = `gaussian_noise_mean_cm`. With a [noise field](#noise-field), part of $`n`$ is fixed in space; its marginal distribution stays $`\mathcal{N}(\mu, \sigma^2)`$.
-- $`o`$ is the moving-outlier excess ([Moving outliers](#moving-outliers)), added after the NLOS folding.
+- $`o = o_m + o_s`$: the moving-outlier excess ([Moving outliers](#moving-outliers), written $`o`$ there) and the [carrier shadow](#carrier-shadow)'s, both added after the NLOS folding.
 - $`b_{jt}`$ is the pair's fixed offset. If the anchor or the tag has one set (`bias_cm` in the layout, see [Layout files](advanced_setup.md#layout-files)), $`b_{jt}`$ is the sum of the two, a missing one counting as 0, since a real TWR offset is both antenna delays together. Otherwise $`b_{jt} \sim \mathcal{U}(b_{\min}, b_{\max})`$, with $`b_{\min}, b_{\max}`$ = `bias_min_cm`, `bias_max_cm`, is drawn once per pair and kept for the whole run when `apply_pair_bias` is on (0 otherwise). Set offsets always apply. **Every preset centres $`b_{\min}, b_{\max}`$ on zero**: it models a system whose antenna delays have been calibrated, which takes one line-of-sight measurement at a known distance. What a preset keeps is the spread of offsets between units, which one common antenna delay can't remove. Each preset's measured mean is given in its [Calibration](validation.md#calibration) section; to simulate uncalibrated hardware, shift both bounds by it.
 - Folding $`n`$ in NLOS models the first path arriving late, never early: for $`\mu = 0`$ it adds a mean of $`\sigma\sqrt{2/\pi} \approx 0.8\sigma`$ on top of the deterministic $`\beta`$.
 
@@ -185,7 +200,7 @@ Clock synchronisation isn't simulated. Each leg $`k`$ (tag to anchor $`k`$) is e
 e_k = \tilde n_k + o_k + \beta_k + b_k
 ```
 
-($`\tilde n_k`$ folded in NLOS and $`o_k`$ the leg's moving-outlier excess, as above; $`b_k`$ is anchor $`k`$'s offset if set in the layout, otherwise drawn once per anchor from $`\mathcal{U}(b_{\min}, b_{\max})`$ when `apply_pair_bias` is on. The tag's offset cancels in the difference.). For each pair $`(i, j)`$, the ground truth ([1], Eq. 1) and the measurement are
+($`\tilde n_k`$ folded in NLOS and $`o_k`$ the leg's moving-outlier and carrier-shadow excess, as above; $`b_k`$ is anchor $`k`$'s offset if set in the layout, otherwise drawn once per anchor from $`\mathcal{U}(b_{\min}, b_{\max})`$ when `apply_pair_bias` is on. The tag's offset cancels in the difference.). For each pair $`(i, j)`$, the ground truth ([1], Eq. 1) and the measurement are
 
 ```math
 d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \mathbf{a}_i \rVert, \qquad
@@ -225,7 +240,7 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | **Obstacles** | | |
 | `nlos_endpoint_margin_m` | ignored length at each segment end | `0.02` |
 | `nlos_min_loss_db` | NLOS threshold on $`L_{\text{obs}}`$ | `3.0` |
-| `body_shadow_max_loss_db` | $`L_{\text{body}}`$ | `10.0` |
+| `body_shadow_probability_per_db`, `body_shadow_mean_cm` | $`k_s`$, $`m_s`$ ([Carrier shadow](#carrier-shadow)) | `0.0`, `0.0` |
 | **Materials** | | |
 | `enable_material_attenuation` | material tags on/off | `false` |
 | `carrier_frequency_ghz` | $`f`$ (DW1000 channel 2) | `4.0` |
@@ -312,3 +327,4 @@ Things to know:
 8. A. Martínez-Silva, D. Alejo, L. Merino, F. Caballero, "Radio-based Multi-Robot Odometry and Relative Localization", *IEEE ICRA*, 2026, pp. 17557–17564. https://doi.org/10.1109/ICRA57385.2026.11696767. Data: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/KNKWMJ
 9. J. C. Santamaria-Pedrón, R. Berkvens, C. Reaño, J. J. Pérez-Solano, J. Torres-Sospedra, "Performance Evaluation of UWB in Indoor Environments: CIR and Coverage Analysis", *IEEE SENSORS*, 2026 (to appear). Data: https://doi.org/10.5281/zenodo.21099647
 10. P. Torrico Morón, S. Salimpour, L. Fu, X. Yu, J. Peña Queralta, T. Westerlund, "Benchmarking UWB-Based Infrastructure-Free Positioning and Multi-Robot Relative Localization: Dataset and Characterization", *IEEE Sensors Applications Symposium (SAS)*, 2023. Data: https://github.com/TIERS/uwb-relative-localization-dataset
+11. M. A. Shalaby, S. S. Ahmed, N. Dahdah, C. C. Cossette, J. Le Ny, J. R. Forbes, "MILUV: A Multi-UAV Indoor Localization dataset with UWB and Vision", *IJRR*, vol. 45, no. 11, 2026. Data: https://doi.org/10.25452/figshare.plus.28386041.v1

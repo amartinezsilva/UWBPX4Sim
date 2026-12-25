@@ -175,9 +175,12 @@ private:
   double nlosEndpointMarginM_{0.02};
   // Obstacle loss at or above which a link is NLOS (noise folded positive).
   double nlosMinLossDb_{3.0};
-  // Cap on the loss from the vehicles' own bodies (base_link AABBs), which
-  // use the generic attenuation rate.
-  double bodyShadowMaxLossDb_{10.0};
+  // Carrier shadow: a link whose line crosses a vehicle's body (a UWB
+  // model's base_link), with a moving end, reads long in zones fixed in
+  // space, as the outliers' zones, with probability k_s L_d (k_s per dB of
+  // distance loss, capped at 1) and mean excess m_s. Either 0 disables it.
+  double bodyShadowProbabilityPerDb_{0.0};
+  double bodyShadowMeanCm_{0.0};
   // Received-power ranging bias: a weaker first path is detected later, so
   // each link reads long by k (L - L0) cm. In TDOA only k is observable
   // (L0 cancels between the two legs). 0 disables it.

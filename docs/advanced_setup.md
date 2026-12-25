@@ -398,7 +398,8 @@ The parameter values inside the block come from the selected preset under `uwb_g
 
   <nlos_endpoint_margin_m>0.02</nlos_endpoint_margin_m>
   <nlos_min_loss_db>3.0</nlos_min_loss_db>
-  <body_shadow_max_loss_db>10.0</body_shadow_max_loss_db>
+  <body_shadow_probability_per_db>0.0</body_shadow_probability_per_db>
+  <body_shadow_mean_cm>0.0</body_shadow_mean_cm>
 
   <enable_material_attenuation>false</enable_material_attenuation>
   <carrier_frequency_ghz>4.0</carrier_frequency_ghz>

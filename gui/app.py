@@ -216,7 +216,8 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
         ("Obstacles.", [
             ("nlos_endpoint_margin_m", 0.02),
             ("nlos_min_loss_db", 3.0),
-            ("body_shadow_max_loss_db", 10.0),
+            ("body_shadow_probability_per_db", 0.0),
+            ("body_shadow_mean_cm", 0.0),
         ]),
         ("Materials (obstacles tagged <uwb:material> or named *__material_<name>).", [
             ("enable_material_attenuation", False),

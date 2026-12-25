@@ -32,7 +32,7 @@ Status: **draft for agreement**. Presets currently use parts of it (see [Current
 | | Replay | User's simulation |
 | --- | --- | --- |
 | Entities | Built by the harness | Created by Gazebo from the generated SDF |
-| Bodies | None | Robots' bodies can block links (body shadowing) |
+| Bodies | None, or a box per tag where the dataset has a carrier (`carrier`) | The robots' `base_link` collisions ([carrier shadow](measurement_model.md#carrier-shadow)) |
 | Obstacles | The world file's (or the dataset's surveyed obstacles, as boxes) | The world's geometry |
 | Positions | Exactly the dataset's | From physics and controllers: hover jitter, tracking error, settling |
 | Timing | Exactly the preset's rate | Every physics step, throttled by the plugin |
@@ -570,6 +570,7 @@ What to keep in mind when moving from the simulator to real hardware. The number
 | Per-anchor noise and outlier level | Not modelled | Which anchors, mounted where | A calibration flight finds the noisy anchors to down-weight |
 | Direction-dependent anchor bias | Not modelled | Each anchor's mounting and surroundings | A calibration flight fits part of it (4-21 % of the error variance) |
 | Position-dependent errors (near-LOS multipath) | Statistically, through the [noise field](measurement_model.md#noise-field): an error fixed in space per link, so it's correlated in time while moving (`lps_twr` 0.90 s against 0.93 s real; `lps_tdoa` too strong at 0.1 s) and grows with speed. Each seed is a new room, not the dataset's map | Where the tag and anchors are, and the room | A calibration flight maps part of it (4-21 % of the error variance per anchor) |
+| Tags shadowed by their own vehicle | Approximate: the [carrier shadow](measurement_model.md#carrier-shadow), only where the line crosses the vehicle's `base_link`; MILUV's effect is wider (near-horizontal lines towards the drone, even past its body), so a box catches about half of it | Where the tag is mounted, the airframe, the rotors | Mount tags above the body, or down-weight ranges towards the vehicle |
 | Reflections off walls and ceiling | Only statistically, through the noise field | The room | -- |
 | Corrupted values (metres off) | Not modelled | Hardware, firmware or logging | Gate them out in the estimator |
 | TDOA clock synchronisation | Not modelled; its effect wasn't measured | The anchor-to-anchor links | -- |

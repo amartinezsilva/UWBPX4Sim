@@ -58,7 +58,10 @@ dropout_width_db: 4.33
 enable_nlos_dropout: true
 nlos_endpoint_margin_m: 0.02
 nlos_min_loss_db: 3.0
-body_shadow_max_loss_db: 10.0
+# Carrier shadow (tags shadowed by their vehicle's body): off, not measured on
+# this system.
+body_shadow_probability_per_db: 0.0
+body_shadow_mean_cm: 0.0
 # Materials. ASSUMPTION: from lps_tdoa, evaluated at channel 5 (6.5 GHz), where their
 # attenuation rates are 1.5-1.9 times channel 2's. Not validated.
 enable_material_attenuation: true

@@ -263,7 +263,7 @@ constexpr double kPositiveEpsilon = 1e-6;
     double bodyShadowThicknessM{0.0};  // robot-body chord length
     double materialLengthM{0.0};       // total tagged-material chord length
     double pathLossDb{0.0};            // L_d = 10 n log10(d)
-    double obstacleLossDb{0.0};        // L_obs: walls, materials, bodies
+    double obstacleLossDb{0.0};        // L_obs: walls and materials (not bodies)
     double biasCm{0.0};                // beta: excess delay + power bias
     bool isNlos{false};
     bool moving{false};                // the tag or the anchor moved
@@ -275,6 +275,25 @@ constexpr double kPositiveEpsilon = 1e-6;
   // Bitcraze's LPS is slower. See docs/measurement_model.md.
   constexpr double kMinUpdateRateHz = 1.0;
   constexpr double kMaxUpdateRateHz = 75.0;
+
+  // Zones of probability _p in a unit Gaussian field: the level z with
+  // P(N(0,1) > z) = p (bisection; p capped just below 1), and the mean
+  // excursion above it there, E[h - z | h > z] = phi(z) / p - z. Used by the
+  // outliers' zones and the carrier shadow.
+  void zoneLevel(const double _p, double &_level, double &_meanExcursion)
+  {
+    const double p = std::min(_p, 0.999);
+    double lo = -8.0, hi = 8.0;
+    for (int i = 0; i < 100; ++i)
+    {
+      const double mid = 0.5 * (lo + hi);
+      (0.5 * std::erfc(mid / std::sqrt(2.0)) > p ? lo : hi) = mid;
+    }
+    const double z = 0.5 * (lo + hi);
+    const double phi = std::exp(-0.5 * z * z) / std::sqrt(2.0 * GZ_PI);
+    _level = z;
+    _meanExcursion = std::max(phi / p - z, kPositiveEpsilon);
+  }
 }  // namespace
 
 double UWBGazeboSystem::PathLossDb(const double _distanceM) const
@@ -389,28 +408,15 @@ void UWBGazeboSystem::ValidateAndNormalizeParameters()
   clampNonNegative(this->noiseEndLossDb_, "noise_end_loss_db");
   clampNonNegative(this->dropoutCenterLossDb_, "dropout_center_loss_db");
   clampNonNegative(this->nlosMinLossDb_, "nlos_min_loss_db");
-  clampNonNegative(this->bodyShadowMaxLossDb_, "body_shadow_max_loss_db");
   clampNonNegative(this->metalDetourLossDb_, "material_metal_detour_loss_db");
   clampNonNegative(this->movingOutlierProbability_, "moving_outlier_probability");
   clampNonNegative(this->movingOutlierMeanCm_, "moving_outlier_mean_cm");
   clampNonNegative(this->movingOutlierMinSpeedMps_, "moving_outlier_min_speed_mps");
   this->movingOutlierProbability_ = std::min(this->movingOutlierProbability_, 1.0);
   if (this->movingOutlierProbability_ > 0.0)
-  {
-    // Level z with P(N(0,1) > z) = p_o (bisection; p_o capped just below 1),
-    // and E[h - z | h > z] = phi(z) / p_o - z.
-    const double p = std::min(this->movingOutlierProbability_, 0.999);
-    double lo = -8.0, hi = 8.0;
-    for (int i = 0; i < 100; ++i)
-    {
-      const double mid = 0.5 * (lo + hi);
-      (0.5 * std::erfc(mid / std::sqrt(2.0)) > p ? lo : hi) = mid;
-    }
-    const double z = 0.5 * (lo + hi);
-    const double phi = std::exp(-0.5 * z * z) / std::sqrt(2.0 * GZ_PI);
-    this->outlierZoneLevel_ = z;
-    this->outlierZoneMeanExcursion_ = std::max(phi / p - z, kPositiveEpsilon);
-  }
+    zoneLevel(this->movingOutlierProbability_, this->outlierZoneLevel_, this->outlierZoneMeanExcursion_);
+  clampNonNegative(this->bodyShadowProbabilityPerDb_, "body_shadow_probability_per_db");
+  clampNonNegative(this->bodyShadowMeanCm_, "body_shadow_mean_cm");
   clampNonNegative(this->noiseFieldShare_, "noise_field_share");
   if (this->noiseFieldShare_ > 1.0)
   {
@@ -537,7 +543,14 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readDouble("noise_field_length_m", this->noiseFieldLengthM_);
   readDouble("nlos_endpoint_margin_m", this->nlosEndpointMarginM_);
   readDouble("nlos_min_loss_db", this->nlosMinLossDb_);
-  readDouble("body_shadow_max_loss_db", this->bodyShadowMaxLossDb_);
+  readDouble("body_shadow_probability_per_db", this->bodyShadowProbabilityPerDb_);
+  readDouble("body_shadow_mean_cm", this->bodyShadowMeanCm_);
+  // Removed with the body's loss (the carrier shadow replaced it): old
+  // configs still load.
+  if (_sdf && _sdf->HasElement("body_shadow_max_loss_db"))
+    gzwarn << "[UWBGazeboSystem] body_shadow_max_loss_db is ignored: vehicle bodies no longer add "
+           << "obstacle loss (see body_shadow_probability_per_db and body_shadow_mean_cm in "
+           << "docs/measurement_model.md).\n";
   readDouble("power_bias_cm_per_db", this->powerBiasCmPerDb_);
   readDouble("power_bias_ref_loss_db", this->powerBiasRefLossDb_);
 
@@ -712,7 +725,8 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
         << ", dropout_width_db=" << this->dropoutWidthDb_
         << ", enable_nlos_dropout=" << std::boolalpha << this->enableNlosDropout_
         << ", nlos_min_loss_db=" << this->nlosMinLossDb_
-        << ", body_shadow_max_loss_db=" << this->bodyShadowMaxLossDb_
+        << ", body_shadow=[p_per_db=" << this->bodyShadowProbabilityPerDb_
+        << ", mean_cm=" << this->bodyShadowMeanCm_ << "]"
         << ", moving_outlier=[p=" << this->movingOutlierProbability_
         << ", mean_cm=" << this->movingOutlierMeanCm_
         << ", min_speed_mps=" << this->movingOutlierMinSpeedMps_ << "]"
@@ -1458,7 +1472,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 			obstacleLinks.emplace_back(linkEntity);
 		}
 
-		// Add a lightweight body-shadow penalty from the main vehicle bodies only.
+		// Vehicle bodies, for the carrier shadow: the main body of each UWB model.
 		if (isUwbModel && linkBaseName == "base_link")
 		{
 			bodyShadowLinks.emplace_back(linkEntity);
@@ -1497,9 +1511,8 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 	// Resolve each obstacle's material once per update (not once per
 	// anchor-tag/anchor-pair below) -- obstacles don't change material
 	// mid-update. Only obstacleLinks (walls/world geometry) are
-	// material-aware; robot bodyShadowLinks always use the generic rate
-	// (capped), since a vehicle's own body isn't an NLOS "material" a world
-	// author would tag. Obstacles left out of the map (untagged, or tagged
+	// material-aware; robot bodyShadowLinks add no loss (they drive the
+	// carrier shadow). Obstacles left out of the map (untagged, or tagged
 	// with a material not in materials_) are the generic material too.
 	std::unordered_map<gz::sim::Entity, std::string> obstacleMaterials;
 	if (this->enableMaterialAttenuation_)
@@ -1613,12 +1626,11 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 
 		double wallLossDb = 0.0;
 		this->ComputeObstacleEffects(materialLengthM, wallLossDb, link.biasCm);
-		const double bodyLossDb = std::min(
-			this->materials_.at(kGenericMaterial).attenuationDbPerM * bodyPath.untaggedM,
-			this->bodyShadowMaxLossDb_);
 
+		// Vehicle bodies add no loss: they act through the carrier shadow
+		// (drawLinkErrorCm), on bodyShadowThicknessM > 0 only.
 		link.pathLossDb = this->PathLossDb(link.distanceM);
-		link.obstacleLossDb = wallLossDb + bodyLossDb;
+		link.obstacleLossDb = wallLossDb;
 		link.isNlos = link.obstacleLossDb >= this->nlosMinLossDb_;
 
 		const double totalLossDb = link.pathLossDb + link.obstacleLossDb;
@@ -1715,6 +1727,23 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 				noiseFieldValue(_key + "/outlier", _tagPos, _anchorPos) - this->outlierZoneLevel_;
 			if (excursion > 0.0)
 				noiseCm += this->movingOutlierMeanCm_ * excursion / this->outlierZoneMeanExcursion_;
+		}
+		// Carrier shadow (seen on MILUV: tags under a drone's body read long,
+		// in runs, more often on longer links): where the line crosses a
+		// vehicle body and an end moves, zones of a third field (key
+		// "<link>/shadow") with probability p_s = k_s L_d and mean excess m_s.
+		if (_link.moving && _link.bodyShadowThicknessM > 0.0 &&
+		    this->bodyShadowProbabilityPerDb_ > 0.0 && this->bodyShadowMeanCm_ > 0.0)
+		{
+			const double p = std::min(this->bodyShadowProbabilityPerDb_ * _link.pathLossDb, 1.0);
+			if (p > 0.0)
+			{
+				double level = 0.0, meanExcursion = 1.0;
+				zoneLevel(p, level, meanExcursion);
+				const double excursion = noiseFieldValue(_key + "/shadow", _tagPos, _anchorPos) - level;
+				if (excursion > 0.0)
+					noiseCm += this->bodyShadowMeanCm_ * excursion / meanExcursion;
+			}
 		}
 		return noiseCm + _link.biasCm;
 	};
