@@ -43,6 +43,14 @@ qorvo_dws1000:
   presets:
     twr: {5: dws1000_twr}
 
+miluv_dwm1000:
+  # MILUV's channel isn't stated: listed under channel 2, the preset's
+  # carrier_frequency_ghz (ASSUMPTION, from lps_tdoa).
+  name: MILUV custom boards (DWM1000; channel not stated)
+  chip: DW1000
+  presets:
+    twr: {2: dwm1000_twr}
+
 qorvo_dwm3000evb:
   name: Qorvo DWM3000EVB
   chip: DW3000

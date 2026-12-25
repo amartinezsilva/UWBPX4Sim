@@ -12,6 +12,7 @@ How each preset was calibrated from real data, and how well it reproduces that d
   - [DWM3000EVB TWR preset (`dwm3000evb_twr`)](#dwm3000evb-twr-preset-dwm3000evb_twr)
   - [DWS1000 TWR preset (`dws1000_twr`)](#dws1000-twr-preset-dws1000_twr)
   - [DWM1001-DEV TWR preset (`dwm1001dev_twr`)](#dwm1001-dev-twr-preset-dwm1001dev_twr)
+  - [DWM1000 TWR preset (`dwm1000_twr`)](#dwm1000-twr-preset-dwm1000_twr)
 - [Sim-to-real gap](#sim-to-real-gap)
 - [Reproducing the results](#reproducing-the-results)
   - [The replay harness](#the-replay-harness)
@@ -114,7 +115,7 @@ At least one experiment per dataset, run end to end and shipped for users:
 | Pfeiffer et al. | `lps_twr` | `demo_lps_twr` (exists) | Recorded flight |
 | Santamaria-Pedrón et al. | `dws1000_twr`, `dwm3000evb_twr` | Lab survey (to make) | Static anchors; the tag at 1.5 m needs a carrier: a UGV mast or a hovering UAV |
 | Morón et al. (TIERS) | `dwm1001dev_twr` | Case II (to make) | Static anchors, two tags on a UAV following the recorded path at 1.0 m |
-| MILUV | (to calibrate) | (to choose) | |
+| MILUV | `dwm1000_twr` | (to choose) | Drones with tags on their legs |
 
 ### Current state
 
@@ -556,6 +557,65 @@ Cases I and III were replayed through the plugin (20 replicates, the plugin's ow
 
 - **Orientation matters but isn't modelled:** tilting one board 90 degrees (the peer off its antenna's horizontal plane) adds 20-24 cm and 1.5-1.8 times the noise (Case I); turning it in the horizontal plane adds at most 7 cm.
 
+### DWM1000 TWR preset (`dwm1000_twr`)
+
+Calibrated from the flights of the MILUV dataset [11]: custom boards with Qorvo's DWM1000 module, ranging by a variant of DS-TWR, on three quadcopters (Uvify IFO-S) with two tags each, on opposite legs about 0.22 m from the centre and 2-6 cm below it, to 6 anchors, with Vicon ground truth, in about 6.5 x 7 m. The raw ranges are used (`range_raw`), not the authors' calibrated ones. MILUV doesn't state the radio channel. 26 flights are used: every flight with 6 anchors, without the impulse-response runs (0.1-0.4 ranges per second per pair) or the static and single-anchor runs. Their tag-anchor links span 1-9 m. The scripts are in [`tools/calibration/miluv/`](../tools/calibration/miluv/).
+
+- **Flight is much noisier than standing still.** A still tag's range changes by 2.0 cm from one range to the next (ground segments: 1.9-2.2 cm). In flight, with the drone behind the tag, the noise around each segment's median is 4.6 cm (robust sd).
+- **Tags read long when their own drone is on the line, in flight.** With the drone's centre ahead of the tag (towards the anchor), 30 % of flying ranges read more than 30 cm long, against 7 % with the drone behind the tag. It's a mixture: the lower part of the error distribution doesn't move. The long readings come in runs, grow with link length, don't depend on speed and are weak on the ground. They're concentrated in lines within -5 to +20 degrees of the drone's horizontal plane, and reach lines passing up to 0.3 m from its centre. This is what the [carrier shadow](measurement_model.md#carrier-shadow) models.
+- **No received-power bias with distance.** Within tag-anchor pairs on the clear links, the error doesn't grow with distance (+0.01 cm/dB). MILUV's own calibration has a curve in first-path power instead, and distance and first-path power nearly cancel ([`tools/calibration/miluv/README.md`](../tools/calibration/miluv/README.md)).
+
+| Parameter | Value | Origin |
+| --- | --- | --- |
+| `update_rate_hz` | 5.8 | Ranges per second per tag-anchor pair with one drone (5.5-5.9); 1.2-1.4 with three, where the radios take turns |
+| `min_noise_stddev_cm` | 7.0 | Field and white parts together: the white part, $`7.0\sqrt{0.082}`$ = 2.0 cm, is a still tag's short-term noise. Chosen on the clear links from 5, 6 and 7 cm with lengths 0.4 and 0.65 m, by the noise distribution |
+| `noise_field_share`, `noise_field_length_m` | 0.918, 0.65 | Share: from the white part above; length: as `lps_twr`'s (0.4 m matches the autocorrelation at 0.3 s but not at 1 s) |
+| `moving_outlier_probability`, `moving_outlier_mean_cm`, `moving_outlier_min_speed_mps` | 0.2, 20, 0.002 | As `lps_twr`'s; checked on the clear links (tails) |
+| `body_shadow_probability_per_db`, `body_shadow_mean_cm` | 0.045, 40 | Fitted on the flying links whose line crosses the carrier box: the clear errors plus the term's excess against the real errors, per distance bin (`07_shadow_fit.py`). *Assumption:* the box is the x500's `base_link` (0.35 x 0.35 x 0.05 m), centred on the drone, since the IFO-S's isn't documented; and the values for other airframes |
+| `power_bias_cm_per_db` | 0 | No slope with distance within pairs on the clear links |
+| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -7.8, 7.8 | Radio offsets by least squares: sd 3.5 cm over the anchors, 2.8 cm over the tags, so 4.5 cm per pair; mean (+11.5 cm over all flying links) removed |
+| `carrier_frequency_ghz` | 4.0 | *Assumption:* channel 2, as `lps_tdoa`; MILUV doesn't state it |
+| Long-range shape, dropout floor, obstacles, materials | as `lps_tdoa` | *Assumption:* links end at 9 m; failed attempts aren't logged; MILUV's obstacle runs shift the ranges by less than the spread between flights |
+
+All 26 flights were replayed through the plugin, with each tag following its recorded Vicon path and its drone's attitude over its flying part (z above 0.3 m), riding on the carrier box. There were 20 replicates; each tag-anchor pair kept one offset across the flights, and each replicate was one room (`noise_field_seed`). The simulated ranges are sampled at the real ranges' times. The real errors have their mean offset removed, measured on the clear links (+6.5 cm), where the carrier shadow doesn't reach. Links are 0.5 m segments of each pair's distance. *Clear* is every flight's ranges with the drone behind the tag. Real-against-real reference: each link's first half in time against its second half. Everything was fitted on these flights; there's no held-out set.
+
+| Metric | Real | Simulated, all flights | Real vs real | Real, clear | Simulated, clear |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Total error W1 (cm) | | 4.67 [3.76, 5.77] | 0.96 | | 3.25 [1.84, 5.63] |
+| Total error JSD (bits) | | 0.021 [0.017, 0.030] | 0.003 | | 0.023 [0.014, 0.044] |
+| 95th percentile of \|error\| (cm) | 74.7 | 58.6 [54.3, 63.4] | | 29.8 | 33.5 [26.1, 40.0] |
+| Noise W1 (cm) | | 4.58 [3.80, 5.19] | 0.34 | | 0.82 [0.73, 0.99] |
+| Noise KS D | | 0.072 [0.061, 0.081] | 0.009 | | 0.026 [0.016, 0.038] |
+| Noise robust sd (cm) | 10.68 | 7.53 [7.12, 8.13] | | 4.60 | 4.75 [4.45, 5.07] |
+| Short-term noise (cm) | 6.74 | 5.82 [5.50, 6.18] | | 4.60 | 5.22 [4.92, 5.59] |
+| Autocorrelation at 0.3 / 1 / 3 s | 0.48 / 0.34 / 0.14 | 0.56 / 0.41 / 0.16 | | 0.38 / 0.32 / 0.10 | 0.50 / 0.32 / 0.09 |
+| Tails beyond 5 sd | 6.87 % | 3.12 % [2.75, 3.48] | | 4.22 % | 4.72 % [3.80, 5.76] |
+| Gross outliers (1 m or more) | 1.22 % | 0.50 % [0.32, 0.73] | | 0.16 % | 0.04 % |
+| Spread between positions (cm) | 6.8 / 7.4 (one / three drones) | 6.4 / 8.1 | | 5.7 | 7.2 |
+| Error against L, within anchor (cm/dB) | +1.06 | +0.50 | | +0.01 | +0.04 |
+
+The carrier shadow's targets: the share of flying ranges more than 30 cm over their link's clear median.
+
+| Lines | Real | Simulated |
+| --- | ---: | ---: |
+| Crossing the carrier box, 1-2 / 2-3 / 3-4 m | 6.6 / 15.5 / 31.2 % | 14.7 / 22.7 / 28.3 % |
+| Crossing the carrier box, 4-5 / 5-6 / 6-9 m | 41.5 / 42.0 / 42.9 % | 38.3 / 41.8 / 47.2 % |
+| Crossing, elevation -5 to +5 / +5 to +15 deg | 35.0 / 40.0 % | 36.2 / 35.5 % |
+| Crossing, elevation +15 to +30 / above +30 deg | 15.6 / 1.5 % | 30.3 / 20.0 % |
+| Not crossing, drone in front of the tag | 26.4 % | 4.6 % |
+| Not crossing, drone behind the tag | 7.2 % | 4.1 % |
+
+![DWM1000 TWR flights: error CDF, noise, error against L and packet reception ratio](images/dwm1000_twr_flights.png)
+
+*Figure 12: MILUV's flights against the plugin, all environments pooled. Panels as in Figure 9; noise and error against L per 0.5 m segment of each pair's distance; real packet reception isn't measured.*
+
+- **The clear links are reproduced:** noise W1 0.82 cm, robust sd 4.75 against 4.60 cm, tails 4.7 against 4.2 %. The short-term noise is 13 % too high (5.2 against 4.6 cm), and the autocorrelation at 0.3 s too strong (0.50 against 0.38): the real one drops fast and then decays slowly, and one field length can't follow both.
+- **Where the line crosses the carrier box, the shadow is reproduced by distance:** the long share rises from 7 to 43 % real and from 15 to 47 % simulated, within the replicates' range in every bin. It's proportional to the distance loss, so it over-predicts the shortest links (1-2 m) and the longest (6-9 m), where the real share levels off from 4 m on.
+- **But the real effect is wider than any box:** drone-side lines that miss the box read long 26 % of the time, and the model leaves them clear (4.6 %). Inside the box, steep lines are over-predicted (above +15 deg). The real effect follows near-horizontal lines towards the drone, even past its body, rather than a solid body. Since the term only applies where a line crosses a vehicle's body, the pooled error stays too narrow: robust sd 7.5 against 10.7 cm, tails 3.1 against 6.9 %, 95th percentile 59 against 75 cm.
+- **The received-power slope:** flat on the clear links, real and simulated. Pooled, the real slope is +1.06 cm/dB, all from the carrier shadow, which is more frequent on longer links; the simulation gets +0.50, because it misses the drone-side links outside the box.
+- **Compared with an existing preset:** `lps_twr`, run out of sample on the same flights, gave robust sd 6.4 cm, tails 0.5 %, 95th percentile 30 cm and noise W1 8.2 cm on all flights; its offsets and field were wider than MILUV's (spread between positions 9.6 against 5.7 cm on the clear links).
+- **Not checked:** drone-to-drone links (the harness simulates one tag per setup), and the ground segments.
+
 ## Sim-to-real gap
 
 What to keep in mind when moving from the simulator to real hardware. The numbers come from [Calibration](#calibration).
@@ -582,7 +642,7 @@ What to keep in mind when moving from the simulator to real hardware. The number
 - The data covers 0.5-10 m. Beyond that, noise, dropout and the received-power bias are extrapolated, and Eliko's curves follow its documentation.
 - The plastic, cardboard and foam properties and the metal detour loss are assumptions, tested only on UTIL's objects.
 - `lps_twr` describes flight: on the ground, the real noise is about 3 cm with almost no outliers. `lps_tdoa`'s noise is also a flight value: UTIL's static recordings are about 25 % quieter.
-- `eliko_twr`, `lps_tdoa` and `lps_twr` are for DW1000-based hardware on channel 2 (Loco, Eliko). `dws1000_twr` (DW1000) and `dwm3000evb_twr` (DW3000) cover Qorvo's boards on channel 5, from static LOS data only, and `dwm1001dev_twr` (DW1000) the DWM1001-DEV on channel 5, from static and slow ground-motion LOS data. Other systems need their own calibration.
+- `eliko_twr`, `lps_tdoa` and `lps_twr` are for DW1000-based hardware on channel 2 (Loco, Eliko). `dws1000_twr` (DW1000) and `dwm3000evb_twr` (DW3000) cover Qorvo's boards on channel 5, from static LOS data only, and `dwm1001dev_twr` (DW1000) the DWM1001-DEV on channel 5, from static and slow ground-motion LOS data. `dwm1000_twr` (DW1000, channel not stated) covers MILUV's custom boards in flight, with tags on the drones' legs. Other systems need their own calibration.
 
 **In practice:** test estimators with more noise and outliers than the simulation produces, and recalibrate the preset with a LOS distance test and a short flight at the target site.
 
@@ -638,3 +698,4 @@ The plugin stamps each message with its update's simulation time, so the harness
 8. A. Martínez-Silva, D. Alejo, L. Merino, F. Caballero, "Radio-based Multi-Robot Odometry and Relative Localization", *IEEE ICRA*, 2026, pp. 17557–17564. https://doi.org/10.1109/ICRA57385.2026.11696767. Data: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/KNKWMJ
 9. J. C. Santamaria-Pedrón, R. Berkvens, C. Reaño, J. J. Pérez-Solano, J. Torres-Sospedra, "Performance Evaluation of UWB in Indoor Environments: CIR and Coverage Analysis", *IEEE SENSORS*, 2026 (to appear). Data: https://doi.org/10.5281/zenodo.21099647
 10. P. Torrico Morón, S. Salimpour, L. Fu, X. Yu, J. Peña Queralta, T. Westerlund, "Benchmarking UWB-Based Infrastructure-Free Positioning and Multi-Robot Relative Localization: Dataset and Characterization", *IEEE Sensors Applications Symposium (SAS)*, 2023. Data: https://github.com/TIERS/uwb-relative-localization-dataset
+11. M. A. Shalaby, S. S. Ahmed, N. Dahdah, C. C. Cossette, J. Le Ny, J. R. Forbes, "MILUV: A Multi-UAV Indoor Localization dataset with UWB and Vision", *IJRR*, vol. 45, no. 11, 2026. Data: https://doi.org/10.25452/figshare.plus.28386041.v1

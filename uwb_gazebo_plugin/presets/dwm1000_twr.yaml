@@ -1,0 +1,94 @@
+# UWBGazeboSystem plugin parameters -- "dwm1000_twr" preset.
+#
+# Calibrated from the flights of the MILUV dataset (Shalaby et al., University
+# of Toronto / McGill; https://doi.org/10.25452/figshare.plus.28386041.v1,
+# CC BY 4.0): custom boards with Qorvo's DWM1000 module, a variant of
+# double-sided TWR, 6 anchors, three quadcopters with two tags each on their
+# legs (below the rotors), Vicon ground truth, about 6.5 x 7 m. Raw ranges
+# (range_raw), not the authors' calibrated ones. Links span 1-9 m, so the
+# long-range shape and the obstacle parameters are lps_tdoa's. See
+# docs/validation.md.
+#
+# Values marked ASSUMPTION aren't measured on this system's data.
+#
+# Load via the setup GUI's "Plugin Parameters" tab (Preset dropdown), or
+# ./setup_simulator.sh --params dwm1000_twr.
+
+uwb_mode: twr
+topic: /uwb_gz_simulator/distances
+ground_truth_topic: /uwb_gz_simulator/distances_ground_truth
+tdoa_topic: /uwb_gz_simulator/tdoa
+tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth
+# Measured: 5.5-5.9 ranges per second per tag-anchor pair with one drone (two
+# tags); 1.2-1.4 with three, where the radios take turns.
+update_rate_hz: 5.8
+
+# Link budget and its long-range shape. ASSUMPTION: from lps_tdoa (links end
+# at 9 m, L < 20 dB, short of where noise growth or dropout start).
+path_loss_exponent: 2.0
+max_link_loss_db: 37.5
+noise_start_loss_db: 23.5
+noise_end_loss_db: 37.5
+dropout_center_loss_db: 35.5
+dropout_width_db: 1.4
+
+# Noise floor: 7.0 cm per link, 92 % of it a field fixed in space (below), so
+# the white part is 7.0 sqrt(0.082) = 2.0 cm, a still tag's short-term noise
+# (ground segments: 1.9-2.2 cm). Chosen on the clear links (the drone behind
+# the tag) from sigma 5, 6, 7 cm and length 0.4, 0.65 m, by the noise
+# distribution (W1 0.82 cm, KS 0.026); robust sd 4.75 against 4.60 cm.
+min_noise_stddev_cm: 7.0
+max_noise_stddev_cm: 50.0
+
+# Dropout floor. ASSUMPTION: from lps_tdoa (MILUV logs successful ranges
+# only, so failed attempts can't be counted).
+min_dropout_probability: 0.02
+
+# Obstacles and materials. ASSUMPTION: from lps_tdoa (MILUV's obstacle runs
+# shift the ranges by less than the spread between flights).
+enable_nlos_dropout: false
+nlos_endpoint_margin_m: 0.02
+nlos_min_loss_db: 3.0
+# Carrier shadow: in flight, links whose line crosses the tag's own drone read
+# long in zones covering 4.5 % of positions per dB of distance loss (22 % at
+# 2 m, 59 % at 4.5 m), by an excess of mean 40 cm, fitted on the links
+# crossing the carrier box (07_shadow_fit.py). ASSUMPTION: MILUV's airframe
+# isn't documented, so its body is the x500's base_link box; and these values
+# for other airframes. The real effect is wider than the box: links on the
+# drone's side that miss it also read long (26 % beyond 30 cm, against 7 %
+# with the drone behind the tag), and the model doesn't reproduce them.
+body_shadow_probability_per_db: 0.045
+body_shadow_mean_cm: 40.0
+enable_material_attenuation: true
+# ASSUMPTION: channel 2 (4 GHz), as lps_tdoa; MILUV doesn't state its channel.
+carrier_frequency_ghz: 4.0
+material_metal_detour_loss_db: 20.0
+enable_dielectric_delay: false
+
+# Outliers: lps_twr's zones (20 % of positions, mean 20 cm), checked on the
+# clear links: tails beyond 23 cm 4.7 % [3.8, 5.8] against 4.2 % real.
+moving_outlier_probability: 0.2
+moving_outlier_mean_cm: 20.0
+moving_outlier_min_speed_mps: 0.002
+
+# Noise field (multipath): 92 % of the noise variance, correlation length
+# 0.65 m, as lps_twr's (0.4 m matches the autocorrelation at 0.3 s, 0.38, but
+# not at 1 s, 0.32: the real one has two scales).
+noise_field_share: 0.918
+noise_field_length_m: 0.65
+
+# Received-power bias: none measured. Within tag-anchor pairs on the clear
+# links, the error doesn't grow with distance (+0.01 cm/dB).
+power_bias_cm_per_db: 0.0
+power_bias_ref_loss_db: 0.0
+
+# Pair offsets: the radios' antenna delays, by least squares over the
+# flights: sd 3.5 cm across the 6 anchors and 2.8 cm across the 6 tags, so
+# 4.5 cm per pair (the sum of both). Drawn once per pair from a uniform with
+# that sd, centred on zero like every preset (a calibrated system). The
+# measured mean, +11.5 cm, comes from the antenna delays; to reproduce it,
+# use bias_min_cm 3.7 and bias_max_cm 19.3.
+gaussian_noise_mean_cm: 0.0
+apply_pair_bias: true
+bias_min_cm: -7.8
+bias_max_cm: 7.8
