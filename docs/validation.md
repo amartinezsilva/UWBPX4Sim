@@ -45,54 +45,41 @@ So each dataset also gets a **demo**: a layout and world reproducing at least on
 
 ### Data preparation
 
-The unit of comparison is the **link**: one tag-anchor pair at a known geometry, with its range errors in time order, their times and, where the data allows, its attempts and successes. In a static experiment a link is one position. In an experiment that moves there is no fixed geometry, so each tag-anchor pair's run is split into **segments of 0.5 m of true distance**, each a link; the time-structure block uses the whole run instead (see Metrics).
+The unit of comparison is the **link**: one tag-anchor pair at a known geometry, with its range errors in time order, their times and, where the data allows, its attempts and successes. In a static experiment a link is one position. In an experiment that moves there is no fixed geometry, so each tag-anchor pair's run is split into **segments of 0.5 m of true distance**, each a link; the short-term noise and the spatial correlation use the whole run instead (see [Metrics](#metrics)).
 
 1. **Ground truth**: the dataset's (motion capture or survey). Nominal distances only where nothing better exists, stated as such.
 2. **Corrupted exchanges**: excluded by a rule stated per dataset (e.g. the DW3000's exchanges reading over 50 cm short), and counted.
 3. **Mean offset**: presets centre pair offsets on zero (a calibrated system), so the real data's documented uncalibrated mean is removed from its errors before comparing.
 4. **Resolution**: where the data's ranges are quantised (e.g. 18.76 mm, 1 cm), the dataset declares that resolution, and the simulated ranges are rounded to it, for the comparison only. Unquantised data (ranges computed from raw timestamps) declares none.
-5. **Gross outliers** (section 3) are excluded from the distribution metrics and reported on their own.
+5. **Gross outliers** ([Metrics](#metrics), #8) are excluded from the distribution metrics and reported on their own.
 6. **Weighting**: every link counts equally (each range weighted by 1 / its link's number of ranges), so links with more ranges don't dominate.
 7. **Simulated replicates**: 20, each with its own seed and offsets (as many as the data has radios, kept fixed across a campaign's positions when the same radios serve them all).
 8. **Times**: every range carries a time, real (the data's timestamps) and simulated (the update's simulation time). Where the data has none, it is reconstructed and stated (TIERS Case I: row order at the nominal 45 Hz). Where the data ranged slowly, short time scales can't be measured (Santamaria-Pedrón et al.: one range per anchor about every 6 s, because the CIR was logged).
 
 ### Metrics
 
-The metrics come in blocks. Every experiment gets the **core** and the **time structure**; static experiments add the **fixed-geometry decomposition**; experiments containing the effect add the **motion** or **NLOS** block.
+Each metric names the model term it tests. Noise means each link's error with its median removed; the total error has the real data's mean offset removed. Gross outliers (#8) are excluded from #1-#7 and #9.
 
-**Core: error distribution** (total error, mean offset removed):
+| # | Metric | Definition | Tests | Applies to |
+| --- | --- | --- | --- | --- |
+| 1 | Noise W1 | Wasserstein-1 distance between real and simulated noise, cm (headline) | Noise level and shape | All |
+| 2 | Total W1 | Wasserstein-1 distance between real and simulated total errors, cm (headline) | Noise and offsets | All |
+| 3 | KS D | Kolmogorov-Smirnov statistic, noise and total (the D value, not a p-value) | Shape, scale-free | All |
+| 4 | p95 | 95th percentile of the absolute total error, cm | Tails | All |
+| 5 | Robust sd | 1.4826 x median absolute deviation of the noise | $`\sigma`$ | All |
+| 6 | Short-term noise | Robust sd of consecutive differences / $`\sqrt{2}`$ | White share of the noise | All |
+| 7 | Tail share | Share beyond 5 x the real robust sd (same threshold for both) | Outliers | All |
+| 8 | Gross share | Share 1 m or more from the link's median (also 3 m or more); with obstacles only 3 m or more is excluded, since 1-3 m errors are real NLOS errors | Failures (not modelled) | All |
+| 9 | Error asymmetry | Quantile skew of the noise, $`(p_{95} + p_5 - 2p_{50})/(p_{95} - p_5)`$: positive when long errors outweigh short ones, as a late first path makes them [12, 13] | NLOS folding, outliers, carrier shadow | All |
+| 10 | Spatial correlation | Correlation of a link's error between ranges whose tag-anchor relative position differs by 0.1, 0.3 and 1 m (±25 %), and the correlation length (where it falls below 1/e) [14] | Noise field | Moving |
+| 11 | Spread between positions | Robust sd of link medians within anchor: the error field sampled at fixed points | Noise field, pair offsets | Static |
+| 12 | Tail share, moving against still | #7 with either end moving, and with both still | Motion gate | Moving |
+| 13 | Error against L | Slope of link median error against $`L = 20\log_{10} d`$ within anchor, cm/dB [6, 15] | Received-power bias | All |
+| 14 | Spread against L | Robust sd per bin of $`L`$ [6] | Noise ramp | Wide range of $`L`$ |
+| 15 | Reception against L | Packet reception ratio per bin of link loss (path and obstacles), from attempts in the data's counters or schedule [16] | Dropout curve | Attempts known |
+| 16 | NLOS shift | Per material, median shift and change of robust sd against the same geometry in LOS, and #15 behind it | Materials, metal, folding | Obstacles |
 
-| Metric | Definition |
-| --- | --- |
-| W1 | Wasserstein-1 (earth mover's) distance between real and simulated errors, cm |
-| KS D | Kolmogorov-Smirnov statistic (the D value, not a p-value: with this many samples any difference is "significant") |
-| JSD | Jensen-Shannon divergence, bits (0-1), from histograms on a common grid of 1 cm bins (or the declared resolution if coarser), with a small constant added to empty bins |
-| Median, 90th and 95th percentile of the absolute error | cm, real and simulated |
-
-Plot: empirical CDF of the error, real against simulated.
-
-**Core: noise** (each link's median removed): W1, KS D, JSD, robust sd (1.4826 x MAD) and plain sd. On quantised data the median absolute deviation is a whole number of steps, so the robust sd and the short-term noise are computed after dithering: uniform noise of +-half a step added to every range, real and simulated alike, with a fixed seed (this adds the step's variance, q^2/12, to both sides). Plot: histogram, over at least +-15 cm, or +-4 robust sd of the real noise where wider.
-
-**Core: error against signal strength**: the slope of each link's median error against L = 20 log10(d), each anchor's mean removed, real against simulated. Plot: binned medians against L.
-
-**Core: reception**: packet reception ratio (PRR) against distance, successes over attempts, with attempts from the data's sequence counters or ranging schedule; "not measured" where the data can't tell. Plot: PRR curve.
-
-**Core: outliers**, measured from each link's median:
-
-| Kind | Threshold | Meaning |
-| --- | --- | --- |
-| Tail | above 5 x the real data's robust noise sd (same threshold for real and simulated) | Excess of the kind the plugin's moving outliers model |
-| Gross | 1 m or more (also reported: 3 m or more) | Failures the plugin doesn't model; excluded from the distribution metrics |
-
-In experiments with obstacles only gross outliers of 3 m or more are excluded, and the 1 m share is still reported: there, errors of 1-3 m are the blocked links' real NLOS error (UTIL's metal box), which the NLOS block measures, not failures.
-
-**Time structure** (every experiment): the **short-term noise** (robust sd of consecutive differences / sqrt 2), and the **autocorrelation** of each link's error at 0.1, 0.3, 1, 3 and 10 s: each range paired with the range closest to that lag later (within +-25 % of it), the link's mean removed, links averaged equally. A lag no link's timing reaches reads "not measured". The **correlation time** is where the autocorrelation falls below 1/e, interpolated linearly in log(lag) between the lags either side ("at most 0.1 s" if already below at the first lag), given only when every shorter lag was measured. In experiments that move, this block uses each tag-anchor pair's whole run, a time series, rather than its distance segments.
-
-**Fixed-geometry decomposition** (static experiments): the robust spread of link medians within anchor, real against simulated: the per-position error, which the plugin doesn't model. In experiments that move the time-structure block takes its place.
-
-**Motion** (experiments that move): per speed band (0-0.1, 0.1-0.3, 0.3-0.6, 0.6-1 and above 1 m/s), the tail share and the noise robust sd, real against simulated, with each range's speed from the recorded path.
-
-**NLOS** (experiments with obstacles): per obstacle and material, the shift of the median and the change of robust sd against the same geometry in LOS, real against simulated, and PRR behind the obstacle.
+On quantised data (a declared resolution), #5 and #6 are computed after dithering: uniform noise of ±half a step added to every range, real and simulated alike, with a fixed seed. In experiments that move, links are 0.5 m segments of true distance (see [Data preparation](#data-preparation)); #6 and #10 use each pair's whole run.
 
 ### Uncertainty and references
 
@@ -733,3 +720,8 @@ The plugin stamps each message with its update's simulation time, so the harness
 9. J. C. Santamaria-Pedrón, R. Berkvens, C. Reaño, J. J. Pérez-Solano, J. Torres-Sospedra, "Performance Evaluation of UWB in Indoor Environments: CIR and Coverage Analysis", *IEEE SENSORS*, 2026 (to appear). Data: https://doi.org/10.5281/zenodo.21099647
 10. P. Torrico Morón, S. Salimpour, L. Fu, X. Yu, J. Peña Queralta, T. Westerlund, "Benchmarking UWB-Based Infrastructure-Free Positioning and Multi-Robot Relative Localization: Dataset and Characterization", *IEEE Sensors Applications Symposium (SAS)*, 2023. Data: https://github.com/TIERS/uwb-relative-localization-dataset
 11. M. A. Shalaby, S. S. Ahmed, N. Dahdah, C. C. Cossette, J. Le Ny, J. R. Forbes, "MILUV: A Multi-UAV Indoor Localization dataset with UWB and Vision", *IJRR*, vol. 45, no. 11, 2026. Data: https://doi.org/10.25452/figshare.plus.28386041.v1
+12. D. Dardari, A. Conti, U. Ferner, A. Giorgetti, M. Z. Win, "Ranging With Ultrawide Bandwidth Signals in Multipath Environments", *Proc. IEEE*, vol. 97, no. 2, pp. 404-426, 2009. https://doi.org/10.1109/JPROC.2008.2008846
+13. B. Alavi, K. Pahlavan, "Modeling of the TOA-based distance measurement error using UWB indoor radio measurements", *IEEE Commun. Lett.*, vol. 10, no. 4, 2006. https://doi.org/10.1109/LCOMM.2006.1613745
+14. M. Gudmundson, "Correlation model for shadow fading in mobile radio systems", *Electron. Lett.*, vol. 27, no. 23, pp. 2145-2146, 1991.
+15. A. F. Molisch et al., "A Comprehensive Standardized Model for Ultrawideband Propagation Channels", *IEEE Trans. Antennas Propag.*, vol. 54, no. 11, pp. 3151-3166, 2006.
+16. M. Zuniga, B. Krishnamachari, "Analyzing the transitional region in low power wireless links", *IEEE SECON*, pp. 517-526, 2004.
