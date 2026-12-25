@@ -4,7 +4,8 @@
 # real Eliko UWB system (TWR hardware) plus the Eliko datasheet -- see
 # "UWBPX4Sim: Ultra-Wideband simulator for multi-robot applications"
 # (Robot Meets Ranging workshop, ICRA 2026), Section II-B and Table II.
-# Measured in LOS: sigma ~ 12 cm and ~zero bias at short range (< 10 m);
+# Measured in LOS: sigma ~ 12 cm and ~zero mean bias at short range (< 10 m),
+# pair offsets +-21 cm (the later replay, tools/calibration/eliko/);
 # ASSUMPTION, from the datasheet: ~75 m maximum range, ~50 cm noise near it. The
 # link-budget parameters below reproduce those points exactly (12 cm up to
 # 15 m, 50 cm at 75 m, 2% dropout up to ~15 m, no measurement beyond 75 m);
@@ -54,8 +55,9 @@ enable_nlos_dropout: true
 # Obstacles. ASSUMPTION: from lps_tdoa (no Eliko NLOS calibration).
 nlos_endpoint_margin_m: 0.02
 nlos_min_loss_db: 3.0
-# Carrier shadow (tags shadowed by their vehicle's body): off, not measured on
-# this system.
+# Carrier shadow (tags shadowed by their vehicle's body): off. No sign of it in
+# experiment1_gt_v2 (tags under the M210, lines mostly downward:
+# tools/calibration/eliko/01_check.py).
 body_shadow_probability_per_db: 0.0
 body_shadow_mean_cm: 0.0
 
@@ -68,8 +70,12 @@ carrier_frequency_ghz: 4.0
 material_metal_detour_loss_db: 20.0
 enable_dielectric_delay: false
 
-# Mean and persistent bias: ~zero in the measured LOS data.
+# Mean: ~zero in the measured LOS data. Pair offsets: from the replay of the
+# run experiment1_gt_v2 (4 anchors, 2 tags; tools/calibration/eliko/): the 8
+# pair medians spread by sd 12.2 cm and split into one offset per anchor and
+# one per tag (2.4 cm left over), so they are the radios'. A uniform range of
+# that sd, centred on zero: +-sqrt(3) x 12.2 = +-21 cm.
 gaussian_noise_mean_cm: 0.0
-apply_pair_bias: false
-bias_min_cm: -27.0
-bias_max_cm: 20.0
+apply_pair_bias: true
+bias_min_cm: -21.0
+bias_max_cm: 21.0

@@ -121,7 +121,7 @@ At least one experiment per dataset, run end to end and shipped for users:
 
 - `dws1000_twr`, `dwm3000evb_twr` and `dwm1001dev_twr` follow this protocol (`plugin_replay/compare.py` and `protocol.py`), with real-against-real references (`dws1000_twr` and `dwm3000evb_twr`: noise only); `lps_twr` too, on its held-out flights. Still missing: held-out checks for the static presets, and the end-to-end demos.
 - `lps_tdoa` follows it on UTIL's static tests and flights (`tools/calibration/lps_tdoa/`); its second installation (Pfeiffer et al.'s TDoA flights, Figure 7) still comes from the earlier evaluation.
-- `eliko_twr` has no replay comparison.
+- `eliko_twr` follows it on the Eliko run (`tools/calibration/eliko/`), without a real-against-real reference for the pooled data; its ground truth is LiDAR localisation, so the run's first part (UAV on the ground) is the main target.
 - Demos: three exist; the Valencia and TIERS ones are to make; no equivalence test has been run yet.
 
 
@@ -142,7 +142,41 @@ Calibrated from the Eliko dataset [8]: two anchors on a UGV ranging to two tags 
 | 2 / 1 | -0.04 | 9.00 | 8.84 |
 | 2 / 2 | -6.83 | 10.93 | 12.78 |
 
-The spread is just under 12 cm while moving and the mean error averages -1.9 cm, so the preset uses $`\sigma`$ = 12 cm and no bias; individual pairs are offset by up to about 10 cm, which it doesn't reproduce. Beyond the data's 10 m, it follows Eliko's documentation as used in [7] (*Assumption*): noise rising to 50 cm at 75 m, dropout from 2 % at 10 m to 90 % at 70 m, and no measurement beyond 75 m ([Figure 1](measurement_model.md#noise-standard-deviation-and-dropout-probability)). The dataset has no NLOS data, so obstacles use `lps_tdoa`'s material values (*Assumption*): treat Eliko NLOS results as uncalibrated.
+The spread is just under 12 cm while moving and the mean error averages -1.9 cm, so the preset uses $`\sigma`$ = 12 cm and no mean bias. Beyond the data's 10 m, it follows Eliko's documentation as used in [7] (*Assumption*): noise rising to 50 cm at 75 m, dropout from 2 % at 10 m to 90 % at 70 m, and no measurement beyond 75 m ([Figure 1](measurement_model.md#noise-standard-deviation-and-dropout-probability)). The dataset has no NLOS data, so obstacles use `lps_tdoa`'s material values (*Assumption*): treat Eliko NLOS results as uncalibrated.
+
+#### Replay of the full run
+
+The dataset's run `experiment1_gt_v2` [8] has all four anchors on the UGV and both tags on the UAV, for about 3 min: the UAV on the ground while the UGV drives (0-55 s), then flying up to 5 m. It was replayed through the plugin and compared with the protocol in [Method](#method); the scripts are in [`tools/calibration/eliko/`](../tools/calibration/eliko/). Two limits of the data shape the comparison:
+
+- **Ground truth.** Both robots are located by LiDAR localisation (DLL), not motion capture. In flight, all eight pairs drift together by up to ±20 cm (medians over 5 s): an error in the robots' relative position, which moves every pair alike since the anchors are close together for the range. The main target is therefore the first part, with the UAV still. The flight is shown as is and with that shared error removed (the median over all pairs within ±2.5 s, from real and simulated ranges alike).
+- **Driver gaps.** No ranges between 55 and 95 s, and only four of the eight pairs between 125 and 165 s. They aren't the radio's dropouts, so packet reception isn't compared, and simulated ranges are sampled at the real ranges' times.
+
+| Parameter | Value | Origin |
+| --- | --- | --- |
+| `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | true, -21, 21 | The eight pair medians spread by sd 12.2 cm and split into one offset per anchor (-15 to -9 cm) and one per tag (±11 cm), with 2.4 cm left over: the radios' offsets, not the ground truth's, whose error is shared by every pair. A uniform range of that sd, centred on zero |
+| `update_rate_hz` | 10 | Eliko's documentation [3]; this run reports 2-3.5 Hz per pair (4 anchors, 2 tags) |
+| `min_noise_stddev_cm` | 12 | [7], unchanged |
+| Noise field, outliers, carrier shadow | off | No evidence on this data (below) |
+
+Results (real; simulated median and 5-95 % range over 20 replicates; real against real, each link's first half in time against its second, in brackets):
+
+| Metric | Ground: real | Ground: simulated | Flight, shared error removed: real | Flight, shared error removed: simulated |
+| --- | ---: | ---: | ---: | ---: |
+| Total W1 (cm) | (2.82) | 7.29 [3.47, 10.54] | (3.21) | 6.00 [3.17, 10.22] |
+| Noise W1 (cm) | (2.29) | 1.46 [1.14, 1.94] | (2.68) | 1.13 [0.96, 1.33] |
+| Noise KS | (0.095) | 0.070 [0.053, 0.093] | (0.083) | 0.032 [0.022, 0.039] |
+| p95 \|e\| (cm) | 44.0 | 33.3 | 43.8 | 32.7 |
+| Noise robust sd (cm) | 5.75 | 8.18 | 8.36 | 9.06 |
+| Short-term noise (cm) | 8.32 | 11.66 | 8.59 | 11.93 |
+| Autocorrelation at 0.3 s / 1 s | 0.20 / 0.20 | 0.0 / 0.0 | 0.54 / 0.22 | 0.0 / 0.0 |
+| Tails | 3.9 % | 1.6 % | 1.0 % | 0.05 % |
+| Spread between positions (cm) | 11.1 | 8.3 | 16.8 | 7.6 |
+| Error against L (cm/dB) | +1.63 | -0.05 | -1.71 | +0.09 |
+
+- The noise distribution matches within the real data's own variation (noise W1 below the real-against-real value) in both parts; the total error, which adds the pair offsets, is wider in the real data (p95 44 against 33 cm).
+- The real errors are correlated in time and the simulated ones aren't. A noise field reproduces it (share 0.75, length 0.65 m: autocorrelation 0.50-0.55 at 0.3 s, short-term noise 7.7-7.9 cm), but every setting tried (share 0.5-0.9, length 0.3-1.5 m) loses noise W1, and the correlation is clear only in flight, where the ground truth's own error is slow too. Not adopted: the data can't separate the radio's correlation from the ground truth's.
+- No received-power bias: the slope within anchor changes sign between ground and flight (+1.6 against -3.0 cm/dB with the shared error kept).
+- No carrier shadow: links with the UAV's centre in front of the tag read long less often (3.0 %) than with it behind (7.8 %). The tags hang under the M210 and the lines to the anchors mostly point down, away from the body.
 
 ### Loco Positioning TDOA preset (`lps_tdoa`)
 

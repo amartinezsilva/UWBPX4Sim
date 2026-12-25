@@ -1,0 +1,23 @@
+# Eliko (Martínez-Silva et al.)
+
+Scripts for the Eliko run `experiment1_gt_v2` of the dataset published with "Radio-based Multi-Robot Odometry and Relative Localization" (ICRA 2026; [Harvard Dataverse](https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/KNKWMJ), CC BY-SA 4.0): a UGV (ARCO) with 4 Eliko KIO anchors and a DJI Matrice 210 with 2 tags, both moving, for about 3 min, with LiDAR localisation (DLL) of both robots as ground truth. The run is the ROS 2 bag inside `mr_radio_dataset.tar.gz` (MD5 0f6512ecd2547814208b914ceebec6c6). The loader is [`dataset.py`](dataset.py); its docstring lists the topics, the antennas' positions and the conventions.
+
+| Script | What it does |
+| --- | --- |
+| `01_check.py` | Data check before any replay: rates per pair, ground-truth rates and gaps, flight phases, ground-truth lag, errors by phase and pair, slope against L within pair, offsets split into anchor and tag terms, bodies on the line (UAV and UGV). Output: `build/01_check.txt` |
+| `02_replay.py PRESET [--as NAME] [--set KEY=VALUE ...]` | Replays the run through the plugin: each anchor and tag on its own map-frame path (DLL pose and arm), the tag with the UAV's attitude, one offset per tag-anchor pair and one room per replicate, 20 replicates. `--set` overrides a preset value, or sets one other presets use (for fitting). Output: `build/replay_<NAME>/` |
+| `03_compare.py NAME` | The standard comparison in 0.5 m segments, with the simulated ranges sampled at the real ones' times; environments ground (UAV on the ground, first 55 s), flight, and flight with the error shared by all pairs removed. Output: `build/replay_<NAME>/compare.txt`, `eliko.png`, `eliko_flight_shared.png` |
+
+The scripts run inside the container (ROS 2 Jazzy with `eliko_messages` built), with the bag copied to `/home/jazzy/datasets/eliko_uwb/experiment1_gt_v2`. The first run of any script reads the bag into `build/cache.npz`.
+
+## Decisions and findings
+
+- **The original preset** came from two anchors and two tags of this dataset ([validation](../../../docs/validation.md#eliko-twr-preset-eliko_twr), Table I of the workshop paper). This replay uses all four anchors and both tags, over the whole run.
+- **Ground truth is the main limit.** DLL reports no covariance. In flight, all eight pairs drift together (medians over 5 s move by ±20 cm, sd 10.7 cm): an error in the robots' relative position, which moves every pair alike since the anchors are close together for the 1-11 m range. So the run's first part, with the UAV on the ground while the UGV drives (0-55 s), is the main target; the flight is a secondary check, also shown with the shared error removed. A map-scale term and a relative-position term together explain little of it (robust sd 18.6 → 16.1 cm).
+- **Driver gaps** (the driver was unreliable): no ranges between 55 and 95 s, only four of the eight pairs between 125 and 165 s, tag 0x001397 silent after 37.5 s of the first part. Not the radio's dropouts: packet reception isn't compared.
+- **Timing and layout.** Lag between ranges and ground truth: +0.05 s, not corrected. The antennas' positions from mr-radio-localization's `params_dataset.yaml` fit best: swapping or mirroring the tags widens the errors by 4-9 cm.
+- **Rates.** 1.2-2.7 Hz per pair over the run, about 3.5 Hz in the first part. The preset keeps Eliko's documented 10 Hz.
+- **Offsets.** Pair medians spread by sd 12.2 cm and split into one offset per anchor (-15 to -9 cm) and one per tag (±11 cm), with 2.4 cm left over: the radios'. `eliko_twr` now applies pair offsets of ±21 cm (the uniform range of that sd); before, they were off, with a range of -27/+20 cm. On the replay, ±15, ±21 and ±27 cm differ by less than the replicates' spread.
+- **Noise.** Short-term noise 7-8 cm per pair, flying or not. The noise distribution matches `eliko_twr` (σ 12 cm, white) within the real data's own variation. The real errors are correlated in time (autocorrelation at 0.3 s: 0.20 on the ground, 0.54 in flight with the shared error removed). A noise-field grid (share 0.5 / 0.75 / 0.9, length 0.3 / 0.65 / 1.5 m) reproduces it at share 0.75, length 0.65 m, but every setting loses noise W1, and the correlation is clear only where the ground truth's own error is slow. Not adopted (agreed 2026-12-25).
+- **No received-power bias:** within pair, about -2 cm/dB in flight in all eight pairs, but +1.6 cm/dB on the ground: not the radio's.
+- **No carrier shadow:** with the UAV's centre in front of the tag, 3.0 % of flying ranges read more than 30 cm long, against 7.8 % with it behind. The tags hang under the M210 and the lines to the anchors mostly point down, away from the body. The UGV's side shows the same (2.0 against 6.9 %).
