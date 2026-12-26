@@ -182,7 +182,7 @@ Calibrated on the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [
 | Link budget and long-range shape | as `eliko_twr` | *Assumption:* UTIL's data covers 0.5-6.5 m only |
 | `enable_dielectric_delay` | `false` | Over-predicted the static NLOS shifts |
 | `enable_nlos_dropout` | `false` | Blocked links keep 78-99 % of their sample rate in flight |
-| `moving_outlier_probability`, `moving_outlier_mean_cm` | 0.05, 25 | Fitted on the flights; zones fixed in space (rechecked with the noise field: unchanged) |
+| `outlier_probability`, `outlier_mean_cm` | 0.05, 25 | Fitted on the flights; zones fixed in space (rechecked with the noise field: unchanged) |
 
 The preset was fitted with earlier scripts that weren't kept; which flights were held out then isn't recorded, so the LOS results below count as in-sample. In short:
 
@@ -355,7 +355,7 @@ Pfeiffer et al.'s TDoA flights [2] (a Crazyflie with the same hardware, in anoth
 | Parameter | Value |
 | --- | --- |
 | `min_noise_stddev_cm` | 8.9 |
-| `moving_outlier_probability`, `moving_outlier_mean_cm` | 0.45, 22.7 |
+| `outlier_probability`, `outlier_mean_cm` | 0.45, 22.7 |
 | `power_bias_cm_per_db` | 1.27 |
 | `bias_min_cm`, `bias_max_cm` | -14.0, 14.0 |
 | `update_rate_hz` | 5 |
@@ -377,7 +377,7 @@ Calibrated from the TWR flights of Pfeiffer et al.'s dataset [2]: a Crazyflie 2.
 | `update_rate_hz` | 30 | Measured ranges per second per anchor |
 | `min_noise_stddev_cm` | 7.5 | Field and white parts together: the white part, $`7.5\sqrt{0.12}`$ = 2.6 cm, is the short-term noise (TIERS's DWM1001-DEV: 2.4-2.5 cm) |
 | `noise_field_share`, `noise_field_length_m` | 0.88, 0.65 | Share: fitted on the noise against speed, close to the measured slow share (0.80-0.88); length: correlation of cell means between flights (0.58-0.75 m; TIERS 0.62-0.75 m) |
-| `moving_outlier_probability`, `moving_outlier_mean_cm` | 0.2, 20 | Zones fixed in space; fitted on the tails, with the noise floor fixed |
+| `outlier_probability`, `outlier_mean_cm` | 0.2, 20 | Zones fixed in space; fitted on the tails, with the noise floor fixed |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.99, 16.6 | Fitted jointly with the noise and anchor offsets; $`L_P`$ is the flights' mean loss (6.8 m) |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -12.0, 12.0 | The 8 anchors' offsets: 6.9 cm sd, mean (-22.5 cm) removed |
 | Long-range shape, dropout floor, obstacles, materials | as `lps_tdoa` | *Assumption:* not covered by these flights |
@@ -407,12 +407,12 @@ All 12 flights were replayed through the plugin with the tag following each flig
 - **The error distribution is reproduced on held-out flights:** the CDFs almost coincide (W1 1.66 cm, JSD 0.009), with a close 95th percentile (33.8 cm real, 30.3 cm simulated); the remaining difference is larger than between two real flights of the same trajectory (W1 0.33 cm).
 - **The received-power bias matches UTIL's:** 0.99 cm/dB fitted here, 0.98 on UTIL, on the same radio; within each anchor, +0.74 (held-out) and +1.02 cm/dB (fitting) real against +0.86 and +1.00 simulated (the field adds its own slope to each anchor, so the measured slope scatters around the 0.99 set).
 - **The error's structure in time is reproduced by the [noise field](measurement_model.md#noise-field).** In flight the real error drifts: its autocorrelation is 0.79 at 0.1 s and 0.35 at 1 s (correlation time 0.93 s), and consecutive ranges differ by only 2.7 cm. The correlation decays with distance travelled, not with time, and the error at a place repeats between flights (correlation of cell means +0.89 to +0.92), so it's an error fixed in space that the tag sweeps through. With 88 % of the noise in the field, the plugin gets 0.79 and 0.34 (correlation time 0.90 s), and 3.2 cm between consecutive ranges.
-- **The noise grows with speed, in reality and in the simulation:** robust sd 3.4 cm hovering rising to 8.1 cm above 1 m/s real, against 4.3 and 7.3 cm simulated. A hovering tag sees only the white part and the field's small local variation; a fast one sweeps the field within each 0.5 m segment. The same holds for the tails (1.6 → 4.8 % real, 1.1 → 3.9 % simulated), because the outliers sit in zones fixed in space ([Moving outliers](measurement_model.md#moving-outliers)): Pfeiffer's long readings come in runs (45 % in runs of 10 or more) and their rate per cell repeats between flights (+0.87).
+- **The noise grows with speed, in reality and in the simulation:** robust sd 3.4 cm hovering rising to 8.1 cm above 1 m/s real, against 4.3 and 7.3 cm simulated. A hovering tag sees only the white part and the field's small local variation; a fast one sweeps the field within each 0.5 m segment. The same holds for the tails (1.6 → 4.8 % real, 1.1 → 3.9 % simulated), because the outliers sit in zones fixed in space ([Outlier zones](measurement_model.md#outlier-zones)): Pfeiffer's long readings come in runs (45 % in runs of 10 or more) and their rate per cell repeats between flights (+0.87).
 - **The spread between positions is reproduced** (6.2 cm simulated against 6.9 cm real): the field gives each place its own error.
 - **Before the noise field** (`noise_field_share: 0`, noise 8.3 cm, outliers 0.35 and 14.7 cm, all independent at each range), the total error matched as well (W1 1.74 cm), but the same spread appeared as 11 cm from range to range, with no correlation, no dependence on speed (10.3 cm at every speed) and 2.4 cm spread between positions; noise W1 was 2.97 cm. The total metrics tie between the two, and every noise and structure metric improves.
 - **TWR reads short:** anchor offsets average -22.5 cm and repeat between flights (correlation 0.99). Like every preset, `lps_twr` removes this mean and keeps the spread. TDOA cancels a common offset, which is why UTIL needed none.
 
-**Earlier evaluation** (November, W1 only, the offsets' mean in place; *raw* compares the errors as they are, *centred* first removes each anchor's median): W1 was 3.86 cm raw and 0.96 cm centred on the held-out flights, against 1.06 cm raw between two real flights of the same trajectory, and **with measured anchor offsets** (`bias_cm`, from the training flights) W1 raw dropped to 2.44 cm, halving the error per anchor. Outliers beyond 30 cm from each anchor's offset were then found as frequent hovering (4.1 %) as moving, and rare on the ground (0.6 %), which set the 2 mm/s threshold (see [Moving outliers](measurement_model.md#moving-outliers)); measured from each 0.5 m segment's median instead, as above, the tails do grow with speed.
+**Earlier evaluation** (November, W1 only, the offsets' mean in place; *raw* compares the errors as they are, *centred* first removes each anchor's median): W1 was 3.86 cm raw and 0.96 cm centred on the held-out flights, against 1.06 cm raw between two real flights of the same trajectory, and **with measured anchor offsets** (`bias_cm`, from the training flights) W1 raw dropped to 2.44 cm, halving the error per anchor. Outliers beyond 30 cm from each anchor's offset were then found as frequent hovering (4.1 %) as moving, and rare on the ground (0.6 %) (see [Outlier zones](measurement_model.md#outlier-zones)); measured from each 0.5 m segment's median instead, as above, the tails do grow with speed.
 
 **Alternatives considered.** Pfeiffer et al.'s mixture model (see [TWR measurement](measurement_model.md#twr-measurement)) doesn't fit these flights as published (W1 raw 35 cm): it's centred at +10 cm while the ranges read 19.5 cm short. Refitted, it performs like ours without anchor offsets, and only the per-anchor offsets reproduce the noise around each anchor (W1 centred 1.40 against 2.38 cm). A gamma-shaped excess, noise growing with distance, and a per-anchor spread of noise levels didn't improve the held-out fit, so none was added.
 
@@ -532,7 +532,7 @@ Calibrated from Morón et al.'s dataset [10]: Qorvo DWM1001-DEV boards (DW1000, 
 
 - **Offsets: only their spread.** Each radio reads +9 to +24 cm long at 2 m (Case III), from the firmware's fixed antenna delays, so pairs read +29 cm long on average. As in every preset, the offsets are centred on zero and only their spread is kept.
 - **Motion doesn't add noise.** While moving, the noise from one range to the next is 2.5-3.0 cm, the same as standing still; the larger spread along a path changes slowly with position and orientation.
-- **Outliers aren't tied to speed.** About 2 % of ranges read over 30 cm long in Cases II and IV, just as often with the pair standing still, but only with something moving nearby: most likely bodies blocking the line of sight. The plugin's moving outliers follow speed, so they're off.
+- **Outliers aren't tied to speed.** About 2 % of ranges read over 30 cm long in Cases II and IV, just as often with the pair standing still, but only with something moving nearby: most likely bodies blocking the line of sight. The plugin's outlier zones aren't tied to what moves nearby, so they're off.
 
 | Parameter | Value | Origin |
 | --- | --- | --- |
@@ -544,7 +544,7 @@ Calibrated from Morón et al.'s dataset [10]: Qorvo DWM1001-DEV boards (DW1000, 
 | `dropout_center_loss_db`, `dropout_width_db` | 29.7, 2.14 | *Assumption:* `dws1000_twr`'s curve (same chip and channel), moved so its blackout lands at `max_link_loss_db`. Failed attempts aren't logged beyond 10 m |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 1.0, 6.0 | Case I +1.03 (one pair, 1-16 m), Case III +0.94 (eight radios) |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -13.9, 13.9 | Pair offsets: 8.0 cm sd, mean (+29 cm) removed |
-| `moving_outlier_probability` | 0 | Outliers don't follow speed (Cases II, IV) |
+| `outlier_probability` | 0 | Outliers don't follow speed (Cases II, IV) |
 | `update_rate_hz` | 10 | *Assumption:* the default; the data ranges at 7-45 Hz per pair |
 | Obstacles, materials | as `lps_tdoa` at 6.5 GHz | *Assumption:* no NLOS in the data |
 
@@ -590,7 +590,7 @@ Calibrated from the flights of the MILUV dataset [11]: custom boards with Qorvo'
 | `update_rate_hz` | 5.8 | Ranges per second per tag-anchor pair with one drone (5.5-5.9); 1.2-1.4 with three, where the radios take turns |
 | `min_noise_stddev_cm` | 7.0 | Field and white parts together: the white part, $`7.0\sqrt{0.082}`$ = 2.0 cm, is a still tag's short-term noise. Chosen on the clear links from 5, 6 and 7 cm with lengths 0.4 and 0.65 m, by the noise distribution |
 | `noise_field_share`, `noise_field_length_m` | 0.918, 0.65 | Share: from the white part above; length: as `lps_twr`'s (0.4 m matches the autocorrelation at 0.3 s but not at 1 s) |
-| `moving_outlier_probability`, `moving_outlier_mean_cm` | 0.2, 20 | As `lps_twr`'s; checked on the clear links (tails) |
+| `outlier_probability`, `outlier_mean_cm` | 0.2, 20 | As `lps_twr`'s; checked on the clear links (tails) |
 | `body_shadow_probability_per_db`, `body_shadow_mean_cm` | 0.045, 40 | Fitted on the flying links whose line crosses the carrier box: the clear errors plus the term's excess against the real errors, per distance bin (`07_shadow_fit.py`). *Assumption:* the box is the x500's `base_link` (0.35 x 0.35 x 0.05 m), centred on the drone, since the IFO-S's isn't documented; and the values for other airframes |
 | `body_shadow_min_speed_mps` | 0.002 | Only while an end moves: 1.7 % long on the ground against 37 % in flight (lines through the drone). Counts a hovering SITL drone (0.002-0.041 m/s) as moving and a parked one as still |
 | `power_bias_cm_per_db` | 0 | No slope with distance within pairs on the clear links |

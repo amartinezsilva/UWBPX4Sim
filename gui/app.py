@@ -228,8 +228,8 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
         ]),
         ("Additive noise mean and persistent bias.", [
             ("gaussian_noise_mean_cm", 0.0),
-            ("moving_outlier_probability", 0.0),
-            ("moving_outlier_mean_cm", 30.0),
+            ("outlier_probability", 0.0),
+            ("outlier_mean_cm", 30.0),
             ("noise_field_share", 0.0),
             ("noise_field_length_m", 0.5),
             ("apply_pair_bias", False),

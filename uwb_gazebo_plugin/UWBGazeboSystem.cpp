@@ -409,11 +409,11 @@ void UWBGazeboSystem::ValidateAndNormalizeParameters()
   clampNonNegative(this->dropoutCenterLossDb_, "dropout_center_loss_db");
   clampNonNegative(this->nlosMinLossDb_, "nlos_min_loss_db");
   clampNonNegative(this->metalDetourLossDb_, "material_metal_detour_loss_db");
-  clampNonNegative(this->movingOutlierProbability_, "moving_outlier_probability");
-  clampNonNegative(this->movingOutlierMeanCm_, "moving_outlier_mean_cm");
-  this->movingOutlierProbability_ = std::min(this->movingOutlierProbability_, 1.0);
-  if (this->movingOutlierProbability_ > 0.0)
-    zoneLevel(this->movingOutlierProbability_, this->outlierZoneLevel_, this->outlierZoneMeanExcursion_);
+  clampNonNegative(this->outlierProbability_, "outlier_probability");
+  clampNonNegative(this->outlierMeanCm_, "outlier_mean_cm");
+  this->outlierProbability_ = std::min(this->outlierProbability_, 1.0);
+  if (this->outlierProbability_ > 0.0)
+    zoneLevel(this->outlierProbability_, this->outlierZoneLevel_, this->outlierZoneMeanExcursion_);
   clampNonNegative(this->bodyShadowProbabilityPerDb_, "body_shadow_probability_per_db");
   clampNonNegative(this->bodyShadowMeanCm_, "body_shadow_mean_cm");
   clampNonNegative(this->bodyShadowMinSpeedMps_, "body_shadow_min_speed_mps");
@@ -536,8 +536,8 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readDouble("dropout_width_db", this->dropoutWidthDb_);
 
   readBool("enable_nlos_dropout", this->enableNlosDropout_);
-  readDouble("moving_outlier_probability", this->movingOutlierProbability_);
-  readDouble("moving_outlier_mean_cm", this->movingOutlierMeanCm_);
+  readDouble("outlier_probability", this->outlierProbability_);
+  readDouble("outlier_mean_cm", this->outlierMeanCm_);
   readDouble("noise_field_share", this->noiseFieldShare_);
   readDouble("noise_field_length_m", this->noiseFieldLengthM_);
   readDouble("nlos_endpoint_margin_m", this->nlosEndpointMarginM_);
@@ -728,8 +728,8 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
         << ", body_shadow=[p_per_db=" << this->bodyShadowProbabilityPerDb_
         << ", mean_cm=" << this->bodyShadowMeanCm_
         << ", min_speed_mps=" << this->bodyShadowMinSpeedMps_ << "]"
-        << ", moving_outlier=[p=" << this->movingOutlierProbability_
-        << ", mean_cm=" << this->movingOutlierMeanCm_ << "]"
+        << ", outlier=[p=" << this->outlierProbability_
+        << ", mean_cm=" << this->outlierMeanCm_ << "]"
         << ", noise_field=[share=" << this->noiseFieldShare_
         << ", length_m=" << this->noiseFieldLengthM_
         << ", seed=" << this->noiseFieldSeed_ << "]"
@@ -1719,14 +1719,14 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		// Late readings in zones fixed in space (seen in flight in UTIL's and
 		// Pfeiffer's data: they come in runs and repeat at the same place):
 		// where the link's second unit field exceeds its 1 - p_o quantile, the
-		// excursion, scaled to mean moving_outlier_mean_cm. Moving or not: a
+		// excursion, scaled to mean outlier_mean_cm. Moving or not: a
 		// still end in a zone reads long all the time, like an offset.
-		if (this->movingOutlierProbability_ > 0.0)
+		if (this->outlierProbability_ > 0.0)
 		{
 			const double excursion =
 				noiseFieldValue(_key + "/outlier", _tagPos, _anchorPos) - this->outlierZoneLevel_;
 			if (excursion > 0.0)
-				noiseCm += this->movingOutlierMeanCm_ * excursion / this->outlierZoneMeanExcursion_;
+				noiseCm += this->outlierMeanCm_ * excursion / this->outlierZoneMeanExcursion_;
 		}
 		// Carrier shadow (seen on MILUV: tags under a drone's body read long,
 		// in runs, more often on longer links): where the line crosses a

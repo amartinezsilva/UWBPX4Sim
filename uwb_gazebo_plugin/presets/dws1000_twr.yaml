@@ -68,9 +68,9 @@ carrier_frequency_ghz: 6.5
 material_metal_detour_loss_db: 20.0
 enable_dielectric_delay: false
 
-# ASSUMPTION: none (static data only: no moving outliers measured).
-moving_outlier_probability: 0.0
-moving_outlier_mean_cm: 25.0
+# ASSUMPTION: none (static data only: outlier zones not measured).
+outlier_probability: 0.0
+outlier_mean_cm: 25.0
 
 # Received-power bias (05_bias_offsets.py): none. Each link's median error
 # doesn't follow the loss within an anchor (lab -0.15, corridor +0.02 cm/dB,

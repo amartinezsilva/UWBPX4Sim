@@ -72,8 +72,8 @@ enable_dielectric_delay: false
 
 # Outliers: lps_twr's zones (20 % of positions, mean 20 cm), checked on the
 # clear links: tails beyond 23 cm 4.7 % [3.8, 5.8] against 4.2 % real.
-moving_outlier_probability: 0.2
-moving_outlier_mean_cm: 20.0
+outlier_probability: 0.2
+outlier_mean_cm: 20.0
 
 # Noise field (multipath): 92 % of the noise variance, correlation length
 # 0.65 m, as lps_twr's (0.4 m matches the autocorrelation at 0.3 s, 0.38, but

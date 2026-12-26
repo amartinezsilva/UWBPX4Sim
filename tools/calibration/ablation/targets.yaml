@@ -10,8 +10,8 @@ noise_field:
   jobs: [pfeiffer, util-static, util-flights, miluv, miluv-lps_twr]
   metrics: [noise W1, noise KS, "corr ", correlation length m, short-term noise, spread between positions]
 
-moving_outliers:
-  variant: no_moving_outliers
+outlier_zones:
+  variant: no_outlier_zones
   jobs: [pfeiffer, util-flights, miluv, miluv-lps_twr]
   metrics: [tail %, tail % moving, tail % still, asymmetry, p95 |e|, noise W1]
 

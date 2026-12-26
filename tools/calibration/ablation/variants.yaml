@@ -10,8 +10,8 @@ no_noise_field:
   set: {noise_field_share: 0.0}
 
 # Outliers.
-no_moving_outliers:
-  set: {moving_outlier_probability: 0.0}
+no_outlier_zones:
+  set: {outlier_probability: 0.0}
 no_carrier_shadow:
   set: {body_shadow_probability_per_db: 0.0}
 

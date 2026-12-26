@@ -59,8 +59,8 @@ enable_dielectric_delay: false
 # by an excess of mean 20 cm (they come in runs and repeat in place: the
 # long rate per cell repeats between flights, +0.87). Also while hovering
 # (4.1% beyond 30 cm hovering, 0.6% on the ground).
-moving_outlier_probability: 0.2
-moving_outlier_mean_cm: 20.0
+outlier_probability: 0.2
+outlier_mean_cm: 20.0
 
 # Noise field (multipath): 88 % of the noise variance is fixed in space per
 # link, correlation length 0.65 m (exponential fit to the correlation of cell

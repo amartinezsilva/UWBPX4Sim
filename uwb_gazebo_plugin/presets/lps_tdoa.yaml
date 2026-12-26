@@ -63,8 +63,8 @@ enable_nlos_dropout: false
 # +0.55). A still tag in a zone reads long all the time, which a static test
 # sees as its link's offset, not as outliers: UTIL's static tests show about
 # 0 % outliers, and its static results are the same with or without zones.
-moving_outlier_probability: 0.05
-moving_outlier_mean_cm: 25.0
+outlier_probability: 0.05
+outlier_mean_cm: 25.0
 
 # Noise field (multipath): 66 % of the noise variance is fixed in space per
 # link, correlation length 0.65 m (as lps_twr's, from Pfeiffer's and TIERS's

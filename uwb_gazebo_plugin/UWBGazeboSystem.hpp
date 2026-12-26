@@ -156,11 +156,11 @@ private:
   bool enableNlosDropout_{true};
   // Outlier zones: each leg reads long over this share of positions, by an
   // excess of this mean (close to exponential). 0 disables it.
-  double movingOutlierProbability_{0.0};
-  double movingOutlierMeanCm_{30.0};
+  double outlierProbability_{0.0};
+  double outlierMeanCm_{30.0};
   // The outliers' zones: where a link's second unit field exceeds this level
   // (its 1 - p_o quantile), and the mean excursion above it there, so that
-  // the excess has mean moving_outlier_mean_cm. Set in validation.
+  // the excess has mean outlier_mean_cm. Set in validation.
   double outlierZoneLevel_{0.0};
   double outlierZoneMeanExcursion_{1.0};
   // Share of the noise variance that is a spatial field per link (multipath:

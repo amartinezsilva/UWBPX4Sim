@@ -22,7 +22,7 @@ Reception isn't measured (the log holds received values only).
 Real-against-real reference: each flight's first half against its second
 half. Mean offset: the real data's mean of the LOS links' medians minus the
 simulated one, computed here and removed from the real errors. Resolution:
-one DW1000 tick. In-sample: the moving outliers were fitted on UTIL's
+one DW1000 tick. In-sample: the outlier zones were fitted on UTIL's
 flights (which ones wasn't recorded); the obstacles' materials on the static
 tests, so the NLOS flights test them out of sample.
 

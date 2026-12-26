@@ -16,7 +16,7 @@ Parameters are introduced below as `code` next to the symbol they set; all of th
 - [Noise, dropout and bias](#noise-dropout-and-bias)
   - [Noise standard deviation and dropout probability](#noise-standard-deviation-and-dropout-probability)
   - [Noise field](#noise-field)
-  - [Moving outliers](#moving-outliers)
+  - [Outlier zones](#outlier-zones)
   - [Carrier shadow](#carrier-shadow)
   - [Deterministic bias](#deterministic-bias)
 - [TWR measurement](#twr-measurement)
@@ -121,12 +121,12 @@ n = \mu + \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qq
 - $`g_{jt}`$ is a unit-variance random field, one per link (anchor $`j`$, tag $`t`$), over $`\mathbf{x}`$, the tag's and the anchor's positions stacked. With a fixed anchor it varies with the tag's position only. $`\ell_g`$ = `noise_field_length_m`.
 - It's drawn once per link (64 random Fourier features) from `noise_field_seed` and the link's name, separately from the rest of the noise. By default it follows `random_seed`, so a new seed is a new room, or the same room with things moved; set `noise_field_seed` to keep one room across runs with fresh noise. The field is a statistical model of multipath, not a ray-traced one: it doesn't know where the walls are, and it doesn't reproduce a dataset's actual error map.
 - The total spread is unchanged, but the noise becomes correlated in motion, changes faster on a faster tag, and is smaller around a still tag's offset (only the white part remains, around a constant $`\sigma\sqrt{f}\,g`$).
-- Folding in NLOS and the moving outliers act as before.
+- Folding in NLOS and the outlier zones act as before.
 - Off by default ($`f = 0`$, which leaves the noise draw unchanged).
 
-### Moving outliers
+### Outlier zones
 
-A link reads long in zones fixed in space: a share $`p_o`$ = `moving_outlier_probability` of positions, by an excess of mean $`m_o`$ = `moving_outlier_mean_cm`. In the measurement equations below this is the term
+A link reads long in zones fixed in space: a share $`p_o`$ = `outlier_probability` of positions, by an excess of mean $`m_o`$ = `outlier_mean_cm`. In the measurement equations below this is the term
 
 ```math
 o = m_o\,\frac{\left(h_{jt}(\mathbf{x}) - z\right)_+}{\varphi(z)/p_o - z}, \qquad z = \Phi^{-1}(1 - p_o),
@@ -142,11 +142,11 @@ A tag mounted below or beside a drone's body ranges through that body whenever t
 o_s = m_s\,\frac{\left(h^{s}_{jt}(\mathbf{x}) - z_s\right)_+}{\varphi(z_s)/p_s - z_s}, \qquad z_s = \Phi^{-1}(1 - p_s), \qquad p_s = \min\left(1,\ k_s L_d\right)
 ```
 
-- $`h^{s}_{jt}`$ is a third unit-variance field per link, built like the [noise field](#noise-field)'s (same length $`\ell_g`$, same room seed, independent of the other two). As with the moving outliers, a shadowed link reads long over a share $`p_s`$ of positions, by an excess of mean $`m_s`$, in runs that repeat when the tag returns.
+- $`h^{s}_{jt}`$ is a third unit-variance field per link, built like the [noise field](#noise-field)'s (same length $`\ell_g`$, same room seed, independent of the other two). As with the outlier zones, a shadowed link reads long over a share $`p_s`$ of positions, by an excess of mean $`m_s`$, in runs that repeat when the tag returns.
 - The share grows with the distance loss $`L_d`$: longer links are shadowed more often at the same geometry. It doesn't depend on how much of the body the segment crosses, only on whether it crosses.
 - Where it applies follows from geometry: the vehicle model's collision shapes and where the tag is mounted. A tag on top of the body, ranging to anchors above it, is never shadowed. Vehicles are found as models carrying a UWB link; their main body is the link named `base_link`.
 - What it does comes from one dataset (MILUV [11]: tags on a quadcopter's legs, below the rotors). There, links whose line passes through the carrier's own body at about rotor height read long 35-45 % of the time in flight, by up to 1 m, in runs; the lower part of their error distribution doesn't move, so it's a mixture, not a shift. Their share rises with link length, doesn't depend on speed, and is weaker on the ground. *Assumption*: the same values for other airframes and radios.
-- Added after the NLOS folding, like the moving outliers. Off by default ($`k_s = 0`$ or $`m_s = 0`$); `dwm1000_twr` sets $`k_s`$ = 0.045 per dB and $`m_s`$ = 40 cm. On MILUV the real effect is wider than a body: drone-side lines that miss the body read long too, and steep lines through it rarely do, so the term reproduces about half of it (see [DWM1000 TWR preset](validation.md#dwm1000-twr-preset-dwm1000_twr)).
+- Added after the NLOS folding, like the outlier zones. Off by default ($`k_s = 0`$ or $`m_s = 0`$); `dwm1000_twr` sets $`k_s`$ = 0.045 per dB and $`m_s`$ = 40 cm. On MILUV the real effect is wider than a body: drone-side lines that miss the body read long too, and steep lines through it rarely do, so the term reproduces about half of it (see [DWM1000 TWR preset](validation.md#dwm1000-twr-preset-dwm1000_twr)).
 
 ### Deterministic bias
 
@@ -175,7 +175,7 @@ n & \text{otherwise}
 ```
 
 - $`\mu`$ = `gaussian_noise_mean_cm`. With a [noise field](#noise-field), part of $`n`$ is fixed in space; its marginal distribution stays $`\mathcal{N}(\mu, \sigma^2)`$.
-- $`o = o_m + o_s`$: the moving-outlier excess ([Moving outliers](#moving-outliers), written $`o`$ there) and the [carrier shadow](#carrier-shadow)'s, both added after the NLOS folding.
+- $`o = o_m + o_s`$: the outlier zones' excess ([Outlier zones](#outlier-zones), written $`o`$ there) and the [carrier shadow](#carrier-shadow)'s, both added after the NLOS folding.
 - $`b_{jt}`$ is the pair's fixed offset. If the anchor or the tag has one set (`bias_cm` in the layout, see [Layout files](advanced_setup.md#layout-files)), $`b_{jt}`$ is the sum of the two, a missing one counting as 0, since a real TWR offset is both antenna delays together. Otherwise $`b_{jt} \sim \mathcal{U}(b_{\min}, b_{\max})`$, with $`b_{\min}, b_{\max}`$ = `bias_min_cm`, `bias_max_cm`, is drawn once per pair and kept for the whole run when `apply_pair_bias` is on (0 otherwise). Set offsets always apply. **Every preset centres $`b_{\min}, b_{\max}`$ on zero**: it models a system whose antenna delays have been calibrated, which takes one line-of-sight measurement at a known distance. What a preset keeps is the spread of offsets between units, which one common antenna delay can't remove. Each preset's measured mean is given in its [Calibration](validation.md#calibration) section; to simulate uncalibrated hardware, shift both bounds by it.
 - Folding $`n`$ in NLOS models the first path arriving late, never early: for $`\mu = 0`$ it adds a mean of $`\sigma\sqrt{2/\pi} \approx 0.8\sigma`$ on top of the deterministic $`\beta`$.
 
@@ -200,7 +200,7 @@ Clock synchronisation isn't simulated. Each leg $`k`$ (tag to anchor $`k`$) is e
 e_k = \tilde n_k + o_k + \beta_k + b_k
 ```
 
-($`\tilde n_k`$ folded in NLOS and $`o_k`$ the leg's moving-outlier and carrier-shadow excess, as above; $`b_k`$ is anchor $`k`$'s offset if set in the layout, otherwise drawn once per anchor from $`\mathcal{U}(b_{\min}, b_{\max})`$ when `apply_pair_bias` is on. The tag's offset cancels in the difference.). For each pair $`(i, j)`$, the ground truth ([1], Eq. 1) and the measurement are
+($`\tilde n_k`$ folded in NLOS and $`o_k`$ the leg's outlier and carrier-shadow excess, as above; $`b_k`$ is anchor $`k`$'s offset if set in the layout, otherwise drawn once per anchor from $`\mathcal{U}(b_{\min}, b_{\max})`$ when `apply_pair_bias` is on. The tag's offset cancels in the difference.). For each pair $`(i, j)`$, the ground truth ([1], Eq. 1) and the measurement are
 
 ```math
 d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \mathbf{a}_i \rVert, \qquad
@@ -229,7 +229,7 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | `min_noise_stddev_cm`, `max_noise_stddev_cm` | $`\sigma_{\min}`$, $`\sigma_{\max}`$ | `12.0`, `50.0` |
 | `noise_start_loss_db`, `noise_end_loss_db` | $`L_{\sigma 0}`$, $`L_{\sigma 1}`$ | `23.5`, `37.5` |
 | `gaussian_noise_mean_cm` | $`\mu`$ | `0.0` |
-| `moving_outlier_probability`, `moving_outlier_mean_cm` | $`p_o`$, $`m_o`$ | `0.0`, `30.0` |
+| `outlier_probability`, `outlier_mean_cm` | $`p_o`$, $`m_o`$ | `0.0`, `30.0` |
 | `noise_field_share`, `noise_field_length_m` | $`f`$ (0-1), $`\ell_g`$ ([Noise field](#noise-field)) | `0.0`, `0.5` |
 | **Dropout** | | |
 | `max_link_loss_db` | $`L_{\max}`$ | `37.5` |

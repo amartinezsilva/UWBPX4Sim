@@ -69,9 +69,9 @@ carrier_frequency_ghz: 6.5
 material_metal_detour_loss_db: 20.0
 enable_dielectric_delay: false
 
-# ASSUMPTION: none (static data only: no moving outliers measured).
-moving_outlier_probability: 0.0
-moving_outlier_mean_cm: 25.0
+# ASSUMPTION: none (static data only: outlier zones not measured).
+outlier_probability: 0.0
+outlier_mean_cm: 25.0
 
 # Received-power bias: 0.6 cm/dB, the weighted mean of the slopes within each
 # environment (corridor +0.81, lab +0.44, face to face -0.46 cm/dB), relative
