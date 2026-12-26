@@ -30,7 +30,9 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-HARNESS = HERE / "build" / "harness"
+# UWB_HARNESS: another harness binary (the ablation driver points it at one
+# built from a patched plugin); default, build.sh's.
+HARNESS = Path(os.environ.get("UWB_HARNESS", HERE / "build" / "harness"))
 # UWB_PRESETS_DIR: read presets from another directory (the ablation driver
 # writes modified copies there); default, the repository's.
 PRESETS = Path(os.environ.get("UWB_PRESETS_DIR", REPO / "uwb_gazebo_plugin" / "presets"))

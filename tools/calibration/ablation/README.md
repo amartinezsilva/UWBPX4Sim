@@ -21,11 +21,15 @@ How it works:
 Typical use, inside the container (`/home/jazzy/ros2_ws/src/UWBPX4Sim/tools/calibration/ablation`):
 
 ```
+source /opt/ros/jazzy/setup.bash      # the TIERS replay reads a ROS 2 bag
 python3 run.py baseline
 python3 run.py no_noise_field
 python3 summarize.py no_noise_field
 ```
 
-- **NLOS folding** has no preset value to switch it off. Its variant (`no_folding`) runs on a harness built from a patch kept outside the repo, and its targets are already in `targets.yaml`. The soft and hard NLOS regimes have no parameter of their own: they follow from the noise ramp and the dropout curve.
+The repo files belong to the host user, so run `run.py` as root (`docker exec -u 0 -e HOME=/tmp ...`) and give the outputs back afterwards (`chown -R` on `build/` and the replays' build folders); `summarize.py` needs no numpy and runs on the host. A term's target count includes the jobs the variant didn't rerun, which read the baseline and so always tie.
+
+- **NLOS folding** has no preset value to switch it off. Its variant (`no_folding`) names its own harness and jobs (`harness`, `jobs` in `variants.yaml`; the harness reaches the replays as `UWB_HARNESS`), built from a patch kept outside the repo, in `build/no_folding/` (`build.sh` there). The soft and hard NLOS regimes have no parameter of their own: they follow from the noise ramp and the dropout curve.
+- **NLOS dropout** is checked the other way round (`nlos_dropout_on`, UTIL): the presets that have it on have no obstacles in their data.
 - **The NLOS threshold** is swept rather than switched off (`nlos_threshold_0`, `nlos_threshold_6`, on `lps_tdoa` only, the one preset whose jobs have obstacles).
 - **No refit:** a variant changes one term and keeps every other value, so it measures what the term does in the current calibration. Some terms were fitted together (folding and the metal detour; the noise field and $`\sigma_{\min}`$; the outlier zones and the field). A term that is proposed for dropping or merging is judged again with its coupled parameter refitted, under the revert rule.

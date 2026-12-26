@@ -15,6 +15,10 @@ metric, compare.record), one line per metric, the job added. Replays write to
 their usual build folders, so after a variant run those hold the variant's
 output. summarize.py reads metrics.jsonl against targets.yaml.
 
+A variant can also name a harness binary (`harness`, relative to this folder;
+passed to the replays as UWB_HARNESS), for a term no preset value switches
+off, and the jobs to run (`jobs`), since such a variant changes no preset.
+
 Usage (inside the container): python3 run.py VARIANT [--jobs JOB,JOB,...]
 Environment: UWB_DATA_DIR, the datasets' folder (default /home/jazzy/datasets).
 """
@@ -99,7 +103,12 @@ def main() -> None:
     out = HERE / "build" / name
     for sub in ("presets", "figures", "logs"):
         (out / sub).mkdir(parents=True, exist_ok=True)
-    presets = variant_presets(variants[name] or {})
+    spec = variants[name] or {}
+    presets = variant_presets(spec)
+    forced = set(spec.get("jobs") or ())
+    harness = HERE / spec["harness"] if "harness" in spec else None
+    if harness is not None and not harness.is_file():
+        sys.exit(f"{harness} not found: build it first (see variants.yaml)")
     for preset, (params, _) in presets.items():
         (out / "presets" / f"{preset}.yaml").write_text(yaml.safe_dump(params, sort_keys=False))
 
@@ -107,13 +116,15 @@ def main() -> None:
     for job, data, used, replay_cmd, compare_cmd in JOBS:
         if only is not None and job not in only:
             continue
-        if name != "baseline" and not any(presets[p][1] for p in used):
+        if name != "baseline" and job not in forced and not any(presets[p][1] for p in used):
             print(f"{job}: unchanged by {name}, skipped", flush=True)
             continue
         part = out / "logs" / f"{job}.jsonl"
         part.unlink(missing_ok=True)
         env = {**os.environ, "UWB_PRESETS_DIR": str(out / "presets"), "UWB_FIGURE_DIR": str(out / "figures" / job),
                "UWB_METRICS_JSON": str(part)}
+        if harness is not None:
+            env["UWB_HARNESS"] = str(harness)
         start = time.time()
         with open(out / "logs" / f"{job}.txt", "w") as log:
             for cmd in (replay_cmd, compare_cmd):
