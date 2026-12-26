@@ -11,6 +11,7 @@ The preset was calibrated on 2026-11-18 with scripts that were lost; `dataset.py
 | `02_dropout.py` | Dropout refit against geometric loss, printed next to the 2026-11-18 values |
 | `03_replay.py` | Replays every position through the plugin (shared `../plugin_replay/replay.py`; build the harness first), 20 replicates, one offset per anchor per replicate; output in `build/replay/` |
 | `04_compare.py` | Real against simulated (shared `../plugin_replay/compare.py`); saves `docs/images/dw3000_static.png` (Figure 7) |
+| `../santamaria_cir.py dw3000` | Evidence, not calibration: CIR indicators (first path against peak, peak delay, RMS delay spread) against the per-position error, the tails and the error within a link. Output: `build/cir.txt` |
 
 ## Decisions
 

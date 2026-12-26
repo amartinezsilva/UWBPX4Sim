@@ -1,0 +1,84 @@
+# Evidence matrix (simplification round, Phase 1)
+
+What each dataset measured about each model term, before any ablation. A term is kept only if it has direct evidence in at least one dataset and a significant effect in the ablation (`targets.yaml`, `summarize.py`); this table is the first half of that test.
+
+Cells:
+- **+** measured, supports the term; the preset value comes from it.
+- **−** measured, contradicts the term or shows no effect.
+- **~** weak: borrowed, confounded, or indirect.
+- **·** not testable on this data.
+
+Each cell gives the preset's value in brackets. Sources: [validation.md](../../../docs/validation.md) per preset, and the dataset folders' READMEs and scripts.
+
+Datasets:
+- **Santa.**: Santamaria, DWS1000 and DWM3000EVB, static LOS, lab and corridor, CIR logged (DW1000).
+- **TIERS**: DWM1001-DEV, static and moving, no received power.
+- **Pfeif.**: Pfeiffer, Loco TWR flights.
+- **UTIL**: Loco TDOA, static LOS and NLOS, and flights.
+- **MILUV**: DWM1000 TWR flights, first-path power logged.
+- **Eliko**: ground and flight, LiDAR ground truth.
+
+## Link budget and first path
+
+| Term | Santa. | TIERS | Pfeif. | UTIL | MILUV | Eliko | Reading |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Distance loss $`L_d`$, $`n = 2`$ | **+** $`n`$ 1.9-2.2 from received power; corridor 1.5 (guided) | · no power | · | ~ SNR over 0.5-6.5 m | ~ first-path power against $`L`$ (`02_calibration.py`) | · | Structural: every other term reads $`L`$. Keep; not ablated. |
+| White noise $`\sigma_{\min}`$ | **+** 2.0 / 3.0 cm | **+** 2.6 | **+** 7.5 (with field) | **+** 5.5 (with field) | **+** 7.0 (with field) | **+** 12 | Measured everywhere. Keep. |
+| Noise ramp ($`\sigma_{\max}`$, $`L_{\sigma0}`$, $`L_{\sigma1}`$) | **−** DWS1000 barely grows (3.1 cm beyond 30 dB, 2 links) [3]; ~ DWM3000EVB p90 3 → 5 cm near the limit [6] | **−** flat 1-50 m [2.6] | **−** noise against loss rejected (within-anchor slopes −0.7 to +1.0) | · LOS below 17 dB; ~ behind metal the ramp makes the wide spread [50] | · links end at 9 m [50, as `lps_tdoa`] | ~ datasheet only, 12 → 50 cm at 75 m [50] | No dataset shows growth in LOS. Its only data-backed use is the metal spread on UTIL. Test: `flat_noise`. |
+| Dropout curve ($`p_{\min}`$, $`L_c`$, $`w`$, $`L_{\max}`$) | **+** reception against $`L`$ measured on both radios; $`L_{\max}`$ from the weakest exchange | ~ floor 2 % to 10 m; the curve is borrowed from DWS1000 | ~ floor not identifiable | · no dropout logged | · not logged | ~ datasheet; driver gaps | Measured only by Santamaria, borrowed elsewhere. Reception against $`L`$ (#15) is testable on Santamaria and TIERS only. |
+| Received-power bias $`k_P`$ | **+** DWM3000EVB 0.6; **−** DWS1000 0.04 [0] | **+** 0.94-1.10 [1.0] | **+** 0.99 | **+** 0.98 static, 0.82-0.95 flights | **−** clear links 0.01 [0]; confounded with first-path power | **−** sign flips ground/flight [0] | Supported by 4 systems, absent in 3. APS011 gives the physics. Test: `no_power_bias`. |
+| $`k_P`$ on obstacle loss (not only $`L_d`$) | · | · | · | ~ measured SNR drops only 0-4 dB behind obstacles, yet the preset gets the shifts through 9-19 dB × $`k_P`$; blocked legs keep the slope when the bias is fitted per trial | ~ obstacle runs too light | · | Open: it carries most of the metal shift (about 20 of 32 cm). |
+| Reference loss $`L_P`$ | ~ 6 dB (2 m, where offsets were measured) | ~ 6 | ~ 16.6 (mean loss) | · cancels in TDOA [0] | · [0] | · [0] | A convention: with $`k_P`$ it only sets which distance has zero bias, and the mean is removed in validation. Candidate: one fixed convention. |
+
+## NLOS
+
+| Term | Santa. | TIERS | Pfeif. | UTIL | MILUV | Eliko | Reading |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Material losses (ITU rates, `generic`) | · LOS only | · no NLOS | · | **+** 6 obstacle types, static; wood in flights | ~ wood, acrylic, foam shift less than the controls | · | One dataset. Rates are sourced (ITU) except plastic, cardboard and foam (*Assumption*). Test: `no_materials`. |
+| Metal detour 20 dB | · | · | · | **+** static shift −34 / −35 cm real; flights over-predicted (38 vs 25-35) | · no metal | · | One dataset, one cabinet. Test: `no_metal_detour`. |
+| NLOS threshold 3 dB | · | · | · | ~ foam (about 0.2 dB/m) and cardboard (about 1.2 dB/m) stay below it and really don't shift (−0.4, +0.5 cm); plastic (about 5.8 dB/m) is near it (real −3.5 cm) | · | · | Indirect support on UTIL only. Test: `nlos_threshold_0`, `nlos_threshold_6`. |
+| NLOS folding (late, never early) | · | · | · | **+** every blocked shift reads long; real NLOS spread multi-modal (one folded Gaussian can't give it) | ~ shifts within ±3 cm | · | One dataset plus the literature (validation.md, references 12 and 13). No switch today. |
+| Soft / hard regimes | · | · | · | ~ follow from $`L_{\sigma0}`$, $`L_{\max}`$, no own parameter | · | · | Emergent from the ramp and the dropout curve; disappears if the ramp goes. |
+| NLOS dropout (`enable_nlos_dropout`) | · LOS only [true] | · no NLOS [true] | · [false] | **−** blocked links keep 78-99 % of their rate [false] | · [false] | · [true] | Set true only where there's no NLOS data; the one measurement says false. Test: `no_nlos_dropout`, plus a decision. |
+| Dielectric delay | · | · | · | **−** over-predicts the shifts of solid boxes; with real construction it fails on the shelf | · | · | Off in every preset. Candidate: drop. |
+
+## Multipath
+
+| Term | Santa. | TIERS | Pfeif. | UTIL | MILUV | Eliko | Reading |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Noise field share $`f`$ | **+** static: per-position error 8-13 cm unmodelled, dominates the total; it follows the CIR's first path against peak on both radios, with distance partialled out (gap 1) [off] | **+** moving: share 0.79-0.90, length 0.62-0.75 m (`10_error_field.py`); static spread already matched by offsets [off] | **+** about 80 %, follows travel not time, repeats between flights [0.88] | **+** about 50 %, a short and a long scale; drawn anew between sessions [0.66] | **+** white part from still-tag noise [0.918]; sim correlation at 0.1 m too high (0.70 vs 0.52) | ~ correlated, but the ground truth's error is slow too; every setting lost noise W1 [off] | Direct evidence in 3 datasets, plus 1 out of sample. Test: `no_noise_field`; reverse: on for TIERS and Santamaria. |
+| Field length $`\ell_g`$ | · | **+** 0.62-0.75 m | **+** 0.58-0.75 m | ~ two scales | ~ 0.4 fits 0.3 s, not 1 s | · | Already shared (0.65 m everywhere). Keep shared. |
+| Pair offsets $`\mathcal{U}(\pm b)`$ | **+** anchors at 2 m, sd 3.1 / 10.9 cm | **+** sd 8.0 | **+** sd 6.9, repeat 0.99 | **+** ±3.6 (flights: 4.5 sd) | **+** radios sd 3.5 / 2.8 | **+** pair medians sd 12.2 | Measured everywhere. Test: `no_pair_offsets`. |
+| Noise mean $`\mu`$ | · | · | · | · | · | · | 0 everywhere; redundant with the offsets centred on 0. Candidate: drop. |
+
+## Outliers
+
+| Term | Santa. | TIERS | Pfeif. | UTIL | MILUV | Eliko | Reading |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Outlier zones ($`p_o`$, $`m_o`$) | **−** static tails 2.5-3.6 % beyond 5 sd, with nothing moving; mostly short, from a first path detected early (gap 1) [0] | **−** 2 % long, as often with the pair still, only with something moving nearby [0] | **+** in runs (45 % in runs ≥ 10), repeat in place (+0.87) [0.2, 20] | **+** flights in runs, repeat +0.55; installation-dependent (0.08-5.5 %) [0.05, 25] | ~ borrowed from `lps_twr`, checked on tails; clear-side long readings lock on a stronger, later path, as the shadowed ones do (gap 2) [0.2, 20] | · no evidence [off] | Fitted on 2, borrowed by 1. Where off, the real tails aren't tied to the tag's motion. Test: `no_moving_outliers`. |
+| Motion gate | **−** static tails exist | **−** outliers with the pair still | ~ lowered to 2 mm/s, since outliers occur while hovering | **−** ungated zones: static unchanged (48 ties of 48) | ~ 2 mm/s, as `lps_twr` | · | No dataset needs the gate; the reason it was added is explained by zones alone (a still tag in a zone looks like an offset). Strong drop candidate. Test: `no_motion_gate`. |
+| Carrier shadow ($`k_s`$, $`m_s`$) | · no carrier | · | · tag on top | · tag on top | **+** drone-side flying links, 7 → 43 % long by distance; the box catches about half. The drone weakens the direct path by 2-4.5 dB, and the long readings lock on a later, stronger path (gap 2) | **−** checked: none (tags under an M210, lines point down) | One dataset. Same zone formula as the outliers, with $`p`$ growing with $`L_d`$. Test: `no_carrier_shadow`; merge option at decision time. |
+
+## Gaps the recorded radio data can still fill
+
+The plugin produces no CIR, so these are evidence, not metrics.
+
+1. **Santamaria CIR, both radios (done; `santamaria_cir.py`, outputs `dws1000/build/cir.txt`, `dwm3000evb/build/cir.txt`).** Indicators from the CIR itself: first path against peak, peak delay, RMS delay spread. Lab and corridor, 239 links (DW1000) and 257 (DW3000).
+   - **Per-position error:** it follows the first path against peak in all four (radio, environment) groups, with distance partialled out. Spearman is +0.40 and +0.34 (DW1000 lab, corridor) and +0.28 and +0.26 (DW3000), p ≤ 0.012. Positions whose first path is weaker against the peak read shorter. The three indicators together explain only 10-19 % of the variance beyond distance (corridor DW3000: 0.18 → 0.31 with distance). So it is multipath fixed in space, as the noise field assumes, but these summaries capture a small part of it. That supports the field as a statistical model, and the reverse check on Santamaria.
+   - **Tails:** 0.6 % of exchanges lie beyond 5 sd of their own link. This threshold is per link, unlike validation #7's pooled one, hence the smaller share. They are mostly **short** (DW1000: 26 of 31; DW3000: 22 of 37), median −26 cm. They come with a weaker first-path tap (−5.6 and −1.6 dB) and a later peak. On the DW1000, the peak delay grows by +37 cm (median), and that change tracks the error (Spearman −0.75; DW3000 −0.71). So the receiver detected the first path early, about one pulse ahead of the real one. These are outliers with nothing moving, and they read short, which the model can't produce (its outliers are long-only). Whether that's worth a term is a question of size: 0.6 % per link.
+   - **Within a link:** the exchange-to-exchange error follows the first path against peak weakly (median Spearman +0.28 and +0.34; p < 0.01 in 10-22 % of links). Most of the white noise isn't explained by the CIR's shape.
+2. **MILUV first-path power (done; `miluv/08_first_path.py`, output `miluv/build/08_first_path.txt`).** First-path power plus $`L`$, against each pair's clear flying median; 268 000 flying tag-anchor ranges.
+   - **The drone weakens the direct path.** Consider the readings that aren't long, where the receiver timed on the direct path. Their first path is −3.6 dB on lines through the drone and −1.5 dB with the drone in front but the line missing it, against −0.1 dB on the clear side. By elevation, the drop is largest on near-horizontal lines (−4.1 to −4.5 dB through, −3.5 dB in front at −5 to +5 deg), where the long share is highest. On steep lines (+15 to +30 deg) it's −0.8 dB. Lines that miss the box are weakened too, which matches the effect being wider than the box.
+   - **Long readings lock on a later, stronger path.** Their reported first-path power is +2.7 to +4.0 dB, in every geometry, clear side included. Error and first-path power correlate (Spearman +0.55 to +0.65). The reported power belongs to whatever path the receiver timed on, so this is consistent with timing on a stronger reflection. By itself it isn't independent evidence.
+   - **On the ground:** the body weakens the direct path by about 4 dB (+3.0 against +7.3 dB clear), yet only 1.7 % of readings are long. So weakening alone doesn't make long readings; in flight it does. Rotors, or a changed geometry, aren't separated here.
+   - **Reading:** the carrier shadow is a first-path loss followed by a late lock on another path. That's the same physics as the metal detour on UTIL (first path weakened; jumps of +1.7 m in runs). The clear-side outliers show the same lock signature. A possible merge for Phase 3: one late-lock term whose probability rises with first-path loss (body, metal) on top of a base rate (the zones). It is a hypothesis, to weigh against the ablation.
+3. **UTIL `power_dif` (done):** behind metal the shift follows first-path weakness; behind wood it doesn't (a strong first path arrives late).
+4. **TIERS and Santamaria noise field (reverse check, Phase 2):** turn it on with the measured share and see whether the spread between positions (#11) and correlation (#10) improve without a W1 loss.
+
+## How the ablation handles the remaining terms
+
+- **NLOS folding:** variant `no_folding`, on a harness built from a patch kept outside the repo (Phase 2); targets in `targets.yaml`.
+- **NLOS threshold:** swept, not switched off (`nlos_threshold_0`, `nlos_threshold_6`).
+- **Regimes:** no separate effect to ablate; they follow from the ramp and the dropout curve.
+- **Dielectric delay, noise mean:** unused, so there's nothing to ablate. They're drop candidates on the evidence above.
+- **Coupled terms** (folding and the metal detour; the field and $`\sigma_{\min}`$; the zones and the field): ablated without a refit for significance. A drop or merge candidate is judged again with its coupled parameter refitted (Phase 3).

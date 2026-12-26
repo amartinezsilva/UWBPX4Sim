@@ -54,3 +54,18 @@ nlos_dropout:
   variant: no_nlos_dropout
   jobs: [santamaria-dws1000, santamaria-dwm3000evb, tiers, eliko]
   metrics: ["PRR L ", total W1]
+
+nlos_threshold_0:
+  variant: nlos_threshold_0
+  jobs: [util-static, util-flights]
+  metrics: [NLOS shift, NLOS sd change, asymmetry, total W1]
+
+nlos_threshold_6:
+  variant: nlos_threshold_6
+  jobs: [util-static, util-flights]
+  metrics: [NLOS shift, NLOS sd change, asymmetry, total W1]
+
+nlos_folding:
+  variant: no_folding
+  jobs: [util-static, util-flights]
+  metrics: [NLOS shift, NLOS sd change, asymmetry, total W1, noise W1]

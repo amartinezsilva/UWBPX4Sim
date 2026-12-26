@@ -35,3 +35,13 @@ no_metal_detour:
   set: {material_metal_detour_loss_db: 0.0}
 no_nlos_dropout:
   set: {enable_nlos_dropout: false}
+# NLOS threshold swept: 0 dB folds foam and cardboard, 6 dB likely unfolds
+# plastic (UTIL static). Only lps_tdoa has obstacles in its jobs.
+nlos_threshold_0:
+  set: {nlos_min_loss_db: 0.0}
+  presets: [lps_tdoa]
+nlos_threshold_6:
+  set: {nlos_min_loss_db: 6.0}
+  presets: [lps_tdoa]
+# no_folding: no preset key; added in Phase 2 with a harness built from a
+# patch kept outside the repo (targets already in targets.yaml).

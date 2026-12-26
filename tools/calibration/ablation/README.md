@@ -26,4 +26,6 @@ python3 run.py no_noise_field
 python3 summarize.py no_noise_field
 ```
 
-Terms without a preset value to switch them off (NLOS folding, the soft and hard NLOS regimes) aren't in `variants.yaml` yet.
+- **NLOS folding** has no preset value to switch it off. Its variant (`no_folding`) runs on a harness built from a patch kept outside the repo, and its targets are already in `targets.yaml`. The soft and hard NLOS regimes have no parameter of their own: they follow from the noise ramp and the dropout curve.
+- **The NLOS threshold** is swept rather than switched off (`nlos_threshold_0`, `nlos_threshold_6`, on `lps_tdoa` only, the one preset whose jobs have obstacles).
+- **No refit:** a variant changes one term and keeps every other value, so it measures what the term does in the current calibration. Some terms were fitted together (folding and the metal detour; the noise field and $`\sigma_{\min}`$; the outlier zones and the field). A term that is proposed for dropping or merging is judged again with its coupled parameter refitted, under the revert rule.

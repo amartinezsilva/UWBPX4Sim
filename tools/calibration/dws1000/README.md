@@ -24,6 +24,7 @@ Run the numbered scripts in order; each one prints the values it fits.
 | `05_bias_offsets.py` | Received-power bias within anchor per environment; spread of the anchor offsets at 2 m |
 | `06_replay.py` | Replays every position through the plugin (shared `../plugin_replay/replay.py`; build the harness first), 20 replicates, one offset per anchor per replicate; output in `build/replay/` |
 | `07_compare.py` | Real against simulated (shared `../plugin_replay/compare.py`): W1, noise shape, spread between positions, power bias, face to face, coverage; saves `docs/images/dws1000_static.png` |
+| `../santamaria_cir.py dw1000` | Evidence, not calibration: CIR indicators (first path against peak, peak delay, RMS delay spread) against the per-position error, the tails and the error within a link. Output: `build/cir.txt` |
 
 ## Decisions
 
