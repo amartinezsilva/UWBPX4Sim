@@ -74,7 +74,7 @@ Each metric names the model term it tests. Noise means each link's error with it
 | 9 | Error asymmetry | Quantile skew of the noise, $`(p_{95} + p_5 - 2p_{50})/(p_{95} - p_5)`$: positive when long errors outweigh short ones, as a late first path makes them [12, 13] | NLOS folding, outliers, carrier shadow | All |
 | 10 | Spatial correlation | Correlation of a link's error between ranges 0.1, 0.3 and 1 m apart (±25 %) along the path travelled relative to the anchor (integrated speed; not across gaps over 2 s), and the correlation length (where it falls below 1/e) [14] | Noise field | Moving |
 | 11 | Spread between positions | Robust sd of link medians within anchor: the error field sampled at fixed points | Noise field, pair offsets | Static |
-| 12 | Tail share, moving against still | #7 with either end moving, and with both still | Motion gate | Moving |
+| 12 | Tail share, moving against still | #7 with either end moving, and with both still | Outlier zones, carrier shadow's motion test | Moving |
 | 13 | Error against L | Slope of link median error against $`L = 20\log_{10} d`$ within anchor, cm/dB [6, 15] | Received-power bias | All |
 | 14 | Spread against L | Robust sd per bin of $`L`$ [6] | Noise ramp | Wide range of $`L`$ |
 | 15 | Reception against L | Packet reception ratio per bin of link loss (path and obstacles), from attempts in the data's counters or schedule [16] | Dropout curve | Attempts known |
@@ -306,7 +306,7 @@ Flights with moving obstacles, manual flights and TDoA3 flights are excluded.
 - **The noise matches flight, pooled:** robust sd 7.06 cm simulated against 7.10 cm, and noise W1 0.40 cm against 1.10 cm before the noise field. It grows with speed, as the real one does (5.8 → 7.4 cm simulated, 6.8 → 7.8 cm real), because a moving tag sweeps the field.
 - **The quiet constellations come out too noisy.** Constellations 1 and 2 (6.0 and 6.3 cm real) get 7.1 cm, like every constellation, and their noise W1 worsens (1.24 → 1.92 and 1.23 → 1.75 cm). Constellations 3 and 4 improve (5.19 → 4.53 and 1.44 → 0.87 cm). The noise level belongs to the installation; one preset fits the pool. A known limit.
 - **The received-power bias carries over:** +0.92 cm/dB real against +0.95 cm/dB simulated.
-- **Outliers depend on the installation.** Constellation 1 has almost no tails (0.08 %), constellation 3 has 5.5 %, and real tails occur while hovering too (1.7 %). The plugin applies one rate everywhere, in zones that a hovering tag rarely sits in (0.10 %). Pooled, the rate matches (2.4 % against 1.9 %), but the quiet constellations get too many tails and the noisy ones set the real 95th percentile (26.4 against 22.8 cm).
+- **Outliers depend on the installation.** Constellation 1 has almost no tails (0.08 %), constellation 3 has 5.5 %, and real tails occur while hovering too (1.7 %). The plugin applies one rate everywhere, moving or not: with both ends still, 1.62 % simulated against 1.65 % real (pooled LOS), but too many in the constellations without such tails (constellation 1: 2.2 % against 0.25 %). Pooled, the rate matches (2.4 % against 1.9 %), but the quiet constellations get too many tails and the noisy ones set the real 95th percentile (26.4 against 22.8 cm).
 - **The error has a memory, and the plugin's is too strong at short lags:** autocorrelation 0.67 at 0.1 s against 0.42 real, while at 1 s and beyond it matches (0.26 against 0.23). No share or length reproduces both: UTIL's correlation drops quickly and then decays slowly, as if its field had two scales, where Pfeiffer's and TIERS's have one. For the same reason the spread between positions overshoots (4.4-4.9 against 2.4-3.7 cm). A known limit. Before the noise field there was no memory at all (0.05 at 0.1 s).
 
 **NLOS** (Figure 6), with gross outliers 3 m or more excluded. Nothing was fitted on these flights except the decision to keep NLOS dropout off, so they're the closest to a held-out test of the materials. In each trial the NLOS block compares every ring pair against constellation 4's LOS flights of the same trajectories. A box in front of anchor N lengthens its leg, which shifts pair (N-1, N) positive and pair (N, N+1) negative. Unblocked pairs stay within 0.8 cm real and 1.2 cm simulated, so only the blocked ones are listed:
@@ -356,7 +356,6 @@ Pfeiffer et al.'s TDoA flights [2] (a Crazyflie with the same hardware, in anoth
 | --- | --- |
 | `min_noise_stddev_cm` | 8.9 |
 | `moving_outlier_probability`, `moving_outlier_mean_cm` | 0.45, 22.7 |
-| `moving_outlier_min_speed_mps` | 0.002 |
 | `power_bias_cm_per_db` | 1.27 |
 | `bias_min_cm`, `bias_max_cm` | -14.0, 14.0 |
 | `update_rate_hz` | 5 |
@@ -379,7 +378,6 @@ Calibrated from the TWR flights of Pfeiffer et al.'s dataset [2]: a Crazyflie 2.
 | `min_noise_stddev_cm` | 7.5 | Field and white parts together: the white part, $`7.5\sqrt{0.12}`$ = 2.6 cm, is the short-term noise (TIERS's DWM1001-DEV: 2.4-2.5 cm) |
 | `noise_field_share`, `noise_field_length_m` | 0.88, 0.65 | Share: fitted on the noise against speed, close to the measured slow share (0.80-0.88); length: correlation of cell means between flights (0.58-0.75 m; TIERS 0.62-0.75 m) |
 | `moving_outlier_probability`, `moving_outlier_mean_cm` | 0.2, 20 | Zones fixed in space; fitted on the tails, with the noise floor fixed |
-| `moving_outlier_min_speed_mps` | 0.002 | Outliers also occur while hovering |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.99, 16.6 | Fitted jointly with the noise and anchor offsets; $`L_P`$ is the flights' mean loss (6.8 m) |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -12.0, 12.0 | The 8 anchors' offsets: 6.9 cm sd, mean (-22.5 cm) removed |
 | Long-range shape, dropout floor, obstacles, materials | as `lps_tdoa` | *Assumption:* not covered by these flights |
@@ -592,8 +590,9 @@ Calibrated from the flights of the MILUV dataset [11]: custom boards with Qorvo'
 | `update_rate_hz` | 5.8 | Ranges per second per tag-anchor pair with one drone (5.5-5.9); 1.2-1.4 with three, where the radios take turns |
 | `min_noise_stddev_cm` | 7.0 | Field and white parts together: the white part, $`7.0\sqrt{0.082}`$ = 2.0 cm, is a still tag's short-term noise. Chosen on the clear links from 5, 6 and 7 cm with lengths 0.4 and 0.65 m, by the noise distribution |
 | `noise_field_share`, `noise_field_length_m` | 0.918, 0.65 | Share: from the white part above; length: as `lps_twr`'s (0.4 m matches the autocorrelation at 0.3 s but not at 1 s) |
-| `moving_outlier_probability`, `moving_outlier_mean_cm`, `moving_outlier_min_speed_mps` | 0.2, 20, 0.002 | As `lps_twr`'s; checked on the clear links (tails) |
+| `moving_outlier_probability`, `moving_outlier_mean_cm` | 0.2, 20 | As `lps_twr`'s; checked on the clear links (tails) |
 | `body_shadow_probability_per_db`, `body_shadow_mean_cm` | 0.045, 40 | Fitted on the flying links whose line crosses the carrier box: the clear errors plus the term's excess against the real errors, per distance bin (`07_shadow_fit.py`). *Assumption:* the box is the x500's `base_link` (0.35 x 0.35 x 0.05 m), centred on the drone, since the IFO-S's isn't documented; and the values for other airframes |
+| `body_shadow_min_speed_mps` | 0.002 | Only while an end moves: 1.7 % long on the ground against 37 % in flight (lines through the drone). Counts a hovering SITL drone (0.002-0.041 m/s) as moving and a parked one as still |
 | `power_bias_cm_per_db` | 0 | No slope with distance within pairs on the clear links |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -7.8, 7.8 | Radio offsets by least squares: sd 3.5 cm over the anchors, 2.8 cm over the tags, so 4.5 cm per pair; mean (+11.5 cm over all flying links) removed |
 | `carrier_frequency_ghz` | 4.0 | *Assumption:* channel 2, as `lps_tdoa`; MILUV doesn't state it |
@@ -647,7 +646,7 @@ What to keep in mind when moving from the simulator to real hardware. The number
 | Received-power bias | Modelled ($`k_P`$) | The chip; distance and obstacles, through the loss | Predictable from the geometry, so an estimator can correct it |
 | Obstacle (NLOS) bias and noise | Approximate: the right links and signs, but wooden and hollow objects over-predicted (about 1.5 times in flight), metal's shift too large in flight, and metal's intermittent 1-3 m errors not modelled | Each obstacle's size and material | Predictable only if the obstacles and their materials are mapped |
 | Fixed per-transceiver offset | Approximate when drawn at random (smaller than in UTIL's flights); exact when set per transceiver | Antenna delay and mounting | Measure it with a short LOS distance test, and set it as `bias_cm` in the layout |
-| Outliers while moving or flying | Approximate: zones fixed in space, one rate for every anchor and installation, only while moving; UTIL's constellations range from 0.1 to 5.5 %, hovering included | Where the tag is, and the installation | Reject them in the estimator |
+| Outliers while moving or flying | Approximate: zones fixed in space, one rate for every anchor and installation, moving or not; UTIL's constellations range from 0.1 to 5.5 %, hovering included | Where the tag is, and the installation | Reject them in the estimator |
 | Installation's overall noise level | One value per preset | The installation | Up to about threefold between installations; measure it with a short flight |
 | Per-anchor noise and outlier level | Not modelled | Which anchors, mounted where | A calibration flight finds the noisy anchors to down-weight |
 | Direction-dependent anchor bias | Not modelled | Each anchor's mounting and surroundings | A calibration flight fits part of it (4-21 % of the error variance) |

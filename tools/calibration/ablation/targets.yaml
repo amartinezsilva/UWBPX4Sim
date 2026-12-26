@@ -15,11 +15,6 @@ moving_outliers:
   jobs: [pfeiffer, util-flights, miluv, miluv-lps_twr]
   metrics: [tail %, tail % moving, tail % still, asymmetry, p95 |e|, noise W1]
 
-motion_gate:
-  variant: no_motion_gate
-  jobs: [pfeiffer, util-flights, miluv, miluv-lps_twr]
-  metrics: [tail % still, tail % moving]
-
 carrier_shadow:
   variant: no_carrier_shadow
   jobs: [miluv]
@@ -51,9 +46,12 @@ metal_detour:
   metrics: [NLOS shift, NLOS sd change, total W1, noise W1, gross % (>=1 m)]
 
 nlos_dropout:
-  variant: no_nlos_dropout
-  jobs: [santamaria-dws1000, santamaria-dwm3000evb, tiers, eliko]
-  metrics: ["PRR L ", total W1]
+  # Reverse check (2026-12-26, before the run): switched on where it is off,
+  # since the presets that have it on have no obstacles in their data.
+  # "worse" here means the term, switched on, worsens UTIL's NLOS fit.
+  variant: nlos_dropout_on
+  jobs: [util-static, util-flights]
+  metrics: [NLOS shift, NLOS sd change, total W1, noise W1, gross % (>=1 m)]
 
 nlos_threshold_0:
   variant: nlos_threshold_0

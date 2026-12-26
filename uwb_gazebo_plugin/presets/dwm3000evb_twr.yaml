@@ -72,7 +72,6 @@ enable_dielectric_delay: false
 # ASSUMPTION: none (static data only: no moving outliers measured).
 moving_outlier_probability: 0.0
 moving_outlier_mean_cm: 25.0
-moving_outlier_min_speed_mps: 0.1
 
 # Received-power bias: 0.6 cm/dB, the weighted mean of the slopes within each
 # environment (corridor +0.81, lab +0.44, face to face -0.46 cm/dB), relative

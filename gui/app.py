@@ -218,6 +218,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             ("nlos_min_loss_db", 3.0),
             ("body_shadow_probability_per_db", 0.0),
             ("body_shadow_mean_cm", 0.0),
+            ("body_shadow_min_speed_mps", 0.1),
         ]),
         ("Materials (obstacles tagged <uwb:material> or named *__material_<name>).", [
             ("enable_material_attenuation", False),
@@ -229,7 +230,6 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             ("gaussian_noise_mean_cm", 0.0),
             ("moving_outlier_probability", 0.0),
             ("moving_outlier_mean_cm", 30.0),
-            ("moving_outlier_min_speed_mps", 0.1),
             ("noise_field_share", 0.0),
             ("noise_field_length_m", 0.5),
             ("apply_pair_bias", False),

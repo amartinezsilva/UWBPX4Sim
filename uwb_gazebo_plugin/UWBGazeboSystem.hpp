@@ -154,13 +154,10 @@ private:
   // If false, obstacles don't affect dropout (only the path loss does);
   // noise still uses the full link budget.
   bool enableNlosDropout_{true};
-  // Links with a moving end only: each leg reads long with this probability, by an
-  // exponential excess of this mean. 0 disables it.
+  // Outlier zones: each leg reads long over this share of positions, by an
+  // excess of this mean (close to exponential). 0 disables it.
   double movingOutlierProbability_{0.0};
   double movingOutlierMeanCm_{30.0};
-  // Slowest speed of either end that counts as moving (10 cm/s = 1 cm per
-  // update at 10 Hz). 0 counts any displacement at all.
-  double movingOutlierMinSpeedMps_{0.1};
   // The outliers' zones: where a link's second unit field exceeds this level
   // (its 1 - p_o quantile), and the mean excursion above it there, so that
   // the excess has mean moving_outlier_mean_cm. Set in validation.
@@ -181,6 +178,10 @@ private:
   // distance loss, capped at 1) and mean excess m_s. Either 0 disables it.
   double bodyShadowProbabilityPerDb_{0.0};
   double bodyShadowMeanCm_{0.0};
+  // Slowest speed of either end that counts as moving for the carrier
+  // shadow, the plugin's proxy for an airborne carrier (10 cm/s = 1 cm per
+  // update at 10 Hz). 0 counts any displacement at all.
+  double bodyShadowMinSpeedMps_{0.1};
   // Received-power ranging bias: a weaker first path is detected later, so
   // each link reads long by k (L - L0) cm. In TDOA only k is observable
   // (L0 cancels between the two legs). 0 disables it.

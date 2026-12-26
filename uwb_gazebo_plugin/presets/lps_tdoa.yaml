@@ -57,12 +57,12 @@ min_dropout_probability: 0.02
 # the metal-blocked pairs keep 78-99 % of the unblocked sample rate, while
 # obstacle dropout left 5-7 %. Static results unchanged.
 enable_nlos_dropout: false
-# Outliers, on links with a moving tag or anchor only: each leg reads long in
-# zones fixed in space covering 5 % of positions, by an excess of mean 25 cm
-# (UTIL's long readings come in runs, 48 % in runs of 10 or more, and their
-# rate per cell repeats between flights, +0.55). UTIL's flights have 1-16 %
-# outliers (more than 30 cm from the pair's median) where its static tests
-# have about 0 %, so a link with both ends still is never affected.
+# Outliers: each leg reads long in zones fixed in space covering 5 % of
+# positions, by an excess of mean 25 cm (UTIL's long readings come in runs,
+# 48 % in runs of 10 or more, and their rate per cell repeats between flights,
+# +0.55). A still tag in a zone reads long all the time, which a static test
+# sees as its link's offset, not as outliers: UTIL's static tests show about
+# 0 % outliers, and its static results are the same with or without zones.
 moving_outlier_probability: 0.05
 moving_outlier_mean_cm: 25.0
 

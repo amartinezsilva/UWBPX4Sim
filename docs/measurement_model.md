@@ -126,17 +126,17 @@ n = \mu + \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qq
 
 ### Moving outliers
 
-While either end of a link moves faster than `moving_outlier_min_speed_mps` (default 10 cm/s, 1 cm per update at 10 Hz), the link reads long in zones fixed in space: a share $`p_o`$ = `moving_outlier_probability` of positions, by an excess of mean $`m_o`$ = `moving_outlier_mean_cm`. In the measurement equations below this is the term
+A link reads long in zones fixed in space: a share $`p_o`$ = `moving_outlier_probability` of positions, by an excess of mean $`m_o`$ = `moving_outlier_mean_cm`. In the measurement equations below this is the term
 
 ```math
-o = m_o\,\frac{\left(h_{jt}(\mathbf{x}) - z\right)_+}{\varphi(z)/p_o - z}, \qquad z = \Phi^{-1}(1 - p_o) \text{ while moving (otherwise } o = 0\text{)},
+o = m_o\,\frac{\left(h_{jt}(\mathbf{x}) - z\right)_+}{\varphi(z)/p_o - z}, \qquad z = \Phi^{-1}(1 - p_o),
 ```
 
-where $`h_{jt}`$ is a second unit-variance field per link, built like the [noise field](#noise-field)'s (same length $`\ell_g`$, same room seed, independent of $`g_{jt}`$), and $`\Phi`$, $`\varphi`$ are the standard normal distribution and density. The link reads long wherever $`h`$ exceeds its $`1 - p_o`$ quantile, more so towards a zone's centre; dividing by the mean excursion above $`z`$ makes the excess average $`m_o`$, and its distribution is close to exponential. A tag passing through a zone gets a run of long readings, and the same ones again when it comes back: in UTIL's and Pfeiffer's flights, long readings come in runs (45-48 % of them in runs of 10 or more) and their rate at a place repeats between flights. A link with both ends still is never affected, because UTIL's static recordings have almost no such samples while its flights do. UTIL's anchors never move. In the LPS TWR flights, outliers also occur while hovering, so `lps_twr` lowers the threshold to 2 mm/s: in PX4 SITL that counts a hovering drone (2-41 mm/s) as moving and a parked robot (at most 1 mm/s) as still. Off by default ($`p_o = 0`$). Please note this is an empirical term: it reproduces the error distribution, but the physical cause isn't established.
+where $`h_{jt}`$ is a second unit-variance field per link, built like the [noise field](#noise-field)'s (same length $`\ell_g`$, same room seed, independent of $`g_{jt}`$), and $`\Phi`$, $`\varphi`$ are the standard normal distribution and density. The link reads long wherever $`h`$ exceeds its $`1 - p_o`$ quantile, more so towards a zone's centre; dividing by the mean excursion above $`z`$ makes the excess average $`m_o`$, and its distribution is close to exponential. A tag passing through a zone gets a run of long readings, and the same ones again when it comes back: in UTIL's and Pfeiffer's flights, long readings come in runs (45-48 % of them in runs of 10 or more) and their rate at a place repeats between flights. A link with both ends still is affected too: a still tag inside a zone reads long all the time, which a static recording sees as that link's offset rather than as outliers. That is why UTIL's static tests show almost no outliers while its flights do, and their results are the same with or without zones. Real outliers occur with nothing moving as well (TIERS, Santamaria-Pedrón et al.'s static data) and while hovering (UTIL, LPS TWR). Off by default ($`p_o = 0`$). Please note this is an empirical term: it reproduces the error distribution, but the physical cause isn't established.
 
 ### Carrier shadow
 
-A tag mounted below or beside a drone's body ranges through that body whenever the anchor is on the other side of it. With `body_shadow_probability_per_db` $`k_s > 0`$ and `body_shadow_mean_cm` $`m_s > 0`$, a link whose segment crosses a vehicle's `base_link` collisions ($`\ell_{\text{body}} > 0`$), while either end moves (the same test as the [moving outliers](#moving-outliers)), reads long in zones fixed in space:
+A tag mounted below or beside a drone's body ranges through that body whenever the anchor is on the other side of it. With `body_shadow_probability_per_db` $`k_s > 0`$ and `body_shadow_mean_cm` $`m_s > 0`$, a link whose segment crosses a vehicle's `base_link` collisions ($`\ell_{\text{body}} > 0`$), while either end moves faster than `body_shadow_min_speed_mps` (default 10 cm/s, 1 cm per update at 10 Hz), reads long in zones fixed in space:
 
 ```math
 o_s = m_s\,\frac{\left(h^{s}_{jt}(\mathbf{x}) - z_s\right)_+}{\varphi(z_s)/p_s - z_s}, \qquad z_s = \Phi^{-1}(1 - p_s), \qquad p_s = \min\left(1,\ k_s L_d\right)
@@ -230,7 +230,6 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | `noise_start_loss_db`, `noise_end_loss_db` | $`L_{\sigma 0}`$, $`L_{\sigma 1}`$ | `23.5`, `37.5` |
 | `gaussian_noise_mean_cm` | $`\mu`$ | `0.0` |
 | `moving_outlier_probability`, `moving_outlier_mean_cm` | $`p_o`$, $`m_o`$ | `0.0`, `30.0` |
-| `moving_outlier_min_speed_mps` | slowest speed of either end that counts as moving | `0.1` |
 | `noise_field_share`, `noise_field_length_m` | $`f`$ (0-1), $`\ell_g`$ ([Noise field](#noise-field)) | `0.0`, `0.5` |
 | **Dropout** | | |
 | `max_link_loss_db` | $`L_{\max}`$ | `37.5` |
@@ -241,6 +240,7 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | `nlos_endpoint_margin_m` | ignored length at each segment end | `0.02` |
 | `nlos_min_loss_db` | NLOS threshold on $`L_{\text{obs}}`$ | `3.0` |
 | `body_shadow_probability_per_db`, `body_shadow_mean_cm` | $`k_s`$, $`m_s`$ ([Carrier shadow](#carrier-shadow)) | `0.0`, `0.0` |
+| `body_shadow_min_speed_mps` | slowest speed of either end that counts as moving, for the carrier shadow | `0.1` |
 | **Materials** | | |
 | `enable_material_attenuation` | material tags on/off | `false` |
 | `carrier_frequency_ghz` | $`f`$ (DW1000 channel 2) | `4.0` |

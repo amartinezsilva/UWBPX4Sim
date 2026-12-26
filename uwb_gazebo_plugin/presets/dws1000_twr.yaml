@@ -71,7 +71,6 @@ enable_dielectric_delay: false
 # ASSUMPTION: none (static data only: no moving outliers measured).
 moving_outlier_probability: 0.0
 moving_outlier_mean_cm: 25.0
-moving_outlier_min_speed_mps: 0.1
 
 # Received-power bias (05_bias_offsets.py): none. Each link's median error
 # doesn't follow the loss within an anchor (lab -0.15, corridor +0.02 cm/dB,

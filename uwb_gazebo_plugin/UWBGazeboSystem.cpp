@@ -411,12 +411,12 @@ void UWBGazeboSystem::ValidateAndNormalizeParameters()
   clampNonNegative(this->metalDetourLossDb_, "material_metal_detour_loss_db");
   clampNonNegative(this->movingOutlierProbability_, "moving_outlier_probability");
   clampNonNegative(this->movingOutlierMeanCm_, "moving_outlier_mean_cm");
-  clampNonNegative(this->movingOutlierMinSpeedMps_, "moving_outlier_min_speed_mps");
   this->movingOutlierProbability_ = std::min(this->movingOutlierProbability_, 1.0);
   if (this->movingOutlierProbability_ > 0.0)
     zoneLevel(this->movingOutlierProbability_, this->outlierZoneLevel_, this->outlierZoneMeanExcursion_);
   clampNonNegative(this->bodyShadowProbabilityPerDb_, "body_shadow_probability_per_db");
   clampNonNegative(this->bodyShadowMeanCm_, "body_shadow_mean_cm");
+  clampNonNegative(this->bodyShadowMinSpeedMps_, "body_shadow_min_speed_mps");
   clampNonNegative(this->noiseFieldShare_, "noise_field_share");
   if (this->noiseFieldShare_ > 1.0)
   {
@@ -538,13 +538,13 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readBool("enable_nlos_dropout", this->enableNlosDropout_);
   readDouble("moving_outlier_probability", this->movingOutlierProbability_);
   readDouble("moving_outlier_mean_cm", this->movingOutlierMeanCm_);
-  readDouble("moving_outlier_min_speed_mps", this->movingOutlierMinSpeedMps_);
   readDouble("noise_field_share", this->noiseFieldShare_);
   readDouble("noise_field_length_m", this->noiseFieldLengthM_);
   readDouble("nlos_endpoint_margin_m", this->nlosEndpointMarginM_);
   readDouble("nlos_min_loss_db", this->nlosMinLossDb_);
   readDouble("body_shadow_probability_per_db", this->bodyShadowProbabilityPerDb_);
   readDouble("body_shadow_mean_cm", this->bodyShadowMeanCm_);
+  readDouble("body_shadow_min_speed_mps", this->bodyShadowMinSpeedMps_);
   // Removed with the body's loss (the carrier shadow replaced it): old
   // configs still load.
   if (_sdf && _sdf->HasElement("body_shadow_max_loss_db"))
@@ -726,10 +726,10 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
         << ", enable_nlos_dropout=" << std::boolalpha << this->enableNlosDropout_
         << ", nlos_min_loss_db=" << this->nlosMinLossDb_
         << ", body_shadow=[p_per_db=" << this->bodyShadowProbabilityPerDb_
-        << ", mean_cm=" << this->bodyShadowMeanCm_ << "]"
+        << ", mean_cm=" << this->bodyShadowMeanCm_
+        << ", min_speed_mps=" << this->bodyShadowMinSpeedMps_ << "]"
         << ", moving_outlier=[p=" << this->movingOutlierProbability_
-        << ", mean_cm=" << this->movingOutlierMeanCm_
-        << ", min_speed_mps=" << this->movingOutlierMinSpeedMps_ << "]"
+        << ", mean_cm=" << this->movingOutlierMeanCm_ << "]"
         << ", noise_field=[share=" << this->noiseFieldShare_
         << ", length_m=" << this->noiseFieldLengthM_
         << ", seed=" << this->noiseFieldSeed_ << "]"
@@ -1577,9 +1577,9 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 	const std::unordered_map<gz::sim::Entity, std::string> *obstacleMaterialsPtr =
 		this->enableMaterialAttenuation_ ? &obstacleMaterials : nullptr;
 
-	// Which tags and anchors moved since the last update (for the moving
-	// outliers). UTIL's anchors never move, so its data can't tell tag motion
-	// from relative motion: either end moving counts.
+	// Which tags and anchors moved since the last update (for the carrier
+	// shadow, which MILUV shows in flight but hardly on the ground). Either
+	// end moving counts.
 	std::unordered_map<gz::sim::Entity, bool> sensorMoving;
 	for (const auto *sensors : {&tags, &anchors})
 	{
@@ -1588,7 +1588,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 			const gz::math::Vector3d sensorPos = computeWorldPose(sensorEntity, ecm).Pos();
 			const auto last = this->lastSensorPosition_.find(sensorEntity);
 			sensorMoving[sensorEntity] = last != this->lastSensorPosition_.end() &&
-			                             sensorPos.Distance(last->second) > this->movingOutlierMinSpeedMps_ / this->updateRateHz_;
+			                             sensorPos.Distance(last->second) > this->bodyShadowMinSpeedMps_ / this->updateRateHz_;
 			this->lastSensorPosition_[sensorEntity] = sensorPos;
 		}
 	}
@@ -1719,9 +1719,9 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		// Late readings in zones fixed in space (seen in flight in UTIL's and
 		// Pfeiffer's data: they come in runs and repeat at the same place):
 		// where the link's second unit field exceeds its 1 - p_o quantile, the
-		// excursion, scaled to mean moving_outlier_mean_cm. Only while an end
-		// moves, as before.
-		if (_link.moving && this->movingOutlierProbability_ > 0.0)
+		// excursion, scaled to mean moving_outlier_mean_cm. Moving or not: a
+		// still end in a zone reads long all the time, like an offset.
+		if (this->movingOutlierProbability_ > 0.0)
 		{
 			const double excursion =
 				noiseFieldValue(_key + "/outlier", _tagPos, _anchorPos) - this->outlierZoneLevel_;

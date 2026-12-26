@@ -39,7 +39,7 @@ Datasets:
 | NLOS threshold 3 dB | · | · | · | ~ foam (about 0.2 dB/m) and cardboard (about 1.2 dB/m) stay below it and really don't shift (−0.4, +0.5 cm); plastic (about 5.8 dB/m) is near it (real −3.5 cm) | · | · | Indirect support on UTIL only. Test: `nlos_threshold_0`, `nlos_threshold_6`. |
 | NLOS folding (late, never early) | · | · | · | **+** every blocked shift reads long; real NLOS spread multi-modal (one folded Gaussian can't give it) | ~ shifts within ±3 cm | · | One dataset plus the literature (validation.md, references 12 and 13). No switch today. |
 | Soft / hard regimes | · | · | · | ~ follow from $`L_{\sigma0}`$, $`L_{\max}`$, no own parameter | · | · | Emergent from the ramp and the dropout curve; disappears if the ramp goes. |
-| NLOS dropout (`enable_nlos_dropout`) | · LOS only [true] | · no NLOS [true] | · [false] | **−** blocked links keep 78-99 % of their rate [false] | · [false] | · [true] | Set true only where there's no NLOS data; the one measurement says false. Test: `no_nlos_dropout`, plus a decision. |
+| NLOS dropout (`enable_nlos_dropout`) | · LOS only [true] | · no NLOS [true] | · [false] | **−** blocked links keep 78-99 % of their rate [false] | · [false] | · [true] | Set true only where there's no NLOS data, so switching it off there changes nothing; the one measurement says false. Test: reverse, `nlos_dropout_on` on UTIL. |
 | Dielectric delay | · | · | · | **−** over-predicts the shifts of solid boxes; with real construction it fails on the shelf | · | · | Off in every preset. Candidate: drop. |
 
 ## Multipath
@@ -56,7 +56,7 @@ Datasets:
 | Term | Santa. | TIERS | Pfeif. | UTIL | MILUV | Eliko | Reading |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Outlier zones ($`p_o`$, $`m_o`$) | **−** static tails 2.5-3.6 % beyond 5 sd, with nothing moving; mostly short, from a first path detected early (gap 1) [0] | **−** 2 % long, as often with the pair still, only with something moving nearby [0] | **+** in runs (45 % in runs ≥ 10), repeat in place (+0.87) [0.2, 20] | **+** flights in runs, repeat +0.55; installation-dependent (0.08-5.5 %) [0.05, 25] | ~ borrowed from `lps_twr`, checked on tails; clear-side long readings lock on a stronger, later path, as the shadowed ones do (gap 2) [0.2, 20] | · no evidence [off] | Fitted on 2, borrowed by 1. Where off, the real tails aren't tied to the tag's motion. Test: `no_moving_outliers`. |
-| Motion gate | **−** static tails exist | **−** outliers with the pair still | ~ lowered to 2 mm/s, since outliers occur while hovering | **−** ungated zones: static unchanged (48 ties of 48) | ~ 2 mm/s, as `lps_twr` | · | No dataset needs the gate; the reason it was added is explained by zones alone (a still tag in a zone looks like an offset). Strong drop candidate. Test: `no_motion_gate`. |
+| Motion gate | **−** static tails exist | **−** outliers with the pair still | ~ lowered to 2 mm/s, since outliers occur while hovering | **−** ungated zones: static unchanged (48 ties of 48) | ~ 2 mm/s, as `lps_twr` | · | No dataset needs the gate. Ablation: only UTIL flights' still-tail share moves (pooled 0.10 → 1.62 %, real 1.65 %). **Dropped** (Phase 3); the carrier shadow keeps its own motion test (`body_shadow_min_speed_mps`). |
 | Carrier shadow ($`k_s`$, $`m_s`$) | · no carrier | · | · tag on top | · tag on top | **+** drone-side flying links, 7 → 43 % long by distance; the box catches about half. The drone weakens the direct path by 2-4.5 dB, and the long readings lock on a later, stronger path (gap 2) | **−** checked: none (tags under an M210, lines point down) | One dataset. Same zone formula as the outliers, with $`p`$ growing with $`L_d`$. Test: `no_carrier_shadow`; merge option at decision time. |
 
 ## Gaps the recorded radio data can still fill
@@ -77,7 +77,7 @@ The plugin produces no CIR, so these are evidence, not metrics.
 
 ## How the ablation handles the remaining terms
 
-- **NLOS folding:** variant `no_folding`, on a harness built from a patch kept outside the repo (Phase 2); targets in `targets.yaml`.
+- **NLOS folding:** variant `no_folding`, on a harness built from a patch kept outside the repo (`build/no_folding/`); targets in `targets.yaml`.
 - **NLOS threshold:** swept, not switched off (`nlos_threshold_0`, `nlos_threshold_6`).
 - **Regimes:** no separate effect to ablate; they follow from the ramp and the dropout curve.
 - **Dielectric delay, noise mean:** unused, so there's nothing to ablate. They're drop candidates on the evidence above.

@@ -65,12 +65,12 @@ carrier_frequency_ghz: 6.5
 material_metal_detour_loss_db: 20.0
 enable_dielectric_delay: false
 
-# Moving outliers (05, 06): off. About 2 % of ranges read over 30 cm long
-# while something moved nearby, but just as often with the pair standing
-# still: they don't follow speed, so this term doesn't describe them.
+# Moving outliers (05, 06): off. About 2 % of ranges read over 30 cm long,
+# as often with the pair standing still as moving, but only while something
+# moved nearby (likely bodies blocking the line): an effect of the
+# surroundings, not measured as zones.
 moving_outlier_probability: 0.0
 moving_outlier_mean_cm: 25.0
-moving_outlier_min_speed_mps: 0.1
 
 # Received-power bias (02, 04): +1.0 cm/dB against 20 log10(d) (Case I
 # +1.03, one pair; Case III +0.94, eight radios), relative to 6 dB (2 m).
