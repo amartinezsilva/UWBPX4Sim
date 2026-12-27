@@ -140,6 +140,10 @@ private:
   double minDropoutProbability_{0.02};
   double dropoutCenterLossDb_{35.5};
   double dropoutWidthDb_{1.4};
+  // Optional: dropout reads the total loss L_d + L_obs instead of L_d, so
+  // obstacles can silence a link. Off: in UTIL, metal-blocked pairs keep
+  // 78-99 % of their rate.
+  bool enableNlosDropout_{false};
 
   // Outlier zones: each leg reads long over this share of positions, by an
   // excess of this mean (close to exponential). 0 disables it.

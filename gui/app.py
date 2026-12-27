@@ -209,6 +209,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             ("min_dropout_probability", 0.02),
             ("dropout_center_loss_db", 35.5),
             ("dropout_width_db", 1.4),
+            ("enable_nlos_dropout", False),
         ]),
         ("Obstacles.", [
             ("nlos_endpoint_margin_m", 0.02),

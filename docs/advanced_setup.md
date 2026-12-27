@@ -392,6 +392,7 @@ The parameter values inside the block come from the selected preset under `uwb_g
   <min_dropout_probability>0.02</min_dropout_probability>
   <dropout_center_loss_db>35.5</dropout_center_loss_db>
   <dropout_width_db>1.4</dropout_width_db>
+  <enable_nlos_dropout>false</enable_nlos_dropout>
 
   <nlos_endpoint_margin_m>0.02</nlos_endpoint_margin_m>
   <hard_nlos_loss_db>4.0</hard_nlos_loss_db>

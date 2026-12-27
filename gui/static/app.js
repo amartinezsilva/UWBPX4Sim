@@ -42,6 +42,7 @@ const PARAM_UI = {
   min_dropout_probability: { type: "slider", min: 0, max: 1, step: 0.01 },
   dropout_center_loss_db: { type: "slider", min: 0, max: 80, step: 0.5 },
   dropout_width_db: { type: "slider", min: 0.1, max: 10, step: 0.1 },
+  enable_nlos_dropout: { type: "bool" },
   outlier_probability: { type: "slider", min: 0, max: 0.5, step: 0.005 },
   outlier_mean_cm: { type: "slider", min: 0, max: 100, step: 1 },
   noise_field_share: { type: "slider", min: 0, max: 1, step: 0.05 },

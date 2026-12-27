@@ -77,7 +77,7 @@ A link is **LOS** if its line crosses no obstacle ($`L_{\text{obs}} = 0`$) and *
 | Soft NLOS | $`0 < L_{\text{obs}} < L_h`$ | power bias only; $`\sigma`$, $`p`$ unchanged |
 | Hard NLOS | $`L_{\text{obs}} \ge L_h`$ | power bias; $`\sigma`$ doubles every $`L_2`$ dB above $`L_h`$; behind metal, [late lock](#late-lock) while moving; $`p`$ unchanged |
 
-With $`L_h`$ = 4 dB, soft NLOS covers light obstacles (cardboard, foam, up to about 13 cm of plasterboard); furniture, walls and metal are hard. Obstacles add noise and bias but never drop a measurement: dropout follows distance alone, and a link goes silent only when $`L_d \ge L_{\max}`$. In UTIL's flights, metal-blocked pairs keep 78-99 % of their sample rate. A 1.2 m generic wall (37 dB) still measures, with $`\sigma`$ 2.2 times its LOS value. The [Material table](#material-table) lists more examples by material.
+With $`L_h`$ = 4 dB, soft NLOS covers light obstacles (cardboard, foam, up to about 13 cm of plasterboard); furniture, walls and metal are hard. By default obstacles add noise and bias but never drop a measurement (see [the option](#noise-standard-deviation-and-dropout-probability) to change it): dropout follows distance alone, and a link goes silent only when $`L_d \ge L_{\max}`$. In UTIL's flights, metal-blocked pairs keep 78-99 % of their sample rate. A 1.2 m generic wall (37 dB) still measures, with $`\sigma`$ 2.2 times its LOS value. The [Material table](#material-table) lists more examples by material.
 
 ## Noise, dropout and bias
 
@@ -108,7 +108,8 @@ s(L_d) = \frac{1}{1 + e^{-(L_d - L_c)/w}}
   - **Random packet loss:** a fixed probability $`p_{\min}`$ = `min_dropout_probability`, whatever the loss.
   - **Link failure:** as the budget runs out, the signal gets too weak to decode. This follows the S-shaped logistic curve $`s(L)`$: near 0 at low loss, rising steeply, then flattening towards 1. $`L_c`$ = `dropout_center_loss_db` sets *where* the rise happens: it's the centre of the S, where $`s`$ = 0.5. $`w`$ = `dropout_width_db` sets *how abrupt* it is: most of the rise happens within $`\pm 2w`$ of $`L_c`$ (about $`\pm 3`$ dB in the presets).
   - **Closing the link:** at $`L_{\max}`$ = `max_link_loss_db` the link is closed, but the S alone would only have reached 0.81 there. Dividing by $`s(L_{\max})`$ stretches it to reach exactly 1, so $`p`$ rises into blackout without a jump. In our preset, p=0.63 at $`L_c`$ (35.5 dB, 60 m) and 0.5 at about 34.9 dB (56 m).
-- $`p`$ uses $`L_d`$ only, so obstacles don't drop measurements; $`\sigma`$ uses $`L_{\text{obs}}`$ only.
+- By default $`p`$ uses $`L_d`$ only, so obstacles don't drop measurements.
+- *Option, no evidence in the six datasets:* `enable_nlos_dropout` lets $`p`$ read the total loss $`L_d + L_{\text{obs}}`$, so an obstacle can silence a link. A packet is lost when the received power is too low to decode, whatever weakened it, and walls attenuate tens of dB at UWB frequencies (concrete, brick: [5]); in one office test, a tag behind several walls received the anchors too weakly to measure at all [13]. The one dataset with obstacles argues against it for metal and furniture: in UTIL's flights, metal-blocked pairs keep 78-99 % of their sample rate, while with the option on the simulation keeps 5-7 %. The first path is detected through obstacles at far lower power than line-of-sight sensitivity suggests [14]. Use it for thick walls or floors between anchor and tag, where links are known to go silent.
 
 Figure 1 shows both curves.
 
@@ -237,6 +238,7 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | `max_link_loss_db` | $`L_{\max}`$ | `37.5` |
 | `min_dropout_probability` | $`p_{\min}`$ | `0.02` |
 | `dropout_center_loss_db`, `dropout_width_db` | $`L_c`$, $`w`$ | `35.5`, `1.4` |
+| `enable_nlos_dropout` | dropout reads $`L_d + L_{\text{obs}}`$ instead of $`L_d`$ | `false` |
 | **Obstacles** | | |
 | `nlos_endpoint_margin_m` | ignored length at each segment end | `0.02` |
 | `late_lock_probability_per_db`, `late_lock_mean_cm` | $`k_l`$, $`m_l`$ ([Late lock](#late-lock)) | `0.0`, `0.0` |
@@ -324,4 +326,6 @@ Things to know:
 9. J. C. Santamaria-Pedrón, R. Berkvens, C. Reaño, J. J. Pérez-Solano, J. Torres-Sospedra, "Performance Evaluation of UWB in Indoor Environments: CIR and Coverage Analysis", *IEEE SENSORS*, 2026 (to appear). Data: https://doi.org/10.5281/zenodo.21099647
 10. P. Torrico Morón, S. Salimpour, L. Fu, X. Yu, J. Peña Queralta, T. Westerlund, "Benchmarking UWB-Based Infrastructure-Free Positioning and Multi-Robot Relative Localization: Dataset and Characterization", *IEEE Sensors Applications Symposium (SAS)*, 2023. Data: https://github.com/TIERS/uwb-relative-localization-dataset
 11. M. A. Shalaby, S. S. Ahmed, N. Dahdah, C. C. Cossette, J. Le Ny, J. R. Forbes, "MILUV: A Multi-UAV Indoor Localization dataset with UWB and Vision", *IJRR*, vol. 45, no. 11, 2026. Data: https://doi.org/10.25452/figshare.plus.28386041.v1
-12. S. Gezici, H. V. Poor, "Position Estimation via Ultra-Wide-Band Signals", *Proceedings of the IEEE*, vol. 97, no. 2, 2009. https://arxiv.org/abs/0807.2730
+12. S. Gezici, H. V. Poor, "Position Estimation via Ultra-Wide-Band Signals", *Proceedings of the IEEE*, vol. 97, no. 2, pp. 386-403, 2009. https://doi.org/10.1109/JPROC.2008.2008840 (preprint: https://arxiv.org/abs/0807.2730)
+13. A. Liu, S. Lin, J. Wang, X. Kong, "A Method for Non-line of Sight Identification and Delay Correction for UWB Indoor Positioning", *IEEE Conference on Industrial Electronics and Applications (ICIEA)*, 2022, pp. 9-14. https://opus.lib.uts.edu.au/handle/10453/165671
+14. D. Neirynck, M. O'Duinn, C. McElroy (DecaWave), *Characterisation of the NLOS Performance of an IEEE 802.15.4a Receiver*. https://qorvo.com/resources/d/characterisation-of-the-nlos-performance-of-an-ieee-802-15-4a-receiver

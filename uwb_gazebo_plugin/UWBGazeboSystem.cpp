@@ -508,6 +508,7 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readDouble("min_dropout_probability", this->minDropoutProbability_);
   readDouble("dropout_center_loss_db", this->dropoutCenterLossDb_);
   readDouble("dropout_width_db", this->dropoutWidthDb_);
+  readBool("enable_nlos_dropout", this->enableNlosDropout_);
 
   readDouble("outlier_probability", this->outlierProbability_);
   readDouble("outlier_mean_cm", this->outlierMeanCm_);
@@ -687,6 +688,7 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
         << ", min_dropout_probability=" << this->minDropoutProbability_
         << ", dropout_center_loss_db=" << this->dropoutCenterLossDb_
         << ", dropout_width_db=" << this->dropoutWidthDb_
+        << ", enable_nlos_dropout=" << std::boolalpha << this->enableNlosDropout_ << std::noboolalpha
         << ", late_lock=[p_per_db=" << this->lateLockProbabilityPerDb_
         << ", mean_cm=" << this->lateLockMeanCm_ << "]"
         << ", outlier=[p=" << this->outlierProbability_
@@ -1593,9 +1595,11 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		const double totalLossDb = link.pathLossDb + link.obstacleLossDb;
 		link.biasCm = this->powerBiasCmPerDb_ * (totalLossDb - this->powerBiasRefLossDb_);
 		link.noiseStddevCm = this->ComputeNoiseStddevCm(link.pathLossDb, link.obstacleLossDb);
-		// Obstacles add noise and bias but don't drop measurements: in UTIL's
-		// flights metal-blocked pairs keep 78-99 % of their sample rate.
-		link.dropoutProbability = this->ComputeDropoutProbability(link.pathLossDb);
+		// By default obstacles add noise and bias but don't drop measurements:
+		// in UTIL's flights metal-blocked pairs keep 78-99 % of their sample
+		// rate. enable_nlos_dropout lets the obstacle loss count too.
+		link.dropoutProbability = this->ComputeDropoutProbability(
+			this->enableNlosDropout_ ? link.pathLossDb + link.obstacleLossDb : link.pathLossDb);
 		return link;
 	};
 
