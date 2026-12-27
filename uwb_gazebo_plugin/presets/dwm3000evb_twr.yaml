@@ -79,7 +79,6 @@ power_bias_ref_loss_db: 6.0
 # pair from a uniform with the same sd, centred on zero like every preset (a
 # calibrated system). The measured mean is -1.2 cm (antenna delays already
 # calibrated); to reproduce it, use bias_min_cm -6.6 and bias_max_cm 4.2.
-gaussian_noise_mean_cm: 0.0
 apply_pair_bias: true
 bias_min_cm: -5.4
 bias_max_cm: 5.4

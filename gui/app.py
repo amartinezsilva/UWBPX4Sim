@@ -224,8 +224,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             ("carrier_frequency_ghz", 4.0),
             ("material_metal_detour_loss_db", 20.0),
         ]),
-        ("Additive noise mean and persistent bias.", [
-            ("gaussian_noise_mean_cm", 0.0),
+        ("Outliers, noise field and persistent bias.", [
             ("outlier_probability", 0.0),
             ("outlier_mean_cm", 30.0),
             ("noise_field_share", 0.0),

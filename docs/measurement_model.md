@@ -113,7 +113,7 @@ Figure 1 shows both curves.
 Part of a real link's noise isn't new at every measurement: it's a pattern fixed in space. A tag passing the same spot twice gets almost the same error, and the error changes as the tag moves about half a metre. This is consistent with multipath: reflections that arrive within the radio's resolution (about $`c/B`$ = 0.6 m for a 500 MHz channel) shift the detected first path, by an amount set by the tag's and the anchor's positions in the room. With `noise_field_share` $`f > 0`$, the Gaussian noise of each link is split into this field and a white part, keeping its variance:
 
 ```math
-n = \mu + \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qquad w \sim \mathcal{N}(0, 1), \qquad
+n = \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qquad w \sim \mathcal{N}(0, 1), \qquad
 \operatorname{corr}\left(g_{jt}(\mathbf{x}), g_{jt}(\mathbf{x}')\right) = e^{-|\mathbf{x} - \mathbf{x}'| / \ell_g}
 ```
 
@@ -164,7 +164,7 @@ For anchor $`j`$ and tag $`t`$, the ground truth $`d_{jt}`$ is always published.
 
 ```math
 \tilde r_{jt} = \max\left(0,\ d_{jt} + \tilde n + o + \beta + b_{jt}\right), \qquad
-n \sim \mathcal{N}(\mu, \sigma^2), \qquad
+n \sim \mathcal{N}(0, \sigma^2), \qquad
 \tilde n =
 \begin{cases}
 -n & \text{NLOS and } n < 0 \\
@@ -172,10 +172,10 @@ n & \text{otherwise}
 \end{cases}
 ```
 
-- $`\mu`$ = `gaussian_noise_mean_cm`. With a [noise field](#noise-field), part of $`n`$ is fixed in space; its marginal distribution stays $`\mathcal{N}(\mu, \sigma^2)`$.
+- With a [noise field](#noise-field), part of $`n`$ is fixed in space; its marginal distribution stays $`\mathcal{N}(0, \sigma^2)`$.
 - $`o = o_m + o_s`$: the outlier zones' excess ([Outlier zones](#outlier-zones), written $`o`$ there) and the [carrier shadow](#carrier-shadow)'s, both added after the NLOS folding.
 - $`b_{jt}`$ is the pair's fixed offset. If the anchor or the tag has one set (`bias_cm` in the layout, see [Layout files](advanced_setup.md#layout-files)), $`b_{jt}`$ is the sum of the two, a missing one counting as 0, since a real TWR offset is both antenna delays together. Otherwise $`b_{jt} \sim \mathcal{U}(b_{\min}, b_{\max})`$, with $`b_{\min}, b_{\max}`$ = `bias_min_cm`, `bias_max_cm`, is drawn once per pair and kept for the whole run when `apply_pair_bias` is on (0 otherwise). Set offsets always apply. **Every preset centres $`b_{\min}, b_{\max}`$ on zero**: it models a system whose antenna delays have been calibrated, which takes one line-of-sight measurement at a known distance. What a preset keeps is the spread of offsets between units, which one common antenna delay can't remove. Each preset's measured mean is given in its [Calibration](validation.md#calibration) section; to simulate uncalibrated hardware, shift both bounds by it.
-- Folding $`n`$ in NLOS models the first path arriving late, never early: for $`\mu = 0`$ it adds a mean of $`\sigma\sqrt{2/\pi} \approx 0.8\sigma`$ on top of the deterministic $`\beta`$.
+- Folding $`n`$ in NLOS models the first path arriving late, never early: it adds a mean of $`\sigma\sqrt{2/\pi} \approx 0.8\sigma`$ on top of the deterministic $`\beta`$.
 
 **An alternative: Pfeiffer et al.'s model.** For the Loco TWR flights used by `lps_twr`, Pfeiffer et al. [2] model the range error $`e`$ as a mixture, without distance dependence or anchor offsets:
 
@@ -208,7 +208,7 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 - **Legs are shared.** Each leg's arrival and error $`e_k`$ are drawn once per tag per cycle and enter every pair containing anchor $`k`$. A leg that drops out (probability $`p_k`$) loses all of those pairs that cycle: with `reference`, losing the reference leg loses every pair; with `consecutive`, losing one leg loses its two neighbouring pairs. Marginally, $`P(\text{lost}) = 1 - (1 - p_i)(1 - p_j)`$.
 - **Errors are correlated across pairs**, as on real TDOA hardware: pairs sharing anchor $`k`$ share $`e_k`$ (with `reference`, $`\mathrm{Cov}(\tilde d_{ij}, \tilde d_{ik}) = \mathrm{Var}(e_i)`$, a correlation of 0.5 when all legs have equal $`\sigma`$; with `consecutive`, neighbouring pairs correlate by -0.5, and the ring's values sum to zero).
 - **NLOS errors keep their sign.** NLOS on anchor $`j`$'s leg pushes up the pair where $`j`$ comes second ($`\tilde d_{ij}`$) and pulls down the pair where it comes first ($`\tilde d_{jk}`$); with `reference`, NLOS on the reference leg pulls *every* pair down.
-- $`\mu`$ and the tag's own antenna delay cancel in the difference, which is why the persistent bias is per anchor ($`b_j - b_i`$), not per pair.
+- The tag's own antenna delay cancels in the difference, which is why the persistent bias is per anchor ($`b_j - b_i`$), not per pair.
 - For LOS legs, $`\mathrm{Var}(\tilde d_{ij}) = \sigma_i^2 + \sigma_j^2`$, which is why `lps_tdoa` derives its per-link $`\sigma`$ as the measured TDOA spread divided by $`\sqrt{2}`$. Both modes share the same per-link model, but its values can differ between modes on the same hardware: on one Loco Positioning installation, TDOA legs were noisier than TWR ranges (see [A second installation](validation.md#a-second-installation)), so each mode has its own preset.
 
 ## Parameter reference
@@ -226,7 +226,6 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | **Noise** | | |
 | `min_noise_stddev_cm`, `max_noise_stddev_cm` | $`\sigma_{\min}`$, $`\sigma_{\max}`$ | `12.0`, `50.0` |
 | `noise_start_loss_db`, `noise_end_loss_db` | $`L_{\sigma 0}`$, $`L_{\sigma 1}`$ | `23.5`, `37.5` |
-| `gaussian_noise_mean_cm` | $`\mu`$ | `0.0` |
 | `outlier_probability`, `outlier_mean_cm` | $`p_o`$, $`m_o`$ | `0.0`, `30.0` |
 | `noise_field_share`, `noise_field_length_m` | $`f`$ (0-1), $`\ell_g`$ ([Noise field](#noise-field)) | `0.0`, `0.5` |
 | **Dropout** | | |

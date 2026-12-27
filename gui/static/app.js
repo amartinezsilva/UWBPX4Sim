@@ -27,7 +27,6 @@ const DEFAULT_UGV_OFFBOARD = {
 const PARAM_UI = {
   topic: { type: "text" },
   ground_truth_topic: { type: "text" },
-  gaussian_noise_mean_cm: { type: "number", step: 0.1 },
   apply_pair_bias: { type: "bool" },
   bias_min_cm: { type: "number", step: 0.1 },
   bias_max_cm: { type: "number", step: 0.1 },

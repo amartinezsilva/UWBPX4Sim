@@ -502,7 +502,6 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
       _value = _sdf->Get<std::string>(_name);
   };
 
-  readDouble("gaussian_noise_mean_cm", this->noiseMeanCm_);
   readDouble("bias_min_cm", this->biasMinCm_);
   readDouble("bias_max_cm", this->biasMaxCm_);
   readBool("apply_pair_bias", this->applyPairBias_);
@@ -721,7 +720,6 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
         << ", power_bias_cm_per_db=" << this->powerBiasCmPerDb_
         << ", power_bias_ref_loss_db=" << this->powerBiasRefLossDb_
         << ", nlos_endpoint_margin_m=" << this->nlosEndpointMarginM_
-        << ", gaussian_mean_cm=" << this->noiseMeanCm_
         << ", apply_pair_bias=" << std::boolalpha << this->applyPairBias_
         << ", bias_cm=[" << this->biasMinCm_ << ", " << this->biasMaxCm_ << "]"
         << ", random_seed=" << this->randomSeed_
@@ -1687,14 +1685,12 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		if (this->noiseFieldShare_ > 0.0)
 		{
 			const double f = this->noiseFieldShare_;
-			noiseCm = this->noiseMeanCm_ +
-			          _link.noiseStddevCm * std::sqrt(f) * noiseFieldValue(_key, _tagPos, _anchorPos) +
+			noiseCm = _link.noiseStddevCm * std::sqrt(f) * noiseFieldValue(_key, _tagPos, _anchorPos) +
 			          std::normal_distribution<double>(0.0, _link.noiseStddevCm * std::sqrt(1.0 - f))(this->rng_);
 		}
 		else
 		{
-			noiseCm =
-				std::normal_distribution<double>(this->noiseMeanCm_, _link.noiseStddevCm)(this->rng_);
+			noiseCm = std::normal_distribution<double>(0.0, _link.noiseStddevCm)(this->rng_);
 		}
 		if (_link.isNlos && noiseCm < 0.0)
 			noiseCm = -noiseCm;

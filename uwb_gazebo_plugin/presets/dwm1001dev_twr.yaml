@@ -78,7 +78,6 @@ power_bias_ref_loss_db: 6.0
 # centred on zero like every preset (a calibrated system). The measured mean,
 # +29 cm per pair at 2 m, comes from the firmware's fixed antenna delays; to
 # reproduce it, use bias_min_cm 15.1 and bias_max_cm 42.9.
-gaussian_noise_mean_cm: 0.0
 apply_pair_bias: true
 bias_min_cm: -13.9
 bias_max_cm: 13.9

@@ -119,7 +119,6 @@ private:
   std::uniform_real_distribution<double> biasCmDist_{-27.0, 20.0};
 
   // Configurable sensor model parameters (units: cm, unless noted).
-  double noiseMeanCm_{0.0};
   double biasMinCm_{-27.0};
   double biasMaxCm_{20.0};
   bool applyPairBias_{false};

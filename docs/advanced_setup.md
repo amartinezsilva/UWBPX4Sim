@@ -407,7 +407,6 @@ The parameter values inside the block come from the selected preset under `uwb_g
   <!-- <material_brick_permittivity>4.0</material_brick_permittivity> -->
   <!-- <material_brick_loss_tangent>0.02</material_brick_loss_tangent> -->
 
-  <gaussian_noise_mean_cm>0.0</gaussian_noise_mean_cm>
   <apply_pair_bias>false</apply_pair_bias>
   <bias_min_cm>-27.0</bias_min_cm>
   <bias_max_cm>20.0</bias_max_cm>

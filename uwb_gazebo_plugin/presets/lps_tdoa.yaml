@@ -112,8 +112,7 @@ material_metal_detour_loss_db: 20.0
 # distance-test setups (distT1-distT12: anchor 1 moved from 6.5 m to 1.0 m
 # from the tag) and validated on the 12 angle-test setups.
 # UTIL's dedicated LOS baseline trial (nlos/los-data, n=2723) measured a
-# mean error of +0.91cm -- negligible, left at 0.0.
-gaussian_noise_mean_cm: 0.0
+# mean error of +0.91cm -- negligible, so the noise has no mean of its own.
 # Received-power bias: the per-setup mean TDOA error follows
 # k_P (L_2 - L_1) with k_P = 0.98 +- 0.18 cm/dB (R^2 = 0.75) -- the DW1000
 # reads longer ranges as the received power drops (Decawave APS011, Sec. 3,

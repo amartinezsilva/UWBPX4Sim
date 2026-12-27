@@ -71,7 +71,6 @@ material_metal_detour_loss_db: 20.0
 # pair medians spread by sd 12.2 cm and split into one offset per anchor and
 # one per tag (2.4 cm left over), so they are the radios'. A uniform range of
 # that sd, centred on zero: +-sqrt(3) x 12.2 = +-21 cm.
-gaussian_noise_mean_cm: 0.0
 apply_pair_bias: true
 bias_min_cm: -21.0
 bias_max_cm: 21.0

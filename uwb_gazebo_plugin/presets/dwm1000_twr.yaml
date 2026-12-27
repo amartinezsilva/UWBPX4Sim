@@ -90,7 +90,6 @@ power_bias_ref_loss_db: 0.0
 # that sd, centred on zero like every preset (a calibrated system). The
 # measured mean, +11.5 cm, comes from the antenna delays; to reproduce it,
 # use bias_min_cm 3.7 and bias_max_cm 19.3.
-gaussian_noise_mean_cm: 0.0
 apply_pair_bias: true
 bias_min_cm: -7.8
 bias_max_cm: 7.8

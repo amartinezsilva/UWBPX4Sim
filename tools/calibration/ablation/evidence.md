@@ -49,7 +49,7 @@ Datasets:
 | Noise field share $`f`$ | **+** static: per-position error 8-13 cm unmodelled, dominates the total; it follows the CIR's first path against peak on both radios, with distance partialled out (gap 1) [off] | **+** moving: share 0.79-0.90, length 0.62-0.75 m (`10_error_field.py`); static spread already matched by offsets [off] | **+** about 80 %, follows travel not time, repeats between flights [0.88] | **+** about 50 %, a short and a long scale; drawn anew between sessions [0.66] | **+** white part from still-tag noise [0.918]; sim correlation at 0.1 m too high (0.70 vs 0.52) | ~ correlated, but the ground truth's error is slow too; every setting lost noise W1 [off] | Direct evidence in 3 datasets, plus 1 out of sample. Test: `no_noise_field`; reverse: on for TIERS and Santamaria. |
 | Field length $`\ell_g`$ | · | **+** 0.62-0.75 m | **+** 0.58-0.75 m | ~ two scales | ~ 0.4 fits 0.3 s, not 1 s | · | Already shared (0.65 m everywhere). Keep shared. |
 | Pair offsets $`\mathcal{U}(\pm b)`$ | **+** anchors at 2 m, sd 3.1 / 10.9 cm | **+** sd 8.0 | **+** sd 6.9, repeat 0.99 | **+** ±3.6 (flights: 4.5 sd) | **+** radios sd 3.5 / 2.8 | **+** pair medians sd 12.2 | Measured everywhere. Test: `no_pair_offsets`. |
-| Noise mean $`\mu`$ | · | · | · | · | · | · | 0 everywhere; redundant with the offsets centred on 0. Candidate: drop. |
+| Noise mean $`\mu`$ | · | · | · | · | · | · | 0 everywhere; redundant with the offsets centred on 0. **Dropped** (Phase 3). |
 
 ## Outliers
 
@@ -79,6 +79,6 @@ The plugin produces no CIR, so these are evidence, not metrics.
 
 - **NLOS folding:** variant `no_folding`, on a harness built from a patch kept outside the repo (`build/no_folding/`); targets in `targets.yaml`.
 - **NLOS threshold:** swept, not switched off (`nlos_threshold_0`, `nlos_threshold_6`).
-- **Regimes:** no separate effect to ablate; they follow from the ramp and the dropout curve.
-- **Dielectric delay, noise mean:** unused, so there's nothing to ablate. They're drop candidates on the evidence above.
+- **Regimes:** no separate effect to ablate; they follow from the noise ramp.
+- **Dielectric delay, noise mean:** unused, so there was nothing to ablate. Dropped on the evidence above (Phase 3).
 - **Coupled terms** (folding and the metal detour; the field and $`\sigma_{\min}`$; the zones and the field): ablated without a refit for significance. A drop or merge candidate is judged again with its coupled parameter refitted (Phase 3).
