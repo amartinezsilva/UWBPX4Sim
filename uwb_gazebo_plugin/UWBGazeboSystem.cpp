@@ -533,12 +533,6 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readDouble("body_shadow_probability_per_db", this->bodyShadowProbabilityPerDb_);
   readDouble("body_shadow_mean_cm", this->bodyShadowMeanCm_);
   readDouble("body_shadow_min_speed_mps", this->bodyShadowMinSpeedMps_);
-  // Removed with the body's loss (the carrier shadow replaced it): old
-  // configs still load.
-  if (_sdf && _sdf->HasElement("body_shadow_max_loss_db"))
-    gzwarn << "[UWBGazeboSystem] body_shadow_max_loss_db is ignored: vehicle bodies no longer add "
-           << "obstacle loss (see body_shadow_probability_per_db and body_shadow_mean_cm in "
-           << "docs/measurement_model.md).\n";
   readDouble("power_bias_cm_per_db", this->powerBiasCmPerDb_);
   readDouble("power_bias_ref_loss_db", this->powerBiasRefLossDb_);
 
