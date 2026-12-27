@@ -136,7 +136,7 @@ where $`h_{jt}`$ is a second unit-variance field per link, built like the [noise
 
 ### Late lock
 
-When a conductor blocks the direct path, a receiver in flight often times on a later, stronger path instead. With `late_lock_probability_per_db` $`k_l > 0`$ and `late_lock_mean_cm` $`m_l > 0`$, a link whose segment crosses a conductor, metal ($`\ell_{\text{metal}} > 0`$) or a vehicle's body (frame, motors, battery: its `base_link` collisions, $`\ell_{\text{body}} > 0`$), while either end moves faster than `late_lock_min_speed_mps` (default 10 cm/s, 1 cm per update at 10 Hz), reads long in zones fixed in space:
+When a conductor blocks the direct path, a receiver in flight often times on a later, stronger path instead. With `late_lock_probability_per_db` $`k_l > 0`$ and `late_lock_mean_cm` $`m_l > 0`$, a link whose segment crosses a conductor, metal ($`\ell_{\text{metal}} > 0`$) or a vehicle's body (frame, motors, battery: its `base_link` collisions, $`\ell_{\text{body}} > 0`$), while either end moves (faster than 2 mm/s, fixed: a hovering SITL drone moves at 2-41 mm/s, a parked one at most 1 mm/s, and the replays give the same results with any threshold up to 2 mm/s), reads long in zones fixed in space:
 
 ```math
 o_l = m_l\,\frac{\left(h^{l}_{jt}(\mathbf{x}) - z_l\right)_+}{\varphi(z_l)/p_l - z_l}, \qquad z_l = \Phi^{-1}(1 - p_l), \qquad p_l = \min\left(1,\ k_l L_d\right)
@@ -231,7 +231,6 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | **Obstacles** | | |
 | `nlos_endpoint_margin_m` | ignored length at each segment end | `0.02` |
 | `late_lock_probability_per_db`, `late_lock_mean_cm` | $`k_l`$, $`m_l`$ ([Late lock](#late-lock)) | `0.0`, `0.0` |
-| `late_lock_min_speed_mps` | slowest speed of either end that counts as moving, for the late lock | `0.1` |
 | **Materials** | | |
 | `enable_material_attenuation` | material tags on/off | `false` |
 | `carrier_frequency_ghz` | $`f`$ (DW1000 channel 2) | `4.0` |

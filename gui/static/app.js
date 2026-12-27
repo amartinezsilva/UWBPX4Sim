@@ -50,7 +50,6 @@ const PARAM_UI = {
   nlos_noise_doubling_db: { type: "slider", min: 0, max: 80, step: 0.5 },
   late_lock_probability_per_db: { type: "slider", min: 0, max: 0.1, step: 0.001 },
   late_lock_mean_cm: { type: "slider", min: 0, max: 300, step: 1 },
-  late_lock_min_speed_mps: { type: "slider", min: 0, max: 1, step: 0.01 },
   enable_material_attenuation: { type: "bool" },
   carrier_frequency_ghz: { type: "slider", min: 3, max: 10, step: 0.1 },
   material_metal_detour_loss_db: { type: "slider", min: 0, max: 60, step: 0.5 },

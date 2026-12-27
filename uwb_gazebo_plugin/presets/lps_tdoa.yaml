@@ -80,10 +80,9 @@ nlos_noise_doubling_db: 29.0
 # excess 100 cm, chosen from 0.02/0.035/0.05 per dB and 100/130/170 cm by the
 # metal flights' noise W1 (8.6 -> 2.7 cm; tails beyond 5 sd 7.6 % against 7.7 %
 # real, beyond 1 m 2.6 % against 4.4 %). The real jumps cluster at +1.7 m,
-# which the zones' spread-out excess doesn't. Moving: 2 mm/s, as dwm1000_twr.
+# which the zones' spread-out excess doesn't.
 late_lock_probability_per_db: 0.035
 late_lock_mean_cm: 100.0
-late_lock_min_speed_mps: 0.002
 
 # Materials: on, at DW1000 channel 2 (~4 GHz), Bitcraze LPS's default --
 # verify against the dataset's setup if exact rates matter.

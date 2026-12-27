@@ -182,7 +182,7 @@ Calibrated on the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [
 | Plastic, cardboard and foam properties | built in | *Assumption:* not from a standard, tested only on UTIL's objects |
 | Link budget and long-range shape | as `eliko_twr` | *Assumption:* UTIL's data covers 0.5-6.5 m only |
 | `outlier_probability`, `outlier_mean_cm` | 0.05, 25 | Fitted on the flights; zones fixed in space (rechecked with the noise field: unchanged) |
-| `late_lock_probability_per_db`, `late_lock_mean_cm`, `late_lock_min_speed_mps` | 0.035, 100, 0.002 | Fitted on the metal flights (trials 3 and 4) by noise W1, from 0.02-0.05 per dB and 100-170 cm; the leg behind metal reads long by 1.5-2.1 m on about 25 % of its samples in flight, none in the static tests. Moving threshold as `dwm1000_twr` |
+| `late_lock_probability_per_db`, `late_lock_mean_cm` | 0.035, 100 | Fitted on the metal flights (trials 3 and 4) by noise W1, from 0.02-0.05 per dB and 100-170 cm; the leg behind metal reads long by 1.5-2.1 m on about 25 % of its samples in flight, none in the static tests |
 
 The preset was fitted with earlier scripts that weren't kept; which flights were held out then isn't recorded, so the LOS results below count as in-sample. In short:
 
@@ -589,8 +589,7 @@ Calibrated from the flights of the MILUV dataset [11]: custom boards with Qorvo'
 | `min_noise_stddev_cm` | 7.0 | Field and white parts together: the white part, $`7.0\sqrt{0.082}`$ = 2.0 cm, is a still tag's short-term noise. Chosen on the clear links from 5, 6 and 7 cm with lengths 0.4 and 0.65 m, by the noise distribution |
 | `noise_field_share`, `noise_field_length_m` | 0.918, 0.65 | Share: from the white part above; length: as `lps_twr`'s (0.4 m matches the autocorrelation at 0.3 s but not at 1 s) |
 | `outlier_probability`, `outlier_mean_cm` | 0.2, 20 | As `lps_twr`'s; checked on the clear links (tails) |
-| `late_lock_probability_per_db`, `late_lock_mean_cm` | 0.045, 40 | Fitted on the flying links whose line crosses the carrier box: the clear errors plus the term's excess against the real errors, per distance bin (`07_shadow_fit.py`). *Assumption:* the box is the x500's `base_link` (0.35 x 0.35 x 0.05 m), centred on the drone, since the IFO-S's isn't documented; and the values for other airframes |
-| `late_lock_min_speed_mps` | 0.002 | Only while an end moves: 1.7 % long on the ground against 37 % in flight (lines through the drone). Counts a hovering SITL drone (0.002-0.041 m/s) as moving and a parked one as still |
+| `late_lock_probability_per_db`, `late_lock_mean_cm` | 0.045, 40 | Fitted on the flying links whose line crosses the carrier box: the clear errors plus the term's excess against the real errors, per distance bin (`07_shadow_fit.py`); only while an end moves, 1.7 % long on the ground against 37 % in flight (lines through the drone). *Assumption:* the box is the x500's `base_link` (0.35 x 0.35 x 0.05 m), centred on the drone, since the IFO-S's isn't documented; and the values for other airframes |
 | `power_bias_cm_per_db` | 0 | No slope with distance within pairs on the clear links |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -7.8, 7.8 | Radio offsets by least squares: sd 3.5 cm over the anchors, 2.8 cm over the tags, so 4.5 cm per pair; mean (+11.5 cm over all flying links) removed |
 | `carrier_frequency_ghz` | 4.0 | *Assumption:* channel 2, as `lps_tdoa`; MILUV doesn't state it |

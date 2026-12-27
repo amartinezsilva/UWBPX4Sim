@@ -159,10 +159,6 @@ private:
   // it.
   double lateLockProbabilityPerDb_{0.0};
   double lateLockMeanCm_{0.0};
-  // Slowest speed of either end that counts as moving for the late lock,
-  // the plugin's proxy for an airborne carrier (10 cm/s = 1 cm per update at
-  // 10 Hz). 0 counts any displacement at all.
-  double lateLockMinSpeedMps_{0.1};
   // Received-power ranging bias: a weaker first path is detected later, so
   // each link reads long by k (L - L0) cm. In TDOA only k is observable
   // (L0 cancels between the two legs). 0 disables it.

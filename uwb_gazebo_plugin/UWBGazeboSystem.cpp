@@ -56,6 +56,11 @@ GZ_ADD_PLUGIN(UWBGazeboSystem,
 namespace
 {
 constexpr double kPositiveEpsilon = 1e-6;
+// Slowest speed of either end that counts as moving, for the late lock: the
+// plugin's proxy for an airborne carrier. A hovering SITL drone moves at
+// 0.002-0.041 m/s, a parked one at most 0.001 m/s; the replays give the same
+// results with any threshold up to this one.
+constexpr double kMovingMinSpeedMps = 0.002;
 
   // Create a topic name based on tag and anchor id pairId (.e.g. a1t2 for anchor 1 - tag2), and a common namespace
   std::string makePairTopic(const std::string &_baseTopic, const std::string &_pairId)
@@ -391,7 +396,6 @@ void UWBGazeboSystem::ValidateAndNormalizeParameters()
     zoneLevel(this->outlierProbability_, this->outlierZoneLevel_, this->outlierZoneMeanExcursion_);
   clampNonNegative(this->lateLockProbabilityPerDb_, "late_lock_probability_per_db");
   clampNonNegative(this->lateLockMeanCm_, "late_lock_mean_cm");
-  clampNonNegative(this->lateLockMinSpeedMps_, "late_lock_min_speed_mps");
   clampNonNegative(this->noiseFieldShare_, "noise_field_share");
   if (this->noiseFieldShare_ > 1.0)
   {
@@ -503,7 +507,6 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readDouble("nlos_endpoint_margin_m", this->nlosEndpointMarginM_);
   readDouble("late_lock_probability_per_db", this->lateLockProbabilityPerDb_);
   readDouble("late_lock_mean_cm", this->lateLockMeanCm_);
-  readDouble("late_lock_min_speed_mps", this->lateLockMinSpeedMps_);
   readDouble("power_bias_cm_per_db", this->powerBiasCmPerDb_);
   readDouble("power_bias_ref_loss_db", this->powerBiasRefLossDb_);
 
@@ -675,8 +678,7 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
         << ", dropout_center_loss_db=" << this->dropoutCenterLossDb_
         << ", dropout_width_db=" << this->dropoutWidthDb_
         << ", late_lock=[p_per_db=" << this->lateLockProbabilityPerDb_
-        << ", mean_cm=" << this->lateLockMeanCm_
-        << ", min_speed_mps=" << this->lateLockMinSpeedMps_ << "]"
+        << ", mean_cm=" << this->lateLockMeanCm_ << "]"
         << ", outlier=[p=" << this->outlierProbability_
         << ", mean_cm=" << this->outlierMeanCm_ << "]"
         << ", noise_field=[share=" << this->noiseFieldShare_
@@ -1535,7 +1537,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 			const gz::math::Vector3d sensorPos = computeWorldPose(sensorEntity, ecm).Pos();
 			const auto last = this->lastSensorPosition_.find(sensorEntity);
 			sensorMoving[sensorEntity] = last != this->lastSensorPosition_.end() &&
-			                             sensorPos.Distance(last->second) > this->lateLockMinSpeedMps_ / this->updateRateHz_;
+			                             sensorPos.Distance(last->second) > kMovingMinSpeedMps / this->updateRateHz_;
 			this->lastSensorPosition_[sensorEntity] = sensorPos;
 		}
 	}

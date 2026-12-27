@@ -57,11 +57,8 @@ nlos_noise_doubling_db: 29.0
 # ASSUMPTION: the same values behind metal (MILUV has none).
 late_lock_probability_per_db: 0.045
 late_lock_mean_cm: 40.0
-# Only while an end moves, the plugin's proxy for an airborne carrier (MILUV:
-# 1.7 % long on the ground against 37 % in flight, lines through the drone).
-# 0.002 m/s counts a hovering SITL drone as moving (0.002-0.041 m/s) and a
-# parked one as still (at most 0.001 m/s).
-late_lock_min_speed_mps: 0.002
+# Only while an end moves (MILUV: 1.7 % long on the ground against 37 % in
+# flight, lines through the drone).
 enable_material_attenuation: true
 # ASSUMPTION: channel 2 (4 GHz), as lps_tdoa; MILUV doesn't state its channel.
 carrier_frequency_ghz: 4.0

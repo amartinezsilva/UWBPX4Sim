@@ -36,3 +36,14 @@ no_metal_detour:
 flat_nlos_noise:
   set: {nlos_noise_doubling_db: 0.0}
   presets: [lps_tdoa]
+
+# Phase 3 trial: noise field on Santamaria's static data (per-position error
+# 8-13 cm unmodelled). White part kept at today's sigma; field sd from the gap.
+field_dws1000:
+  set: {min_noise_stddev_cm: 9.7, noise_field_share: 0.958, noise_field_length_m: 0.65}
+  presets: [dws1000_twr]
+  jobs: [santamaria-dws1000]
+field_dwm3000evb:
+  set: {min_noise_stddev_cm: 9.5, noise_field_share: 0.90, noise_field_length_m: 0.65}
+  presets: [dwm3000evb_twr]
+  jobs: [santamaria-dwm3000evb]
