@@ -53,10 +53,6 @@ max_noise_stddev_cm: 50.0
 # Dropout floor: not recalibrated -- would need a timestamp-gap analysis of
 # the raw data (sample counts alone don't reveal dropped readings).
 min_dropout_probability: 0.02
-# Obstacles add noise and bias but don't drop measurements: in UTIL's flights
-# the metal-blocked pairs keep 78-99 % of the unblocked sample rate, while
-# obstacle dropout left 5-7 %. Static results unchanged.
-enable_nlos_dropout: false
 # Outliers: each leg reads long in zones fixed in space covering 5 % of
 # positions, by an excess of mean 25 cm (UTIL's long readings come in runs,
 # 48 % in runs of 10 or more, and their rate per cell repeats between flights,

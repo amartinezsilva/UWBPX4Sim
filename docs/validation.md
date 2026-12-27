@@ -181,7 +181,6 @@ Calibrated on the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [
 | Plastic, cardboard and foam properties | built in | *Assumption:* not from a standard, tested only on UTIL's objects |
 | Link budget and long-range shape | as `eliko_twr` | *Assumption:* UTIL's data covers 0.5-6.5 m only |
 | `enable_dielectric_delay` | `false` | Over-predicted the static NLOS shifts |
-| `enable_nlos_dropout` | `false` | Blocked links keep 78-99 % of their sample rate in flight |
 | `outlier_probability`, `outlier_mean_cm` | 0.05, 25 | Fitted on the flights; zones fixed in space (rechecked with the noise field: unchanged) |
 
 The preset was fitted with earlier scripts that weren't kept; which flights were held out then isn't recorded, so the LOS results below count as in-sample. In short:
@@ -340,7 +339,7 @@ Flights with moving obstacles, manual flights and TDoA3 flights are excluded.
 - **Wood is over-predicted by about 1.5 times** (+7.0 and -8.4 cm real against +11.1 and -13.1 cm simulated). In the static tests the cabinet is over-predicted too (-4.5 against -13.3 cm), but not the shelf.
 - **Metal's shift is too large:** 25-35 cm real against 40 cm simulated with the metal box alone, and 16-25 cm against 39-40 cm with the wooden boxes also present. The real error behind metal is a moderate shift plus intermittent errors of 1-3 m in about 4 % of the values, which make the real noise grow more than the simulated one (+23 to +38 cm against +11 to +12 cm). The plugin produces almost none of them (under 0.1 %). In the static test, by contrast, the simulated metal noise was too wide. The plugin draws one steady, wide distribution behind metal, where reality alternates between a narrow one and large jumps.
 - **Behind obstacles, the real received-power bias disappears** (+0.16 cm/dB pooled, against +1.26 simulated). The plugin applies $`k_P`$ to the obstacle's loss as well as to distance.
-- **Obstacles don't stop measurements**, as the preset assumes (`enable_nlos_dropout: false`).
+- **Obstacles don't stop measurements**, as the model assumes: blocked links keep 78-99 % of their sample rate.
 
 **With measured anchor offsets (earlier evaluation).** Setting each anchor's offset as `bias_cm`, measured on other trials of the same installation, cut W1 by about a third on flights replayed along their recorded paths, with the noise shape unchanged.
 

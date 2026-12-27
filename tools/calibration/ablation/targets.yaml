@@ -45,14 +45,6 @@ metal_detour:
   jobs: [util-static, util-flights]
   metrics: [NLOS shift, NLOS sd change, total W1, noise W1, gross % (>=1 m)]
 
-nlos_dropout:
-  # Reverse check (2026-12-26, before the run): switched on where it is off,
-  # since the presets that have it on have no obstacles in their data.
-  # "worse" here means the term, switched on, worsens UTIL's NLOS fit.
-  variant: nlos_dropout_on
-  jobs: [util-static, util-flights]
-  metrics: [NLOS shift, NLOS sd change, total W1, noise W1, gross % (>=1 m)]
-
 nlos_threshold_0:
   variant: nlos_threshold_0
   jobs: [util-static, util-flights]

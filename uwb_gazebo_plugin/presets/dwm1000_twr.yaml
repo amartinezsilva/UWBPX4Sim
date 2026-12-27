@@ -46,7 +46,6 @@ min_dropout_probability: 0.02
 
 # Obstacles and materials. ASSUMPTION: from lps_tdoa (MILUV's obstacle runs
 # shift the ranges by less than the spread between flights).
-enable_nlos_dropout: false
 nlos_endpoint_margin_m: 0.02
 nlos_min_loss_db: 3.0
 # Carrier shadow: in flight, links whose line crosses the tag's own drone read

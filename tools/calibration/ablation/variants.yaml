@@ -34,11 +34,6 @@ no_materials:
 no_metal_detour:
   set: {material_metal_detour_loss_db: 0.0}
   presets: [lps_tdoa]
-# Reverse check: the presets with NLOS dropout on have no obstacles in their
-# data, so switching it off there changes nothing; on UTIL it is off.
-nlos_dropout_on:
-  set: {enable_nlos_dropout: true}
-  presets: [lps_tdoa]
 # NLOS threshold swept: 0 dB folds foam and cardboard, 6 dB likely unfolds
 # plastic (UTIL static). Only lps_tdoa has obstacles in its jobs.
 nlos_threshold_0:

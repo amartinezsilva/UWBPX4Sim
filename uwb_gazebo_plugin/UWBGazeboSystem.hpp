@@ -151,9 +151,6 @@ private:
   double dropoutCenterLossDb_{35.5};
   double dropoutWidthDb_{1.4};
 
-  // If false, obstacles don't affect dropout (only the path loss does);
-  // noise still uses the full link budget.
-  bool enableNlosDropout_{true};
   // Outlier zones: each leg reads long over this share of positions, by an
   // excess of this mean (close to exponential). 0 disables it.
   double outlierProbability_{0.0};

@@ -75,10 +75,9 @@ A link is **NLOS** if $`L_{\text{obs}} \ge`$ `nlos_min_loss_db` (3 dB by default
 | --- | --- | --- |
 | LOS | $`L_{\text{obs}} <`$ `nlos_min_loss_db` | distance only |
 | Soft NLOS | NLOS and $`L < L_{\sigma 0}`$ | $`\sigma`$, $`p`$ unchanged; folded (positive) noise and material bias only |
-| Hard NLOS | NLOS and $`L_{\sigma 0} \le L < L_{\max}`$ | $`\sigma`$ grows, and $`p`$ too with `enable_nlos_dropout: true` |
-| Blackout | $`L \ge L_{\max}`$ | no measurement (with `enable_nlos_dropout: false`, only when distance alone reaches $`L_{\max}`$) |
+| Hard NLOS | NLOS and $`L \ge L_{\sigma 0}`$ | $`\sigma`$ grows, up to $`\sigma_{\max}`$; $`p`$ unchanged |
 
-At the 3.7 m separation of the paper's NLOS experiment, generic walls of 0.25 m, 0.75 m and 1.2 m fall in Soft NLOS, Hard NLOS and Blackout respectively, as in that experiment; the same 0.25 m wall at 20 m is already Hard NLOS. The [Material table](#material-table) lists more examples by material.
+Obstacles add noise and bias but never drop a measurement: dropout follows distance alone, and a link goes silent only when $`L_d \ge L_{\max}`$. In UTIL's flights, metal-blocked pairs keep 78-99 % of their sample rate. At the 3.7 m separation of the paper's NLOS experiment, generic walls of 0.25 m and 0.75 m fall in Soft and Hard NLOS; a 1.2 m wall reaches $`\sigma_{\max}`$ but still measures, where that experiment lost the link. The same 0.25 m wall at 20 m is already Hard NLOS. The [Material table](#material-table) lists more examples by material.
 
 ## Noise, dropout and bias
 
@@ -101,7 +100,7 @@ s(L) = \frac{1}{1 + e^{-(L - L_c)/w}}
   - **Random packet loss:** a fixed probability $`p_{\min}`$ = `min_dropout_probability`, whatever the loss.
   - **Link failure:** as the budget runs out, the signal gets too weak to decode. This follows the S-shaped logistic curve $`s(L)`$: near 0 at low loss, rising steeply, then flattening towards 1. $`L_c`$ = `dropout_center_loss_db` sets *where* the rise happens: it's the centre of the S, where $`s`$ = 0.5. $`w`$ = `dropout_width_db` sets *how abrupt* it is: most of the rise happens within $`\pm 2w`$ of $`L_c`$ (about $`\pm 3`$ dB in the presets).
   - **Closing the link:** at $`L_{\max}`$ = `max_link_loss_db` the link is closed, but the S alone would only have reached 0.81 there. Dividing by $`s(L_{\max})`$ stretches it to reach exactly 1, so $`p`$ rises into blackout without a jump. In our preset, p=0.63 at $`L_c`$ (35.5 dB, 60 m) and 0.5 at about 34.9 dB (56 m).
-- With `enable_nlos_dropout: false`, dropout uses $`L_d`$ only (obstacles don't drop measurements); noise still uses the full $`L`$.
+- $`p`$ uses $`L_d`$ only, so obstacles don't drop measurements; $`\sigma`$ uses the full $`L`$.
 
 Figure 1 shows both curves.
 
@@ -235,7 +234,6 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | `max_link_loss_db` | $`L_{\max}`$ | `37.5` |
 | `min_dropout_probability` | $`p_{\min}`$ | `0.02` |
 | `dropout_center_loss_db`, `dropout_width_db` | $`L_c`$, $`w`$ | `35.5`, `1.4` |
-| `enable_nlos_dropout` | obstacles affect dropout | `true` |
 | **Obstacles** | | |
 | `nlos_endpoint_margin_m` | ignored length at each segment end | `0.02` |
 | `nlos_min_loss_db` | NLOS threshold on $`L_{\text{obs}}`$ | `3.0` |
@@ -273,17 +271,15 @@ Attenuation rates $`\alpha`$ (dB/m) at DW1000 channels 2 and 5, and relative per
 | `foam` | 1.05 | 0.2 | 0.3 | $`\tan\delta = 0.0005`$ |
 | `metal` | -- | -- | -- | detour: 20 dB loss |
 
-The plastic, cardboard and foam loss tangents and the 20 dB metal detour loss aren't from a standard: they're assumptions, tested on UTIL's NLOS objects and flights. Some resulting links with `eliko_twr`'s curves and `enable_nlos_dropout: true`:
+The plastic, cardboard and foam loss tangents and the 20 dB metal detour loss aren't from a standard: they're assumptions, tested on UTIL's NLOS objects and flights. Some resulting links with `eliko_twr`'s curves:
 
 | Link | $`L_{\text{obs}}`$ (dB) | $`L`$ (dB) | Regime | $`\sigma`$ (cm) | $`p`$ |
 | --- | ---: | ---: | --- | ---: | ---: |
 | LOS, 5 m / 40 m / 70 m | 0 | 14.0 / 32.0 / 36.9 | LOS | 12.0 / 28.7 / 47.0 | 0.020 / 0.112 / 0.908 |
 | wood 0.3 m, 5 m | 7.2 | 21.2 | Soft NLOS | 12.0 | 0.020 |
-| concrete 0.2 m, 5 m | 19.5 | 33.5 | Hard NLOS | 33.3 | 0.255 |
-| metal, 5 m | 20.0 | 34.0 | Hard NLOS | 34.9 | 0.330 |
-| generic 1.0 m, 3.7 m | 31.0 | 42.4 | Blackout | -- | 1 |
-
-With `enable_nlos_dropout: false`, as in `lps_tdoa`, $`\sigma`$ is as shown, but $`p`$ follows distance alone, so an obstacle never causes a blackout.
+| concrete 0.2 m, 5 m | 19.5 | 33.5 | Hard NLOS | 33.3 | 0.020 |
+| metal, 5 m | 20.0 | 34.0 | Hard NLOS | 34.9 | 0.020 |
+| generic 1.0 m, 3.7 m | 31.0 | 42.4 | Hard NLOS | 50.0 | 0.020 |
 
 ## Custom materials
 

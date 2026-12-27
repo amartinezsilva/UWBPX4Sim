@@ -50,9 +50,7 @@ min_dropout_probability: 0.02
 dropout_center_loss_db: 29.7
 dropout_width_db: 2.14
 
-# Obstacles. ASSUMPTION: from lps_tdoa (no NLOS in the data). NLOS dropout on,
-# so obstacles act through the same link budget.
-enable_nlos_dropout: true
+# Obstacles. ASSUMPTION: from lps_tdoa (no NLOS in the data).
 nlos_endpoint_margin_m: 0.02
 nlos_min_loss_db: 3.0
 # Carrier shadow (tags shadowed by their vehicle's body): off, not measured on

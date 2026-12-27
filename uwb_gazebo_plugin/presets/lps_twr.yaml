@@ -43,7 +43,6 @@ max_noise_stddev_cm: 50.0
 min_dropout_probability: 0.02
 
 # Obstacles and materials. ASSUMPTION: from lps_tdoa (no NLOS flights).
-enable_nlos_dropout: false
 nlos_endpoint_margin_m: 0.02
 nlos_min_loss_db: 3.0
 # Carrier shadow (tags shadowed by their vehicle's body): off, not measured on
