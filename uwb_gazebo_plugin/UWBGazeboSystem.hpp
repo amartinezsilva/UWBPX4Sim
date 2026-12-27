@@ -59,11 +59,11 @@ private:
   /// \return Obstacle loss, in dB.
   double ObstacleLossDb(const std::unordered_map<std::string, double> &materialLengthM) const;
 
-  /// \brief Noise stddev for a total excess loss: sigma_min up to
-  /// noise_start_loss_db, growing exponentially in dB to sigma_max at
-  /// noise_end_loss_db.
+  /// \brief Noise stddev for an obstacle loss: sigma_min in LOS and soft
+  /// NLOS (up to hard_nlos_loss_db), doubling every nlos_noise_doubling_db
+  /// above it (hard NLOS).
   /// \return Noise standard deviation in centimeters.
-  double ComputeNoiseStddevCm(double lossDb) const;
+  double ComputeNoiseStddevCm(double obstacleLossDb) const;
 
   /// \brief Dropout probability for a total excess loss: a floor of
   /// min_dropout_probability combined with a logistic link-failure curve
@@ -124,13 +124,14 @@ private:
   bool applyPairBias_{false};
 
   // --- Link budget. Defaults reproduce the Eliko LOS calibration: with
-  // n = 2, 23.5 dB is 15 m and 37.5 dB is 75 m of free space.
+  // n = 2, 37.5 dB is 75 m of free space.
   double pathLossExponent_{2.0};
   double maxLinkLossDb_{37.5};
-  double noiseStartLossDb_{23.5};
-  double noiseEndLossDb_{37.5};
   double minNoiseStddevCm_{12.0};
-  double maxNoiseStddevCm_{50.0};
+  // Hard NLOS: above this obstacle loss the noise doubles every
+  // nlosNoiseDoublingDb_ (0 keeps it flat). Fitted on UTIL's static NLOS.
+  double hardNlosLossDb_{4.0};
+  double nlosNoiseDoublingDb_{29.0};
   double minDropoutProbability_{0.02};
   double dropoutCenterLossDb_{35.5};
   double dropoutWidthDb_{1.4};
@@ -151,8 +152,6 @@ private:
   double noiseFieldLengthM_{0.5};
   // Ignore intersections too close to endpoints to avoid self-hit artifacts.
   double nlosEndpointMarginM_{0.02};
-  // Obstacle loss at or above which a link is NLOS (noise folded positive).
-  double nlosMinLossDb_{3.0};
   // Carrier shadow: a link whose line crosses a vehicle's body (a UWB
   // model's base_link), with a moving end, reads long in zones fixed in
   // space, as the outliers' zones, with probability k_s L_d (k_s per dB of
@@ -198,9 +197,8 @@ private:
   double carrierFrequencyGhz_{4.0};
   // Loss added once to a link crossing any metal: the first path detours
   // around the conductor instead of going through it. It has no bias of its
-  // own: on UTIL's NLOS data this loss's power bias and NLOS folding already
-  // reproduce metal's shift.
-  double metalDetourLossDb_{20.0};
+  // own: on UTIL's NLOS data this loss's power bias reproduces metal's shift.
+  double metalDetourLossDb_{30.0};
   // Attenuation rate in dB per meter of chord length, keyed by material name (lowercase, matching the "__material_<name>"
   // suffix), including "generic". Built in Configure() from the .cpp's
   // material table at carrierFrequencyGhz_ (not overridable), plus any

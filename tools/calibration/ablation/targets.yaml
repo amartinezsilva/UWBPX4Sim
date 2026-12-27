@@ -25,11 +25,6 @@ power_bias:
   jobs: [santamaria-dwm3000evb, tiers, pfeiffer, util-static, util-flights, miluv-lps_twr]
   metrics: [error against L, total W1]
 
-noise_ramp:
-  variant: flat_noise
-  jobs: [santamaria-dws1000, santamaria-dwm3000evb, tiers]
-  metrics: ["robust sd L ", noise W1, "PRR L "]
-
 pair_offsets:
   variant: no_pair_offsets
   jobs: [santamaria-dws1000, santamaria-dwm3000evb, tiers, pfeiffer, util-static, util-flights, miluv, eliko]
@@ -45,17 +40,7 @@ metal_detour:
   jobs: [util-static, util-flights]
   metrics: [NLOS shift, NLOS sd change, total W1, noise W1, gross % (>=1 m)]
 
-nlos_threshold_0:
-  variant: nlos_threshold_0
+hard_nlos_noise:
+  variant: flat_nlos_noise
   jobs: [util-static, util-flights]
-  metrics: [NLOS shift, NLOS sd change, asymmetry, total W1]
-
-nlos_threshold_6:
-  variant: nlos_threshold_6
-  jobs: [util-static, util-flights]
-  metrics: [NLOS shift, NLOS sd change, asymmetry, total W1]
-
-nlos_folding:
-  variant: no_folding
-  jobs: [util-static, util-flights]
-  metrics: [NLOS shift, NLOS sd change, asymmetry, total W1, noise W1]
+  metrics: [NLOS sd change, NLOS shift, noise W1, noise robust sd, total W1]

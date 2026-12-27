@@ -197,15 +197,12 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             ("tdoa_ground_truth_topic", "/uwb_gz_simulator/tdoa_ground_truth"),
             ("update_rate_hz", 10.0),
         ]),
-        ("Link budget (dB; with n = 2, 23.5 dB = 15 m and 37.5 dB = 75 m).", [
+        ("Link budget (dB; with n = 2, 37.5 dB = 75 m).", [
             ("path_loss_exponent", 2.0),
             ("max_link_loss_db", 37.5),
         ]),
-        ("Noise standard deviation vs. loss.", [
+        ("Noise standard deviation (flat in LOS).", [
             ("min_noise_stddev_cm", 12.0),
-            ("max_noise_stddev_cm", 50.0),
-            ("noise_start_loss_db", 23.5),
-            ("noise_end_loss_db", 37.5),
         ]),
         ("Dropout vs. loss.", [
             ("min_dropout_probability", 0.02),
@@ -214,7 +211,8 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
         ]),
         ("Obstacles.", [
             ("nlos_endpoint_margin_m", 0.02),
-            ("nlos_min_loss_db", 3.0),
+            ("hard_nlos_loss_db", 4.0),
+            ("nlos_noise_doubling_db", 29.0),
             ("body_shadow_probability_per_db", 0.0),
             ("body_shadow_mean_cm", 0.0),
             ("body_shadow_min_speed_mps", 0.1),
@@ -222,7 +220,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
         ("Materials (obstacles tagged <uwb:material> or named *__material_<name>).", [
             ("enable_material_attenuation", False),
             ("carrier_frequency_ghz", 4.0),
-            ("material_metal_detour_loss_db", 20.0),
+            ("material_metal_detour_loss_db", 30.0),
         ]),
         ("Outliers, noise field and persistent bias.", [
             ("outlier_probability", 0.0),

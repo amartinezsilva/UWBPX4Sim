@@ -18,8 +18,6 @@ no_carrier_shadow:
 # First path / link budget.
 no_power_bias:
   set: {power_bias_cm_per_db: 0.0}
-flat_noise:                      # noise ramp off: sigma stays at its minimum
-  set: {max_noise_stddev_cm: "=min_noise_stddev_cm"}
 
 # Offsets.
 no_pair_offsets:
@@ -34,17 +32,7 @@ no_materials:
 no_metal_detour:
   set: {material_metal_detour_loss_db: 0.0}
   presets: [lps_tdoa]
-# NLOS threshold swept: 0 dB folds foam and cardboard, 6 dB likely unfolds
-# plastic (UTIL static). Only lps_tdoa has obstacles in its jobs.
-nlos_threshold_0:
-  set: {nlos_min_loss_db: 0.0}
+# Hard NLOS noise off: sigma stays at its minimum behind any obstacle.
+flat_nlos_noise:
+  set: {nlos_noise_doubling_db: 0.0}
   presets: [lps_tdoa]
-nlos_threshold_6:
-  set: {nlos_min_loss_db: 6.0}
-  presets: [lps_tdoa]
-# NLOS folding has no preset key: a harness built from a patch kept outside
-# the repo (in build/no_folding/, gitignored: the two lines that mirror a
-# negative NLOS noise draw removed).
-no_folding:
-  harness: build/no_folding/harness
-  jobs: [util-static, util-flights]

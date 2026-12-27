@@ -24,11 +24,9 @@ tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth
 update_rate_hz: 5.8
 
 # Link budget and its long-range shape. ASSUMPTION: from lps_tdoa (links end
-# at 9 m, L < 20 dB, short of where noise growth or dropout start).
+# at 9 m, L < 20 dB, short of where dropout starts).
 path_loss_exponent: 2.0
 max_link_loss_db: 37.5
-noise_start_loss_db: 23.5
-noise_end_loss_db: 37.5
 dropout_center_loss_db: 35.5
 dropout_width_db: 1.4
 
@@ -38,7 +36,6 @@ dropout_width_db: 1.4
 # the tag) from sigma 5, 6, 7 cm and length 0.4, 0.65 m, by the noise
 # distribution (W1 0.82 cm, KS 0.026); robust sd 4.75 against 4.60 cm.
 min_noise_stddev_cm: 7.0
-max_noise_stddev_cm: 50.0
 
 # Dropout floor. ASSUMPTION: from lps_tdoa (MILUV logs successful ranges
 # only, so failed attempts can't be counted).
@@ -47,7 +44,8 @@ min_dropout_probability: 0.02
 # Obstacles and materials. ASSUMPTION: from lps_tdoa (MILUV's obstacle runs
 # shift the ranges by less than the spread between flights).
 nlos_endpoint_margin_m: 0.02
-nlos_min_loss_db: 3.0
+hard_nlos_loss_db: 4.0
+nlos_noise_doubling_db: 29.0
 # Carrier shadow: in flight, links whose line crosses the tag's own drone read
 # long in zones covering 4.5 % of positions per dB of distance loss (22 % at
 # 2 m, 59 % at 4.5 m), by an excess of mean 40 cm, fitted on the links
@@ -66,7 +64,7 @@ body_shadow_min_speed_mps: 0.002
 enable_material_attenuation: true
 # ASSUMPTION: channel 2 (4 GHz), as lps_tdoa; MILUV doesn't state its channel.
 carrier_frequency_ghz: 4.0
-material_metal_detour_loss_db: 20.0
+material_metal_detour_loss_db: 30.0
 
 # Outliers: lps_twr's zones (20 % of positions, mean 20 cm), checked on the
 # clear links: tails beyond 23 cm 4.7 % [3.8, 5.8] against 4.2 % real.

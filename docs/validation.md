@@ -71,14 +71,14 @@ Each metric names the model term it tests. Noise means each link's error with it
 | 6 | Short-term noise | Robust sd of consecutive differences / $`\sqrt{2}`$ | White share of the noise | All |
 | 7 | Tail share | Share beyond 5 x the real robust sd (same threshold for both) | Outliers | All |
 | 8 | Gross share | Share 1 m or more from the link's median (also 3 m or more); with obstacles only 3 m or more is excluded, since 1-3 m errors are real NLOS errors | Failures (not modelled) | All |
-| 9 | Error asymmetry | Quantile skew of the noise, $`(p_{95} + p_5 - 2p_{50})/(p_{95} - p_5)`$: positive when long errors outweigh short ones, as a late first path makes them [12, 13] | NLOS folding, outliers, carrier shadow | All |
+| 9 | Error asymmetry | Quantile skew of the noise, $`(p_{95} + p_5 - 2p_{50})/(p_{95} - p_5)`$: positive when long errors outweigh short ones, as a late first path makes them [12, 13] | Outliers, carrier shadow | All |
 | 10 | Spatial correlation | Correlation of a link's error between ranges 0.1, 0.3 and 1 m apart (±25 %) along the path travelled relative to the anchor (integrated speed; not across gaps over 2 s), and the correlation length (where it falls below 1/e) [14] | Noise field | Moving |
 | 11 | Spread between positions | Robust sd of link medians within anchor: the error field sampled at fixed points | Noise field, pair offsets | Static |
 | 12 | Tail share, moving against still | #7 with either end moving, and with both still | Outlier zones, carrier shadow's motion test | Moving |
 | 13 | Error against L | Slope of link median error against $`L = 20\log_{10} d`$ within anchor, cm/dB [6, 15] | Received-power bias | All |
-| 14 | Spread against L | Robust sd per bin of $`L`$ [6] | Noise ramp | Wide range of $`L`$ |
+| 14 | Spread against L | Robust sd per bin of $`L`$ [6] | Flat noise in LOS | Wide range of $`L`$ |
 | 15 | Reception against L | Packet reception ratio per bin of link loss (path and obstacles), from attempts in the data's counters or schedule [16] | Dropout curve | Attempts known |
-| 16 | NLOS shift | Per material, median shift and change of robust sd against the same geometry in LOS, and #15 behind it | Materials, metal, folding | Obstacles |
+| 16 | NLOS shift | Per material, median shift and change of robust sd against the same geometry in LOS, and #15 behind it | Materials, metal, hard NLOS | Obstacles |
 
 On quantised data (a declared resolution), #5, #6, #9 and #14 are computed after dithering: uniform noise of ±half a step added to every range, real and simulated alike, with a fixed seed. In experiments that move, links are 0.5 m segments of true distance (see [Data preparation](#data-preparation)); #6 and #10 use each pair's whole run.
 
@@ -130,7 +130,7 @@ Calibrated from the Eliko dataset [8]: two anchors on a UGV ranging to two tags 
 | 2 / 1 | -0.04 | 9.00 | 8.84 |
 | 2 / 2 | -6.83 | 10.93 | 12.78 |
 
-The spread is just under 12 cm while moving and the mean error averages -1.9 cm, so the preset uses $`\sigma`$ = 12 cm and no mean bias. Beyond the data's 10 m, it follows Eliko's documentation as used in [7] (*Assumption*): noise rising to 50 cm at 75 m, dropout from 2 % at 10 m to 90 % at 70 m, and no measurement beyond 75 m ([Figure 1](measurement_model.md#noise-standard-deviation-and-dropout-probability)). The dataset has no NLOS data, so obstacles use `lps_tdoa`'s material values (*Assumption*): treat Eliko NLOS results as uncalibrated.
+The spread is just under 12 cm while moving and the mean error averages -1.9 cm, so the preset uses $`\sigma`$ = 12 cm and no mean bias. Beyond the data's 10 m, the noise stays at 12 cm, as every system's static noise does out to 63 m, and dropout follows Eliko's documentation as used in [7] (*Assumption*): from 2 % at 10 m to 90 % at 70 m, and no measurement beyond 75 m ([Figure 1](measurement_model.md#noise-standard-deviation-and-dropout-probability)). The dataset has no NLOS data, so obstacles use `lps_tdoa`'s material values (*Assumption*): treat Eliko NLOS results as uncalibrated.
 
 #### Replay of the full run
 
@@ -177,7 +177,8 @@ Calibrated on the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [
 | `power_bias_cm_per_db` | 0.98 | Fitted on the LOS distance test |
 | `bias_min_cm`, `bias_max_cm` | -3.6, 3.6 | Scatter of the distance test's offsets |
 | `tdoa_pairing` | `consecutive` | UTIL's flights use TDoA2, which pairs the anchors in a ring (see [TDOA measurement](measurement_model.md#tdoa-measurement)) |
-| `material_metal_detour_loss_db` | 20 | Reproduces the static metal shift; *Assumption:* not from a standard, tested only on UTIL's objects |
+| `material_metal_detour_loss_db` | 30 | With the hard-NLOS noise, reproduces the static metal shift; *Assumption:* not from a standard, tested only on UTIL's objects |
+| `hard_nlos_loss_db`, `nlos_noise_doubling_db` | 4, 29 | Fitted on the static obstacle tests, to the six objects' shifts and spread changes |
 | Plastic, cardboard and foam properties | built in | *Assumption:* not from a standard, tested only on UTIL's objects |
 | Link budget and long-range shape | as `eliko_twr` | *Assumption:* UTIL's data covers 0.5-6.5 m only |
 | `outlier_probability`, `outlier_mean_cm` | 0.05, 25 | Fitted on the flights; zones fixed in space (rechecked with the noise field: unchanged) |
@@ -225,16 +226,16 @@ The preset was fitted with earlier scripts that weren't kept; which flights were
 - **Consecutive values are correlated.** The real short-term noise is 3.0 cm against a 4.5 cm robust sd, so values about 25 ms apart share part of their error. By 0.1 s the autocorrelation is zero. Within a static test the plugin's noise is independent, so it gets no such difference (4.6 against 4.5 cm).
 - **Before the noise field** (`noise_field_share: 0`, 4.0 cm per leg): total W1 1.59 cm, robust sd 5.65 cm and 0.8 cm spread between positions. The total metrics tie within the replicates' range; the noise metrics improve.
 
-**NLOS** (Figures 3 and 4), with the obstacle on the anchor 1-tag line. Only `material_metal_detour_loss_db` was fitted on these tests, to the metal shift. The NLOS block compares each obstacle's six placements against the LOS reference test (shift of the median of the tests' medians, and change of the noise robust sd). The core metrics, with gross outliers 3 m or more excluded, are on the right:
+**NLOS** (Figures 3 and 4), with the obstacle on the anchor 1-tag line. Only the metal detour and the hard-NLOS noise (`hard_nlos_loss_db`, `nlos_noise_doubling_db`) were fitted on these tests, to the six objects' shifts and spread changes. The NLOS block compares each obstacle's six placements against the LOS reference test (shift of the median of the tests' medians, and change of the noise robust sd). The core metrics, with gross outliers 3 m or more excluded, are on the right:
 
 | Obstacle | Shift, real (cm) | Shift, simulated | Noise sd change, real (cm) | Simulated | Total error W1, simulated (real vs real) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Cardboard | +0.7 | -1.0 [-1.8, +0.1] | -0.2 | 0.0 | 4.11 (0.15) |
-| Foam | -0.5 | -0.1 [-1.0, +1.0] | -0.1 | -0.1 | 3.95 (0.15) |
-| Plastic | -3.5 | -8.7 [-21.2, -4.2] | +0.2 | -0.4 | 3.35 (0.20) |
-| Wooden shelf | -11.2 | -11.2 [-23.6, -6.4] | -0.2 | +0.5 | 3.93 (0.29) |
-| Wooden cabinet | -4.5 | -14.6 [-27.3, -10.1] | +1.2 | -0.4 | 5.70 (0.18) |
-| Metal | -28.1 | -32.0 [-60.1, -27.8] | +1.9 | +5.7 | 6.49 (0.36) |
+| Cardboard | +0.7 | -1.0 [-1.9, +0.1] | -0.2 | 0.0 | 6.74 (0.14) |
+| Foam | -0.5 | -0.1 [-1.2, +1.0] | -0.1 | -0.1 | 5.90 (0.15) |
+| Plastic | -3.5 | -4.3 [-5.2, -4.0] | +0.2 | +0.1 | 6.39 (0.20) |
+| Wooden shelf | -11.2 | -6.5 [-7.4, -6.0] | -0.2 | +0.4 | 7.88 (0.29) |
+| Wooden cabinet | -4.5 | -9.9 [-11.2, -8.7] | +1.2 | +0.4 | 7.12 (0.18) |
+| Metal | -28.1 | -27.9 [-33.7, -22.0] | +1.9 | +2.3 | 8.51 (0.36) |
 
 ![UTIL static NLOS tests: shift of the error by material](images/lps_tdoa_static_shift.png)
 
@@ -244,11 +245,11 @@ The preset was fitted with earlier scripts that weren't kept; which flights were
 
 *Figure 4: UTIL's static NLOS tests, all six obstacles pooled. Panels as in Figure 2. Error against L isn't measurable: the placements span under 3 dB of $`L_B - L_A`$.*
 
-- **Heavier obstacles shift the error more**, in reality and in the simulation. The shelf matches (-11.2 cm), and metal is within 4 cm.
-- **The shift varies between rooms.** The NLOS folding acts on the whole noise, field included, so how far a box shifts the error depends on the room's field at that place: plastic from -21 to -4 cm, metal from -60 to -28 cm. The total W1 values on the right are medians over these rooms, and each obstacle's range ties with the preset before the noise field (1.82-5.85 cm).
-- **The hollow objects are over-predicted** by modelling them as solid boxes: the plastic containers by 4 cm, the wooden cabinet by 9 cm.
-- **Metal adds the wrong kind of noise.** The simulated noise widens by 5.7 cm, against 1.9 cm real (robust sd 10.5 against 6.8 cm).
-- **Plastic and the cabinet are quieter than real** (robust sd 4.2 and 4.1 cm simulated against 5.1 and 6.0 cm). Behind them the real noise grows, while the model's is the static white part, slightly narrowed by the folding. The preset before the noise field matched them better only because all its noise was white and wider (noise W1, plastic 0.86 cm now against 0.38 before, cabinet 1.81 against 1.35). A known limit. Instead, 0.7 % of the real values behind metal are 3 m or more off, which the plugin never produces.
+- **Heavier obstacles shift the error more**, in reality and in the simulation, and none changes the error's symmetry (quantile skew within 0.05 of zero, real and simulated). Metal matches (-27.9 against -28.1 cm) and so does plastic (-4.3 against -3.5 cm); the summed shift error over the six objects is 13.2 cm.
+- **The shift varies between rooms behind metal.** Behind it the noise, field included, is 2.3 times wider, so the room's field at that place moves the shift: from -34 to -22 cm. Behind the light objects it varies by about 1 cm. The total W1 values on the right are medians over the rooms, dominated by the random anchor offsets.
+- **Wood is off both ways** as a solid box: the hollow cabinet over-predicted by 5 cm, the shelf under-predicted by 5 cm.
+- **Metal's spread matches:** robust sd 6.8 cm simulated and real (+2.3 against +1.9 cm over LOS).
+- **The cabinet is quieter than real** (robust sd 4.9 cm simulated against 6.0 cm). A known limit. Instead, 0.7 % of the real values behind metal are 3 m or more off, which the plugin never produces.
 - These shifts differ from the earlier evaluation's (cardboard +0.5 to metal -35.2 cm) because those were means of the pooled placements, which metal's outliers pull further. The protocol takes the median of each placement's median.
 
 **Real construction (tested in the earlier evaluation, not the default).** The objects were also modelled by their construction, as closed meshes: thin cardboard and plastic walls, the bookshelf's panels and boards, the cabinet's panels and drawers. Their dimensions come from UTIL's obstacle markers, and their construction from the dataset paper's photo, fixed before any run.
@@ -258,7 +259,7 @@ The preset was fitted with earlier scripts that weren't kept; which flights were
 
 The model keeps solid boxes and has no dielectric delay.
 
-**Refitting the materials on the shifts (tested, rejected).** The wood rate (as a fraction of ITU's) and the metal detour loss were refitted to the NLOS shifts, on the static furniture and metal tests and flight trials 2 and 3, with trial 4 held out ([`06_fit_materials.py`](../tools/calibration/lps_tdoa/06_fit_materials.py)). The best values, 0.6 of the wood rate and 18 dB, matched the shifts better, on held-out trial 4 as well. But they worsened W1 in most NLOS groups: static shelf 2.4 → 8.5 cm, static metal 3.7 → 6.8 cm, trial 4 10.7 → 15.7 cm. Only the cabinet improved (5.9 → 4.1 cm). The median shift follows the typical placement, while W1 also weighs the extreme ones: the shelf placements whose links run along its length (real -25 and -41 cm) need the full wood rate, and metal's wide spread between placements needs the 20 dB detour's noise growth. In the model, an obstacle's shift and its spread come from the same loss, so one value can't fit both. The preset keeps wood and 20 dB.
+**Refitting the materials on the shifts (tested, rejected).** The wood rate (as a fraction of ITU's) and the metal detour loss were refitted to the NLOS shifts, on the static furniture and metal tests and flight trials 2 and 3, with trial 4 held out ([`06_fit_materials.py`](../tools/calibration/lps_tdoa/06_fit_materials.py)). The best values, 0.6 of the wood rate and 18 dB, matched the shifts better, on held-out trial 4 as well. But they worsened W1 in most NLOS groups: static shelf 2.4 → 8.5 cm, static metal 3.7 → 6.8 cm, trial 4 10.7 → 15.7 cm. Only the cabinet improved (5.9 → 4.1 cm). The median shift follows the typical placement, while W1 also weighs the extreme ones: the shelf placements whose links run along its length (real -25 and -41 cm) need the full wood rate, and metal's wide spread between placements needs the detour's noise growth. In the model, an obstacle's shift and its spread come from the same loss, so one value can't fit both. The preset keeps the full wood rate.
 
 #### Flight data
 
@@ -427,8 +428,7 @@ Calibrated from Santamaria-Pedrón et al.'s dataset [9]: Qorvo DWM3000EVB module
 | `carrier_frequency_ghz` | 6.5 | Channel 5 |
 | `path_loss_exponent` | 2.0 | Received power falls with $`n`$ = 1.9-2.2 (lab, first 20 m of the corridor, face to face) |
 | `max_link_loss_db` | 35 | Weakest received exchange: -96 dBm, 35 dB below the 1 m level |
-| `min_noise_stddev_cm` | 3.0 | Noise within a link: 2-3 cm in the surveys, 3-5 cm face to face |
-| `max_noise_stddev_cm`, `noise_start_loss_db`, `noise_end_loss_db` | 6, 22, 35 | The noise barely grows: its 90th percentile rises from 3 to about 5 cm near the limit |
+| `min_noise_stddev_cm` | 3.0 | Noise within a link: 2-3 cm in the surveys, 3-5 cm face to face; flat with distance (corridor robust sd 2.4-2.7 cm from 21 to 36 dB) |
 | `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0.0041, 37.5, 4.33 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). Coverage is near 100 % up to 20 m, then a plateau of about 30 % to 60 m along the corridor: the best compromise puts the centre beyond the blackout point |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.6, 6.0 | Mean of the slopes within each environment; $`L_P`$ is 2 m, where the anchor offsets were measured |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -5.4, 5.4 | The 4 anchors' offsets at 2 m: 3.1 cm sd, mean (-1.2 cm) removed |
@@ -479,8 +479,7 @@ Calibrated from the DW1000 half of the same dataset [9]: Qorvo DWS1000 shields (
 | `carrier_frequency_ghz` | 6.5 | Channel 5 |
 | `path_loss_exponent` | 2.0 | Received power falls with $`n`$ = 1.9 over the corridor's first 20 m, and like free space face to face from 1.5 to 4 m |
 | `max_link_loss_db` | 30.5 | Weakest received exchange: -98.2 dBm, 30.5 dB below the 1 m level (-67.6 dBm) |
-| `min_noise_stddev_cm` | 2.0 | Noise within a link, three of the four anchors: 1.6-2.3 cm at every loss |
-| `max_noise_stddev_cm`, `noise_start_loss_db`, `noise_end_loss_db` | 3, 22, 30.5 | The noise barely grows: 3.1 cm beyond 30 dB (2 links) |
+| `min_noise_stddev_cm` | 2.0 | Noise within a link, three of the four anchors: 1.6-2.3 cm at every loss, kept flat. Known limit: the real spread grows mildly with distance (robust sd 1.6 cm below 3 dB, 2.3-2.6 cm beyond 12 dB) |
 | `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0, 25.2, 2.14 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). No floor: the lab lost none of 3680 exchanges |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0, 6.0 | None within each anchor (lab -0.15, corridor +0.02 cm/dB, $`r`$ < 0.05) |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -18.9, 18.9 | The 4 anchors' offsets at 2 m: 10.9 cm sd, mean removed |
@@ -537,7 +536,7 @@ Calibrated from Morón et al.'s dataset [10]: Qorvo DWM1001-DEV boards (DW1000, 
 | `carrier_frequency_ghz` | 6.5 | Channel 5, from the firmware |
 | `path_loss_exponent` | 2.0 | *Assumption:* free space, as for `dws1000_twr`; the data has no received power |
 | `max_link_loss_db` | 35 | *Assumption:* just beyond 50 m, the farthest distance where ranges still arrive (Case I: 34 dB) |
-| `min_noise_stddev_cm`, `max_noise_stddev_cm` | 2.6, 2.6 | Flat from 1 to 50 m, static and moving (2.5-3.0 cm) |
+| `min_noise_stddev_cm` | 2.6 | Flat from 1 to 50 m, static and moving (2.5-3.0 cm) |
 | `min_dropout_probability` | 0.02 | 1-3.5 % of rounds missed at up to 10 m (Cases II, IV) |
 | `dropout_center_loss_db`, `dropout_width_db` | 29.7, 2.14 | *Assumption:* `dws1000_twr`'s curve (same chip and channel), moved so its blackout lands at `max_link_loss_db`. Failed attempts aren't logged beyond 10 m |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 1.0, 6.0 | Case I +1.03 (one pair, 1-16 m), Case III +0.94 (eight radios) |

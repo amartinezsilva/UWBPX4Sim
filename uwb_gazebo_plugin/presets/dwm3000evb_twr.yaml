@@ -35,13 +35,9 @@ update_rate_hz: 10.0
 # the 1 m level (-61 dBm): about 56 m in free space.
 path_loss_exponent: 2.0
 max_link_loss_db: 35.0
-# Noise: the median within a link stays at 2-3 cm up to the 35 dB limit; its
-# 90th percentile rises from 3 to about 5 cm. Mild growth from 22 dB (where
-# links start dropping) to 6 cm at 35 dB.
+# Noise: the median within a link stays at 2-3 cm up to the 35 dB limit
+# (corridor robust sd 2.4-2.7 cm from 21 to 36 dB): flat.
 min_noise_stddev_cm: 3.0
-max_noise_stddev_cm: 6.0
-noise_start_loss_db: 22.0
-noise_end_loss_db: 35.0
 # Dropout (tools/calibration/dwm3000evb/02_dropout.py): floor from the lab
 # (0.41 % of exchanges under 10 m failed); logistic fitted by binomial maximum
 # likelihood to every lab and corridor link's success rate against
@@ -55,7 +51,8 @@ dropout_width_db: 4.33
 
 # Obstacles. ASSUMPTION: from lps_tdoa (no NLOS in the data).
 nlos_endpoint_margin_m: 0.02
-nlos_min_loss_db: 3.0
+hard_nlos_loss_db: 4.0
+nlos_noise_doubling_db: 29.0
 # Carrier shadow (tags shadowed by their vehicle's body): off, not measured on
 # this system.
 body_shadow_probability_per_db: 0.0
@@ -64,7 +61,7 @@ body_shadow_mean_cm: 0.0
 # attenuation rates are 1.5-1.9 times channel 2's. Not validated.
 enable_material_attenuation: true
 carrier_frequency_ghz: 6.5
-material_metal_detour_loss_db: 20.0
+material_metal_detour_loss_db: 30.0
 
 # ASSUMPTION: none (static data only: outlier zones not measured).
 outlier_probability: 0.0

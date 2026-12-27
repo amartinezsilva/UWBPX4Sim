@@ -38,12 +38,10 @@ path_loss_exponent: 2.0
 max_link_loss_db: 30.5
 # Noise (03_noise.py): each link's spread around its median, against
 # 20 log10(d), from three of the four anchors (the fourth is about 3x
-# noisier everywhere). About 2 cm at every loss; a mild rise to the median
-# beyond 30 dB (2 links), where the link closes.
+# noisier everywhere). About 2 cm at every loss, kept flat. Known limit: the
+# real spread grows mildly with distance (robust sd 1.6 cm at L < 3 dB to
+# 2.3-2.6 cm beyond 12 dB), which a flat sigma doesn't follow.
 min_noise_stddev_cm: 2.0
-max_noise_stddev_cm: 3.0
-noise_start_loss_db: 22.0
-noise_end_loss_db: 30.5
 # Dropout (04_dropout.py): each link's success rate from the round counter,
 # against 20 log10(d), lab and corridor, by binomial maximum likelihood with
 # the blackout point fixed at max_link_loss_db. No floor: the lab lost none
@@ -54,7 +52,8 @@ dropout_width_db: 2.14
 
 # Obstacles. ASSUMPTION: from lps_tdoa (no NLOS in the data).
 nlos_endpoint_margin_m: 0.02
-nlos_min_loss_db: 3.0
+hard_nlos_loss_db: 4.0
+nlos_noise_doubling_db: 29.0
 # Carrier shadow (tags shadowed by their vehicle's body): off, not measured on
 # this system.
 body_shadow_probability_per_db: 0.0
@@ -63,7 +62,7 @@ body_shadow_mean_cm: 0.0
 # attenuation rates are 1.5-1.9 times channel 2's. Not validated.
 enable_material_attenuation: true
 carrier_frequency_ghz: 6.5
-material_metal_detour_loss_db: 20.0
+material_metal_detour_loss_db: 30.0
 
 # ASSUMPTION: none (static data only: outlier zones not measured).
 outlier_probability: 0.0

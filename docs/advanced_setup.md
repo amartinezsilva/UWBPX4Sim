@@ -387,22 +387,20 @@ The parameter values inside the block come from the selected preset under `uwb_g
   <max_link_loss_db>37.5</max_link_loss_db>
 
   <min_noise_stddev_cm>12.0</min_noise_stddev_cm>
-  <max_noise_stddev_cm>50.0</max_noise_stddev_cm>
-  <noise_start_loss_db>23.5</noise_start_loss_db>
-  <noise_end_loss_db>37.5</noise_end_loss_db>
 
   <min_dropout_probability>0.02</min_dropout_probability>
   <dropout_center_loss_db>35.5</dropout_center_loss_db>
   <dropout_width_db>1.4</dropout_width_db>
 
   <nlos_endpoint_margin_m>0.02</nlos_endpoint_margin_m>
-  <nlos_min_loss_db>3.0</nlos_min_loss_db>
+  <hard_nlos_loss_db>4.0</hard_nlos_loss_db>
+  <nlos_noise_doubling_db>29.0</nlos_noise_doubling_db>
   <body_shadow_probability_per_db>0.0</body_shadow_probability_per_db>
   <body_shadow_mean_cm>0.0</body_shadow_mean_cm>
 
   <enable_material_attenuation>false</enable_material_attenuation>
   <carrier_frequency_ghz>4.0</carrier_frequency_ghz>
-  <material_metal_detour_loss_db>20.0</material_metal_detour_loss_db>
+  <material_metal_detour_loss_db>30.0</material_metal_detour_loss_db>
   <!-- Optional custom materials (see "Custom materials" in the measurement model), e.g.: -->
   <!-- <material_brick_permittivity>4.0</material_brick_permittivity> -->
   <!-- <material_brick_loss_tangent>0.02</material_brick_loss_tangent> -->

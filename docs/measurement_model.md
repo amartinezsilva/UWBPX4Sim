@@ -2,7 +2,7 @@
 
 New to UWB? Start with [UWB basics](uwb_basics.md), which explains ranging, TWR and TDoA, and the usual setups.
 
-The `UWBGazeboPlugin` system simulates UWB measurements between anchors and tags with a **link budget**. At every update (`update_rate_hz`, 10 Hz by default) it computes, for each tag-anchor link, the excess loss $`L`$ (in dB) from free-space path loss plus every obstacle the line of sight crosses; $`L`$ sets the noise standard deviation $`\sigma`$ and the dropout probability $`p`$. It then publishes a ground truth and a simulated measurement: one link per TWR range, two links per TDOA value. Because distance and obstacles add up in the same dB budget, their relative influence follows from physical magnitudes: doubling the distance costs 6 dB, a 25 cm interior wall about 8 dB, and a 20 cm concrete wall about 20 dB (at 4 GHz).
+The `UWBGazeboPlugin` system simulates UWB measurements between anchors and tags with a **link budget**. At every update (`update_rate_hz`, 10 Hz by default) it computes, for each tag-anchor link, the excess loss $`L`$ (in dB) from free-space path loss plus every obstacle the line of sight crosses. The distance part sets the dropout probability $`p`$, the obstacle part the noise standard deviation $`\sigma`$, and the whole $`L`$ the received-power bias. It then publishes a ground truth and a simulated measurement: one link per TWR range, two links per TDOA value. Because distance and obstacles add up in the same dB budget, their relative influence follows from physical magnitudes: doubling the distance costs 6 dB, a 25 cm interior wall about 8 dB, and a 20 cm concrete wall about 20 dB (at 4 GHz).
 
 Parameters are introduced below as `code` next to the symbol they set; all of them are listed in [Parameter reference](#parameter-reference). They live in a preset under `uwb_gazebo_plugin/presets/` (a plain `key: value` file; keys left out use the compiled-in defaults), which `./setup_simulator.sh` syncs into the plugin's block in PX4's `server.config` on every run -- pick one with `--params <name>`, in the setup GUI's "Plugin Parameters" tab, or from the terminal picker. The six shipped presets, one per system and mode, are `eliko_twr` (Eliko TWR, the default under `-y`), `lps_tdoa` (Bitcraze Loco Positioning TDOA, calibrated from the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [1]), `lps_twr` (Loco Positioning TWR, calibrated from flights by Pfeiffer et al. [2]), `dwm3000evb_twr` (Qorvo DWM3000EVB TWR, DW3000-based) and `dws1000_twr` (Qorvo DWS1000 TWR, DW1000-based), both static line of sight only and calibrated from Santamaria-Pedrón et al.'s dataset [9], and `dwm1001dev_twr` (Qorvo DWM1001-DEV TWR, DW1000-based, line of sight, static and slow ground motion only, calibrated from Morón et al.'s dataset [10]); see [Calibration](validation.md#calibration). They are read-only from the GUI: tune one and save it under a new name.
 
@@ -66,47 +66,48 @@ L = \underbrace{10\, n \log_{10} \max(d, 1\,\mathrm{m})}_{L_d} \;+\; \underbrace
 
 - $`L_d`$ is free-space path loss relative to 1 m, with path-loss exponent $`n`$ = `path_loss_exponent` (2 in free space).
 - $`\alpha_m`$ is material $`m`$'s attenuation rate in dB/m at the carrier frequency $`f`$ = `carrier_frequency_ghz`. For ITU-R P.2040 [5] building materials (concrete, plasterboard, wood, glass), with relative permittivity $`\varepsilon_r = a`$ and conductivity $`\sigma_c = c\, f^{d}`$ S/m from that recommendation's Table 3, $`\alpha = 1636\, \sigma_c / \sqrt{\varepsilon_r}`$; for the other dielectrics, $`\alpha = 90.96\, f\, \sqrt{\varepsilon_r}\, \tan\delta`$ from their loss tangent. The resulting rates are in the [Material table](#material-table). For what these parameters mean and how the rate grows with carrier frequency, see [UWB basics: Signals through obstacles](uwb_basics.md#signals-through-obstacles). Built-in materials can't be changed; to use other values, define a [custom material](#custom-materials) under a new name.
-- Metal isn't penetrated (see [UWB basics](uwb_basics.md#signals-through-obstacles)): the first path detours around it, costing $`L_{\text{metal}}`$ = `material_metal_detour_loss_db` (20 dB, see the [Material table](#material-table)) once per link however many metal obstacles it crosses.
+- Metal isn't penetrated (see [UWB basics](uwb_basics.md#signals-through-obstacles)): the first path detours around it, costing $`L_{\text{metal}}`$ = `material_metal_detour_loss_db` (30 dB, see the [Material table](#material-table)) once per link however many metal obstacles it crosses.
 - The vehicles' own bodies add no loss, so they never make a link NLOS: what they do is modelled by the [carrier shadow](#carrier-shadow).
 
-A link is **NLOS** if $`L_{\text{obs}} \ge`$ `nlos_min_loss_db` (3 dB by default -- about 10 cm of generic wall at 4 GHz), and **LOS** otherwise. The NLOS regimes follow from where the total loss falls in the budget, so they depend on distance as well as on the obstacle:
+A link is **LOS** if its line crosses no obstacle ($`L_{\text{obs}} = 0`$) and **NLOS** otherwise. The NLOS regime depends on the obstacle alone, not on distance:
 
 | Regime | Condition | Effect |
 | --- | --- | --- |
-| LOS | $`L_{\text{obs}} <`$ `nlos_min_loss_db` | distance only |
-| Soft NLOS | NLOS and $`L < L_{\sigma 0}`$ | $`\sigma`$, $`p`$ unchanged; folded (positive) noise and material bias only |
-| Hard NLOS | NLOS and $`L \ge L_{\sigma 0}`$ | $`\sigma`$ grows, up to $`\sigma_{\max}`$; $`p`$ unchanged |
+| LOS | $`L_{\text{obs}} = 0`$ | distance only |
+| Soft NLOS | $`0 < L_{\text{obs}} < L_h`$ | power bias only; $`\sigma`$, $`p`$ unchanged |
+| Hard NLOS | $`L_{\text{obs}} \ge L_h`$ | power bias; $`\sigma`$ doubles every $`L_2`$ dB above $`L_h`$; $`p`$ unchanged |
 
-Obstacles add noise and bias but never drop a measurement: dropout follows distance alone, and a link goes silent only when $`L_d \ge L_{\max}`$. In UTIL's flights, metal-blocked pairs keep 78-99 % of their sample rate. At the 3.7 m separation of the paper's NLOS experiment, generic walls of 0.25 m and 0.75 m fall in Soft and Hard NLOS; a 1.2 m wall reaches $`\sigma_{\max}`$ but still measures, where that experiment lost the link. The same 0.25 m wall at 20 m is already Hard NLOS. The [Material table](#material-table) lists more examples by material.
+With $`L_h`$ = 4 dB, soft NLOS covers light obstacles (cardboard, foam, up to about 13 cm of plasterboard); furniture, walls and metal are hard. Obstacles add noise and bias but never drop a measurement: dropout follows distance alone, and a link goes silent only when $`L_d \ge L_{\max}`$. In UTIL's flights, metal-blocked pairs keep 78-99 % of their sample rate. A 1.2 m generic wall (37 dB) still measures, with $`\sigma`$ 2.2 times its LOS value. The [Material table](#material-table) lists more examples by material.
 
 ## Noise, dropout and bias
 
 ### Noise standard deviation and dropout probability
 
 ```math
-\sigma = \sigma_{\min} \left(\frac{\sigma_{\max}}{\sigma_{\min}}\right)^{\mathrm{clamp}\left(\frac{L - L_{\sigma 0}}{L_{\sigma 1} - L_{\sigma 0}},\ 0,\ 1\right)}
+\sigma = \sigma_{\min}\, 2^{\max(0,\ L_{\text{obs}} - L_h) / L_2}
 \qquad
 p =
 \begin{cases}
-1 & L \ge L_{\max} \\
-1 - (1 - p_{\min}) \left(1 - \dfrac{s(L)}{s(L_{\max})}\right) & \text{otherwise}
+1 & L_d \ge L_{\max} \\
+1 - (1 - p_{\min}) \left(1 - \dfrac{s(L_d)}{s(L_{\max})}\right) & \text{otherwise}
 \end{cases}
 \qquad
-s(L) = \frac{1}{1 + e^{-(L - L_c)/w}}
+s(L_d) = \frac{1}{1 + e^{-(L_d - L_c)/w}}
 ```
 
-- $`\sigma`$ stays at $`\sigma_{\min}`$ = `min_noise_stddev_cm` up to $`L_{\sigma 0}`$ = `noise_start_loss_db`, then grows exponentially in dB (a power law in distance) to $`\sigma_{\max}`$ = `max_noise_stddev_cm` at $`L_{\sigma 1}`$ = `noise_end_loss_db`.
+- $`\sigma`$ is $`\sigma_{\min}`$ = `min_noise_stddev_cm` at any distance: in every dataset with long static links (out to 63 m) the line-of-sight noise stays flat. The exception is `dws1000_twr`, whose real noise grows mildly (see [its preset](validation.md#dws1000-twr-preset-dws1000_twr)).
+- Behind an obstacle with $`L_{\text{obs}} \ge L_h`$ = `hard_nlos_loss_db`, $`\sigma`$ doubles every $`L_2`$ = `nlos_noise_doubling_db` dB of obstacle loss beyond it ($`L_2 = 0`$ keeps it flat). 4 and 29 dB are fitted on UTIL's static obstacle tests, where they reproduce each object's change of spread (metal: +2.3 cm simulated against +1.9 cm real); *Assumption:* the other presets use the same values.
 - $`p`$ has two independent causes, and a measurement survives only if it escapes both, which gives the $`(1 - p_{\min})(1 - \dots)`$ product:
   - **Random packet loss:** a fixed probability $`p_{\min}`$ = `min_dropout_probability`, whatever the loss.
   - **Link failure:** as the budget runs out, the signal gets too weak to decode. This follows the S-shaped logistic curve $`s(L)`$: near 0 at low loss, rising steeply, then flattening towards 1. $`L_c`$ = `dropout_center_loss_db` sets *where* the rise happens: it's the centre of the S, where $`s`$ = 0.5. $`w`$ = `dropout_width_db` sets *how abrupt* it is: most of the rise happens within $`\pm 2w`$ of $`L_c`$ (about $`\pm 3`$ dB in the presets).
   - **Closing the link:** at $`L_{\max}`$ = `max_link_loss_db` the link is closed, but the S alone would only have reached 0.81 there. Dividing by $`s(L_{\max})`$ stretches it to reach exactly 1, so $`p`$ rises into blackout without a jump. In our preset, p=0.63 at $`L_c`$ (35.5 dB, 60 m) and 0.5 at about 34.9 dB (56 m).
-- $`p`$ uses $`L_d`$ only, so obstacles don't drop measurements; $`\sigma`$ uses the full $`L`$.
+- $`p`$ uses $`L_d`$ only, so obstacles don't drop measurements; $`\sigma`$ uses $`L_{\text{obs}}`$ only.
 
 Figure 1 shows both curves.
 
-![Noise standard deviation and dropout probability against the link budget](images/link_budget_curves.png)
+![Noise standard deviation against obstacle loss and dropout probability against distance loss](images/link_budget_curves.png)
 
-*Figure 1: Noise standard deviation and dropout probability against the link budget, with the `eliko_twr` values. In all presets $`L_{\sigma 1}`$ and $`L_{\max}`$ are the same, so $`\sigma`$ reaches $`\sigma_{\max}`$ just as the link closes.*
+*Figure 1: Noise standard deviation against the obstacle loss, and dropout probability against the distance loss, with the `eliko_twr` values.*
 
 ### Noise field
 
@@ -120,7 +121,7 @@ n = \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qquad w 
 - $`g_{jt}`$ is a unit-variance random field, one per link (anchor $`j`$, tag $`t`$), over $`\mathbf{x}`$, the tag's and the anchor's positions stacked. With a fixed anchor it varies with the tag's position only. $`\ell_g`$ = `noise_field_length_m`.
 - It's drawn once per link (64 random Fourier features) from `noise_field_seed` and the link's name, separately from the rest of the noise. By default it follows `random_seed`, so a new seed is a new room, or the same room with things moved; set `noise_field_seed` to keep one room across runs with fresh noise. The field is a statistical model of multipath, not a ray-traced one: it doesn't know where the walls are, and it doesn't reproduce a dataset's actual error map.
 - The total spread is unchanged, but the noise becomes correlated in motion, changes faster on a faster tag, and is smaller around a still tag's offset (only the white part remains, around a constant $`\sigma\sqrt{f}\,g`$).
-- Folding in NLOS and the outlier zones act as before.
+- The outlier zones act on top as before.
 - Off by default ($`f = 0`$, which leaves the noise draw unchanged).
 
 ### Outlier zones
@@ -145,7 +146,7 @@ o_s = m_s\,\frac{\left(h^{s}_{jt}(\mathbf{x}) - z_s\right)_+}{\varphi(z_s)/p_s -
 - The share grows with the distance loss $`L_d`$: longer links are shadowed more often at the same geometry. It doesn't depend on how much of the body the segment crosses, only on whether it crosses.
 - Where it applies follows from geometry: the vehicle model's collision shapes and where the tag is mounted. A tag on top of the body, ranging to anchors above it, is never shadowed. Vehicles are found as models carrying a UWB link; their main body is the link named `base_link`.
 - What it does comes from one dataset (MILUV [11]: tags on a quadcopter's legs, below the rotors). There, links whose line passes through the carrier's own body at about rotor height read long 35-45 % of the time in flight, by up to 1 m, in runs; the lower part of their error distribution doesn't move, so it's a mixture, not a shift. Their share rises with link length, doesn't depend on speed, and is weaker on the ground. *Assumption*: the same values for other airframes and radios.
-- Added after the NLOS folding, like the outlier zones. Off by default ($`k_s = 0`$ or $`m_s = 0`$); `dwm1000_twr` sets $`k_s`$ = 0.045 per dB and $`m_s`$ = 40 cm. On MILUV the real effect is wider than a body: drone-side lines that miss the body read long too, and steep lines through it rarely do, so the term reproduces about half of it (see [DWM1000 TWR preset](validation.md#dwm1000-twr-preset-dwm1000_twr)).
+- Added to the noise, like the outlier zones. Off by default ($`k_s = 0`$ or $`m_s = 0`$); `dwm1000_twr` sets $`k_s`$ = 0.045 per dB and $`m_s`$ = 40 cm. On MILUV the real effect is wider than a body: drone-side lines that miss the body read long too, and steep lines through it rarely do, so the term reproduces about half of it (see [DWM1000 TWR preset](validation.md#dwm1000-twr-preset-dwm1000_twr)).
 
 ### Deterministic bias
 
@@ -156,26 +157,20 @@ Each link also carries a deterministic range bias $`\beta`$ from its received po
 ```
 
 - **Received power** -- the DW1000 timestamps weaker signals later, so they read longer (Decawave APS011 [6], Section 3 and Table 2). This is modelled as linear in the loss: $`k_P (L - L_P)`$, with $`k_P`$ = `power_bias_cm_per_db` and $`L_P`$ = `power_bias_ref_loss_db` (in TDOA, $`L_P`$ cancels between the two legs). It's 0 unless a preset sets it: `lps_tdoa` fits 0.98 cm/dB on UTIL's LOS distance test and `lps_twr` 0.99. APS011's curve saturates, so the linear form holds only over the fitted range (1-6.5 m).
-- **Obstacles have no delay term of their own.** A dielectric slows the signal to $`c/\sqrt{\varepsilon_r}`$, but on UTIL's NLOS data, where the obstacles are mostly-hollow objects represented as solid boxes, that excess delay over-predicted their shifts. Metal has no bias parameter either. Its 20 dB detour loss already produces a received-power bias, and NLOS folding adds the rest: on UTIL's data, this reproduces metal's shift (-34.2 cm predicted vs -35.2 cm real).
+- **Obstacles have no delay term of their own.** A dielectric slows the signal to $`c/\sqrt{\varepsilon_r}`$, but on UTIL's NLOS data, where the obstacles are mostly-hollow objects represented as solid boxes, that excess delay over-predicted their shifts. Metal has no bias parameter either. Its 30 dB detour loss already produces a received-power bias, which on UTIL's static tests reproduces metal's shift (-27.9 cm simulated against -28.1 cm real).
 
 ## TWR measurement
 
 For anchor $`j`$ and tag $`t`$, the ground truth $`d_{jt}`$ is always published. With probability $`p`$ no simulated range is published that cycle; otherwise
 
 ```math
-\tilde r_{jt} = \max\left(0,\ d_{jt} + \tilde n + o + \beta + b_{jt}\right), \qquad
-n \sim \mathcal{N}(0, \sigma^2), \qquad
-\tilde n =
-\begin{cases}
--n & \text{NLOS and } n < 0 \\
-n & \text{otherwise}
-\end{cases}
+\tilde r_{jt} = \max\left(0,\ d_{jt} + n + o + \beta + b_{jt}\right), \qquad
+n \sim \mathcal{N}(0, \sigma^2)
 ```
 
 - With a [noise field](#noise-field), part of $`n`$ is fixed in space; its marginal distribution stays $`\mathcal{N}(0, \sigma^2)`$.
-- $`o = o_m + o_s`$: the outlier zones' excess ([Outlier zones](#outlier-zones), written $`o`$ there) and the [carrier shadow](#carrier-shadow)'s, both added after the NLOS folding.
+- $`o = o_m + o_s`$: the outlier zones' excess ([Outlier zones](#outlier-zones), written $`o`$ there) and the [carrier shadow](#carrier-shadow)'s.
 - $`b_{jt}`$ is the pair's fixed offset. If the anchor or the tag has one set (`bias_cm` in the layout, see [Layout files](advanced_setup.md#layout-files)), $`b_{jt}`$ is the sum of the two, a missing one counting as 0, since a real TWR offset is both antenna delays together. Otherwise $`b_{jt} \sim \mathcal{U}(b_{\min}, b_{\max})`$, with $`b_{\min}, b_{\max}`$ = `bias_min_cm`, `bias_max_cm`, is drawn once per pair and kept for the whole run when `apply_pair_bias` is on (0 otherwise). Set offsets always apply. **Every preset centres $`b_{\min}, b_{\max}`$ on zero**: it models a system whose antenna delays have been calibrated, which takes one line-of-sight measurement at a known distance. What a preset keeps is the spread of offsets between units, which one common antenna delay can't remove. Each preset's measured mean is given in its [Calibration](validation.md#calibration) section; to simulate uncalibrated hardware, shift both bounds by it.
-- Folding $`n`$ in NLOS models the first path arriving late, never early: it adds a mean of $`\sigma\sqrt{2/\pi} \approx 0.8\sigma`$ on top of the deterministic $`\beta`$.
 
 **An alternative: Pfeiffer et al.'s model.** For the Loco TWR flights used by `lps_twr`, Pfeiffer et al. [2] model the range error $`e`$ as a mixture, without distance dependence or anchor offsets:
 
@@ -195,10 +190,10 @@ Which anchor pairs $`(i, j)`$ are measured is set by `tdoa_pairing`:
 Clock synchronisation isn't simulated. Each leg $`k`$ (tag to anchor $`k`$) is evaluated once per tag per cycle, as a link of its own, with error
 
 ```math
-e_k = \tilde n_k + o_k + \beta_k + b_k
+e_k = n_k + o_k + \beta_k + b_k
 ```
 
-($`\tilde n_k`$ folded in NLOS and $`o_k`$ the leg's outlier and carrier-shadow excess, as above; $`b_k`$ is anchor $`k`$'s offset if set in the layout, otherwise drawn once per anchor from $`\mathcal{U}(b_{\min}, b_{\max})`$ when `apply_pair_bias` is on. The tag's offset cancels in the difference.). For each pair $`(i, j)`$, the ground truth ([1], Eq. 1) and the measurement are
+($`n_k`$ the leg's noise and $`o_k`$ its outlier and carrier-shadow excess, as above; $`b_k`$ is anchor $`k`$'s offset if set in the layout, otherwise drawn once per anchor from $`\mathcal{U}(b_{\min}, b_{\max})`$ when `apply_pair_bias` is on. The tag's offset cancels in the difference.). For each pair $`(i, j)`$, the ground truth ([1], Eq. 1) and the measurement are
 
 ```math
 d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \mathbf{a}_i \rVert, \qquad
@@ -207,7 +202,7 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 
 - **Legs are shared.** Each leg's arrival and error $`e_k`$ are drawn once per tag per cycle and enter every pair containing anchor $`k`$. A leg that drops out (probability $`p_k`$) loses all of those pairs that cycle: with `reference`, losing the reference leg loses every pair; with `consecutive`, losing one leg loses its two neighbouring pairs. Marginally, $`P(\text{lost}) = 1 - (1 - p_i)(1 - p_j)`$.
 - **Errors are correlated across pairs**, as on real TDOA hardware: pairs sharing anchor $`k`$ share $`e_k`$ (with `reference`, $`\mathrm{Cov}(\tilde d_{ij}, \tilde d_{ik}) = \mathrm{Var}(e_i)`$, a correlation of 0.5 when all legs have equal $`\sigma`$; with `consecutive`, neighbouring pairs correlate by -0.5, and the ring's values sum to zero).
-- **NLOS errors keep their sign.** NLOS on anchor $`j`$'s leg pushes up the pair where $`j`$ comes second ($`\tilde d_{ij}`$) and pulls down the pair where it comes first ($`\tilde d_{jk}`$); with `reference`, NLOS on the reference leg pulls *every* pair down.
+- **NLOS biases keep their sign.** NLOS on anchor $`j`$'s leg pushes up the pair where $`j`$ comes second ($`\tilde d_{ij}`$) and pulls down the pair where it comes first ($`\tilde d_{jk}`$); with `reference`, NLOS on the reference leg pulls *every* pair down.
 - The tag's own antenna delay cancels in the difference, which is why the persistent bias is per anchor ($`b_j - b_i`$), not per pair.
 - For LOS legs, $`\mathrm{Var}(\tilde d_{ij}) = \sigma_i^2 + \sigma_j^2`$, which is why `lps_tdoa` derives its per-link $`\sigma`$ as the measured TDOA spread divided by $`\sqrt{2}`$. Both modes share the same per-link model, but its values can differ between modes on the same hardware: on one Loco Positioning installation, TDOA legs were noisier than TWR ranges (see [A second installation](validation.md#a-second-installation)), so each mode has its own preset.
 
@@ -224,8 +219,8 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | **Link budget** | | |
 | `path_loss_exponent` | $`n`$ | `2.0` |
 | **Noise** | | |
-| `min_noise_stddev_cm`, `max_noise_stddev_cm` | $`\sigma_{\min}`$, $`\sigma_{\max}`$ | `12.0`, `50.0` |
-| `noise_start_loss_db`, `noise_end_loss_db` | $`L_{\sigma 0}`$, $`L_{\sigma 1}`$ | `23.5`, `37.5` |
+| `min_noise_stddev_cm` | $`\sigma_{\min}`$ | `12.0` |
+| `hard_nlos_loss_db`, `nlos_noise_doubling_db` | $`L_h`$, $`L_2`$ (0 = flat) | `4.0`, `29.0` |
 | `outlier_probability`, `outlier_mean_cm` | $`p_o`$, $`m_o`$ | `0.0`, `30.0` |
 | `noise_field_share`, `noise_field_length_m` | $`f`$ (0-1), $`\ell_g`$ ([Noise field](#noise-field)) | `0.0`, `0.5` |
 | **Dropout** | | |
@@ -234,7 +229,6 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | `dropout_center_loss_db`, `dropout_width_db` | $`L_c`$, $`w`$ | `35.5`, `1.4` |
 | **Obstacles** | | |
 | `nlos_endpoint_margin_m` | ignored length at each segment end | `0.02` |
-| `nlos_min_loss_db` | NLOS threshold on $`L_{\text{obs}}`$ | `3.0` |
 | `body_shadow_probability_per_db`, `body_shadow_mean_cm` | $`k_s`$, $`m_s`$ ([Carrier shadow](#carrier-shadow)) | `0.0`, `0.0` |
 | `body_shadow_min_speed_mps` | slowest speed of either end that counts as moving, for the carrier shadow | `0.1` |
 | **Materials** | | |
@@ -242,7 +236,7 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | `carrier_frequency_ghz` | $`f`$ (DW1000 channel 2) | `4.0` |
 | `material_<name>_permittivity` | $`\varepsilon_{r,m}`$ of a [custom material](#custom-materials) (required) | -- |
 | `material_<name>_loss_tangent` | $`\tan\delta_m`$ of a [custom material](#custom-materials) (required); $`\alpha_m`$ is computed from it at $`f`$ | -- |
-| `material_metal_detour_loss_db` | $`L_{\text{metal}}`$ | `20.0` |
+| `material_metal_detour_loss_db` | $`L_{\text{metal}}`$ | `30.0` |
 | **Persistent bias** | | |
 | `apply_pair_bias` | random persistent bias on/off (offsets set in the layout always apply) | `false` |
 | `bias_min_cm`, `bias_max_cm` | $`b_{\min}`$, $`b_{\max}`$ | `-27.0`, `20.0` |
@@ -266,17 +260,18 @@ Attenuation rates $`\alpha`$ (dB/m) at DW1000 channels 2 and 5, and relative per
 | `plastic` | 2.50 | 5.8 | 9.3 | $`\tan\delta = 0.01`$ |
 | `cardboard` | 1.20 | 1.2 | 1.9 | $`\tan\delta = 0.003`$ (mostly air) |
 | `foam` | 1.05 | 0.2 | 0.3 | $`\tan\delta = 0.0005`$ |
-| `metal` | -- | -- | -- | detour: 20 dB loss |
+| `metal` | -- | -- | -- | detour: 30 dB loss |
 
-The plastic, cardboard and foam loss tangents and the 20 dB metal detour loss aren't from a standard: they're assumptions, tested on UTIL's NLOS objects and flights. Some resulting links with `eliko_twr`'s curves:
+The plastic, cardboard and foam loss tangents and the 30 dB metal detour loss aren't from a standard: they're assumptions, tested on UTIL's NLOS objects and flights. Some resulting links with `eliko_twr`'s curves:
 
 | Link | $`L_{\text{obs}}`$ (dB) | $`L`$ (dB) | Regime | $`\sigma`$ (cm) | $`p`$ |
 | --- | ---: | ---: | --- | ---: | ---: |
-| LOS, 5 m / 40 m / 70 m | 0 | 14.0 / 32.0 / 36.9 | LOS | 12.0 / 28.7 / 47.0 | 0.020 / 0.112 / 0.908 |
-| wood 0.3 m, 5 m | 7.2 | 21.2 | Soft NLOS | 12.0 | 0.020 |
-| concrete 0.2 m, 5 m | 19.5 | 33.5 | Hard NLOS | 33.3 | 0.020 |
-| metal, 5 m | 20.0 | 34.0 | Hard NLOS | 34.9 | 0.020 |
-| generic 1.0 m, 3.7 m | 31.0 | 42.4 | Hard NLOS | 50.0 | 0.020 |
+| LOS, 5 m / 40 m / 70 m | 0 | 14.0 / 32.0 / 36.9 | LOS | 12.0 | 0.020 / 0.115 / 0.908 |
+| plasterboard 0.1 m, 5 m | 3.1 | 17.1 | Soft NLOS | 12.0 | 0.020 |
+| wood 0.3 m, 5 m | 7.2 | 21.2 | Hard NLOS | 13.0 | 0.020 |
+| concrete 0.2 m, 5 m | 19.5 | 33.5 | Hard NLOS | 17.4 | 0.020 |
+| metal, 5 m | 30.0 | 44.0 | Hard NLOS | 22.3 | 0.020 |
+| generic 1.0 m, 3.7 m | 31.0 | 42.4 | Hard NLOS | 22.9 | 0.020 |
 
 ## Custom materials
 

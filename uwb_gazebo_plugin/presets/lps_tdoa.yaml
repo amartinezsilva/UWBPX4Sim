@@ -31,13 +31,10 @@ tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth
 update_rate_hz: 10.0
 
 # Link budget and its long-range shape: UTIL's identification dataset only
-# covers 0.5-6.5 m (L < 17 dB), well short of where noise growth or dropout
-# start. ASSUMPTION: carried over from eliko_twr; not contradicted, just
+# covers 0.5-6.5 m (L < 17 dB), well short of where dropout starts. ASSUMPTION: carried over from eliko_twr; not contradicted, just
 # not validated here.
 path_loss_exponent: 2.0
 max_link_loss_db: 37.5
-noise_start_loss_db: 23.5
-noise_end_loss_db: 37.5
 dropout_center_loss_db: 35.5
 dropout_width_db: 1.4
 
@@ -46,9 +43,7 @@ dropout_width_db: 1.4
 # fit over all 25 LOS recordings: 3.2 cm); the full 5.5 cm is what a moving
 # tag sees (flights' LOS noise: model 7.06 cm TDOA, real 7.10). No distance
 # trend. The real errors' heavier-than-Gaussian tails remain unmodelled.
-# max_noise_stddev_cm carried over.
 min_noise_stddev_cm: 5.5
-max_noise_stddev_cm: 50.0
 
 # Dropout floor: not recalibrated -- would need a timestamp-gap analysis of
 # the raw data (sample counts alone don't reveal dropped readings).
@@ -71,7 +66,13 @@ noise_field_length_m: 0.65
 
 # Obstacles: carried over.
 nlos_endpoint_margin_m: 0.02
-nlos_min_loss_db: 3.0
+# Hard NLOS: above 4 dB of obstacle loss the noise doubles every 29 dB
+# (metal, about 34 dB: sigma x2.3). Fitted on UTIL's static anTag setups by
+# the per-object shift and spread change against real (metal: shift -27.9
+# against -28.1 cm, sd change +2.3 against +1.9 cm; summed shift error over
+# the six objects 13.2 cm). Soft NLOS (below 4 dB) only adds the power bias.
+hard_nlos_loss_db: 4.0
+nlos_noise_doubling_db: 29.0
 # Carrier shadow (tags shadowed by their vehicle's body): off, not measured on
 # this system.
 body_shadow_probability_per_db: 0.0
@@ -95,18 +96,17 @@ body_shadow_mean_cm: 0.0
 # Tag obstacles with <uwb:material>wood</uwb:material> in the model or a
 # collision, or a "__material_<name>" name suffix (e.g. "shelf__material_wood").
 # Reproducing these 36 anTag setups showed the obstacle shifts are explained to 7.4 cm RMS per placement by
-# the power bias and NLOS folding alone (metal: -34.2 cm predicted vs -35.2
-# cm real), while a dielectric delay of objects treated as solid and a
-# separate metal bias on top over-predict them (27.8 cm RMS). So the model has
-# neither. This was selected on this data, so it still needs out-of-sample
+# the power bias alone, with a 30 dB metal detour (see hard NLOS above),
+# while a dielectric delay of objects treated as solid and a separate metal
+# bias on top over-predict them. So the model has neither. This was selected on this data, so it still needs out-of-sample
 # confirmation.
 # TDOA error signs depend on which leg is blocked: NLOS on the reference
 # anchor's leg pulls d_ij negative, on the other anchor's leg positive.
-# ASSUMPTION: the 20 dB metal detour loss, and the built-in plastic, cardboard
+# ASSUMPTION: the 30 dB metal detour loss, and the built-in plastic, cardboard
 # and foam properties, aren't from a standard; tested only on UTIL's objects.
 enable_material_attenuation: true
 carrier_frequency_ghz: 4.0
-material_metal_detour_loss_db: 20.0
+material_metal_detour_loss_db: 30.0
 
 # Mean, persistent and power-dependent bias -- fitted on the 12 LOS
 # distance-test setups (distT1-distT12: anchor 1 moved from 6.5 m to 1.0 m

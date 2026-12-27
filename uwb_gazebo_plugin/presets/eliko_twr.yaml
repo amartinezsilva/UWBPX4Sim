@@ -35,12 +35,9 @@ update_rate_hz: 10.0
 path_loss_exponent: 2.0
 max_link_loss_db: 37.5
 
-# Noise: 12 cm (measured) up to 23.5 dB (15 m), 50 cm (datasheet) at
-# 37.5 dB (75 m).
+# Noise: 12 cm (measured, links up to 15 m), flat in distance as every
+# system's static data out to 63 m.
 min_noise_stddev_cm: 12.0
-max_noise_stddev_cm: 50.0
-noise_start_loss_db: 23.5
-noise_end_loss_db: 37.5
 
 # Dropout: 2% floor; logistic link failure least-squares fitted to the
 # paper's LOS dropout curve over 10-70 m (rms error 0.04), then scaled by the
@@ -51,7 +48,8 @@ dropout_width_db: 1.4
 
 # Obstacles. ASSUMPTION: from lps_tdoa (no Eliko NLOS calibration).
 nlos_endpoint_margin_m: 0.02
-nlos_min_loss_db: 3.0
+hard_nlos_loss_db: 4.0
+nlos_noise_doubling_db: 29.0
 # Carrier shadow (tags shadowed by their vehicle's body): off. No sign of it in
 # experiment1_gt_v2 (tags under the M210, lines mostly downward:
 # tools/calibration/eliko/01_check.py).
@@ -64,7 +62,7 @@ body_shadow_mean_cm: 0.0
 # 2AF2IKIO4) covers 3300-4450 MHz, which only channel 2 fits entirely.
 enable_material_attenuation: true
 carrier_frequency_ghz: 4.0
-material_metal_detour_loss_db: 20.0
+material_metal_detour_loss_db: 30.0
 
 # Mean: ~zero in the measured LOS data. Pair offsets: from the replay of the
 # run experiment1_gt_v2 (4 anchors, 2 tags; tools/calibration/eliko/): the 8

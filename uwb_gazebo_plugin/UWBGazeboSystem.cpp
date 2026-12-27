@@ -57,20 +57,6 @@ namespace
 {
 constexpr double kPositiveEpsilon = 1e-6;
 
-  // Normalized linear mapping between a maximum and a minimum value, returns a value in range [0,1]
-  double normalizedRamp(const double _x,
-                        const double _xStart,
-                        const double _xEnd)
-  {
-    if (_x <= _xStart)
-      return 0.0;
-
-    if (_x >= _xEnd)
-      return 1.0;
-
-    return (_x - _xStart) / (_xEnd - _xStart);
-  }
-
   // Create a topic name based on tag and anchor id pairId (.e.g. a1t2 for anchor 1 - tag2), and a common namespace
   std::string makePairTopic(const std::string &_baseTopic, const std::string &_pairId)
   {
@@ -261,7 +247,6 @@ constexpr double kPositiveEpsilon = 1e-6;
     double pathLossDb{0.0};            // L_d = 10 n log10(d)
     double obstacleLossDb{0.0};        // L_obs: walls and materials (not bodies)
     double biasCm{0.0};                // beta: received-power bias
-    bool isNlos{false};
     bool moving{false};                // the tag or the anchor moved
     double dropoutProbability{0.0};
     double noiseStddevCm{0.0};
@@ -326,14 +311,14 @@ double UWBGazeboSystem::ObstacleLossDb(
   return lossDb;
 }
 
-double UWBGazeboSystem::ComputeNoiseStddevCm(const double _lossDb) const
+double UWBGazeboSystem::ComputeNoiseStddevCm(const double _obstacleLossDb) const
 {
-  // sigma = sigma_min (sigma_max / sigma_min)^ramp(L): exponential in dB,
-  // i.e. a power law in distance.
-  const double severity =
-      normalizedRamp(_lossDb, this->noiseStartLossDb_, this->noiseEndLossDb_);
-  return this->minNoiseStddevCm_ *
-         std::pow(this->maxNoiseStddevCm_ / this->minNoiseStddevCm_, severity);
+  // sigma = sigma_min 2^(max(0, L_obs - L_h) / L_2). Flat in distance: no
+  // dataset's static LOS noise grows with range (out to 63 m).
+  if (this->nlosNoiseDoublingDb_ <= 0.0)
+    return this->minNoiseStddevCm_;
+  const double excessDb = std::max(0.0, _obstacleLossDb - this->hardNlosLossDb_);
+  return this->minNoiseStddevCm_ * std::pow(2.0, excessDb / this->nlosNoiseDoublingDb_);
 }
 
 double UWBGazeboSystem::ComputeDropoutProbability(const double _lossDb) const
@@ -394,10 +379,9 @@ void UWBGazeboSystem::ValidateAndNormalizeParameters()
     }
   };
   clampNonNegative(this->maxLinkLossDb_, "max_link_loss_db");
-  clampNonNegative(this->noiseStartLossDb_, "noise_start_loss_db");
-  clampNonNegative(this->noiseEndLossDb_, "noise_end_loss_db");
   clampNonNegative(this->dropoutCenterLossDb_, "dropout_center_loss_db");
-  clampNonNegative(this->nlosMinLossDb_, "nlos_min_loss_db");
+  clampNonNegative(this->hardNlosLossDb_, "hard_nlos_loss_db");
+  clampNonNegative(this->nlosNoiseDoublingDb_, "nlos_noise_doubling_db");
   clampNonNegative(this->metalDetourLossDb_, "material_metal_detour_loss_db");
   clampNonNegative(this->outlierProbability_, "outlier_probability");
   clampNonNegative(this->outlierMeanCm_, "outlier_mean_cm");
@@ -419,19 +403,7 @@ void UWBGazeboSystem::ValidateAndNormalizeParameters()
     this->noiseFieldLengthM_ = 0.5;
   }
 
-  if (this->noiseEndLossDb_ < this->noiseStartLossDb_)
-  {
-    gzwarn << "[UWBGazeboSystem] noise_end_loss_db < noise_start_loss_db. Swapping values.\n";
-    std::swap(this->noiseStartLossDb_, this->noiseEndLossDb_);
-  }
-
   this->minNoiseStddevCm_ = std::max(this->minNoiseStddevCm_, kPositiveEpsilon);
-  this->maxNoiseStddevCm_ = std::max(this->maxNoiseStddevCm_, kPositiveEpsilon);
-  if (this->minNoiseStddevCm_ > this->maxNoiseStddevCm_)
-  {
-    gzwarn << "[UWBGazeboSystem] min_noise_stddev_cm > max_noise_stddev_cm. Swapping values.\n";
-    std::swap(this->minNoiseStddevCm_, this->maxNoiseStddevCm_);
-  }
 
   if (this->minDropoutProbability_ < 0.0 || this->minDropoutProbability_ > 1.0)
   {
@@ -516,10 +488,9 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readDouble("update_rate_hz", this->updateRateHz_);
   readDouble("path_loss_exponent", this->pathLossExponent_);
   readDouble("max_link_loss_db", this->maxLinkLossDb_);
-  readDouble("noise_start_loss_db", this->noiseStartLossDb_);
-  readDouble("noise_end_loss_db", this->noiseEndLossDb_);
   readDouble("min_noise_stddev_cm", this->minNoiseStddevCm_);
-  readDouble("max_noise_stddev_cm", this->maxNoiseStddevCm_);
+  readDouble("hard_nlos_loss_db", this->hardNlosLossDb_);
+  readDouble("nlos_noise_doubling_db", this->nlosNoiseDoublingDb_);
   readDouble("min_dropout_probability", this->minDropoutProbability_);
   readDouble("dropout_center_loss_db", this->dropoutCenterLossDb_);
   readDouble("dropout_width_db", this->dropoutWidthDb_);
@@ -529,7 +500,6 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readDouble("noise_field_share", this->noiseFieldShare_);
   readDouble("noise_field_length_m", this->noiseFieldLengthM_);
   readDouble("nlos_endpoint_margin_m", this->nlosEndpointMarginM_);
-  readDouble("nlos_min_loss_db", this->nlosMinLossDb_);
   readDouble("body_shadow_probability_per_db", this->bodyShadowProbabilityPerDb_);
   readDouble("body_shadow_mean_cm", this->bodyShadowMeanCm_);
   readDouble("body_shadow_min_speed_mps", this->bodyShadowMinSpeedMps_);
@@ -697,12 +667,12 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   gzmsg << "[UWBGazeboSystem] update_rate_hz=" << this->updateRateHz_ << "\n";
   gzmsg << "[UWBGazeboSystem] Link-budget model: path_loss_exponent=" << this->pathLossExponent_
         << ", max_link_loss_db=" << this->maxLinkLossDb_
-        << ", noise_loss_range_db=[" << this->noiseStartLossDb_ << ", " << this->noiseEndLossDb_ << "]"
-        << ", noise_stddev_cm=[" << this->minNoiseStddevCm_ << ", " << this->maxNoiseStddevCm_ << "]"
+        << ", min_noise_stddev_cm=" << this->minNoiseStddevCm_
+        << ", hard_nlos_loss_db=" << this->hardNlosLossDb_
+        << ", nlos_noise_doubling_db=" << this->nlosNoiseDoublingDb_
         << ", min_dropout_probability=" << this->minDropoutProbability_
         << ", dropout_center_loss_db=" << this->dropoutCenterLossDb_
         << ", dropout_width_db=" << this->dropoutWidthDb_
-        << ", nlos_min_loss_db=" << this->nlosMinLossDb_
         << ", body_shadow=[p_per_db=" << this->bodyShadowProbabilityPerDb_
         << ", mean_cm=" << this->bodyShadowMeanCm_
         << ", min_speed_mps=" << this->bodyShadowMinSpeedMps_ << "]"
@@ -1604,11 +1574,10 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		// (drawLinkErrorCm), on bodyShadowThicknessM > 0 only.
 		link.pathLossDb = this->PathLossDb(link.distanceM);
 		link.obstacleLossDb = this->ObstacleLossDb(materialLengthM);
-		link.isNlos = link.obstacleLossDb >= this->nlosMinLossDb_;
 
 		const double totalLossDb = link.pathLossDb + link.obstacleLossDb;
 		link.biasCm = this->powerBiasCmPerDb_ * (totalLossDb - this->powerBiasRefLossDb_);
-		link.noiseStddevCm = this->ComputeNoiseStddevCm(totalLossDb);
+		link.noiseStddevCm = this->ComputeNoiseStddevCm(link.obstacleLossDb);
 		// Obstacles add noise and bias but don't drop measurements: in UTIL's
 		// flights metal-blocked pairs keep 78-99 % of their sample rate.
 		link.dropoutProbability = this->ComputeDropoutProbability(link.pathLossDb);
@@ -1667,8 +1636,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 
 	// Random + deterministic range error of one link, in cm (excluding the
 	// persistent per-pair/per-anchor bias, which differs between modes):
-	// Gaussian noise, folded positive in NLOS (the first path arrives late,
-	// never early), plus the received-power bias. With a noise
+	// zero-mean Gaussian noise plus the received-power bias. With a noise
 	// field, the noise is sigma (sqrt(f) g(x) + sqrt(1-f) w): same variance,
 	// part of it fixed in space.
 	auto drawLinkErrorCm = [&](const LinkState &_link, const std::string &_key,
@@ -1686,8 +1654,6 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		{
 			noiseCm = std::normal_distribution<double>(0.0, _link.noiseStddevCm)(this->rng_);
 		}
-		if (_link.isNlos && noiseCm < 0.0)
-			noiseCm = -noiseCm;
 		// Late readings in zones fixed in space (seen in flight in UTIL's and
 		// Pfeiffer's data: they come in runs and repeat at the same place):
 		// where the link's second unit field exceeds its 1 - p_o quantile, the
