@@ -84,8 +84,14 @@ With $`L_h`$ = 4 dB, soft NLOS covers light obstacles (cardboard, foam, up to ab
 ### Noise standard deviation and dropout probability
 
 ```math
-\sigma = \sigma_{\min}\, 2^{\max(0,\ L_{\text{obs}} - L_h) / L_2}
+\sigma = \sigma_{\text{LOS}}\; 2^{\max(0,\ L_{\text{obs}} - L_h) / L_2},
 \qquad
+\sigma_{\text{LOS}}^2 = \sigma_{\min}^2 + \sigma_{\text{SNR}}^2,
+\qquad
+\sigma_{\text{SNR}} = \sigma_{\min}\, 10^{(L_d - L_s)/20}
+```
+
+```math
 p =
 \begin{cases}
 1 & L_d \ge L_{\max} \\
@@ -95,7 +101,8 @@ p =
 s(L_d) = \frac{1}{1 + e^{-(L_d - L_c)/w}}
 ```
 
-- $`\sigma`$ is $`\sigma_{\min}`$ = `min_noise_stddev_cm` at any distance: in every dataset with long static links (out to 63 m) the line-of-sight noise stays flat. The exception is `dws1000_twr`, whose real noise grows mildly (see [its preset](validation.md#dws1000-twr-preset-dws1000_twr)).
+- By default, in line of sight, $`\sigma`$ is $`\sigma_{\min}`$ = `min_noise_stddev_cm` at any distance: in every dataset with long static links (out to 63 m) the line-of-sight noise stays flat. The exception is `dws1000_twr`, whose real noise grows mildly (see [its preset](validation.md#dws1000-twr-preset-dws1000_twr)).
+- *Option, no evidence in the six datasets:* $`\sigma_{\text{SNR}}`$, set by `snr_noise_loss_db` $`L_s > 0`$ ($`L_s = 0`$, the default, drops it, and $`\sigma_{\text{LOS}} = \sigma_{\min}`$). It adds a second, independent noise source to the radio's floor $`\sigma_{\min}`$ (clock jitter, timestamp quantisation): the part limited by thermal noise. The time-of-arrival error can't fall below $`c / (2\sqrt{2}\,\pi\,\beta\sqrt{\text{SNR}})`$ [12], and the received power falls by $`L_d`$ dB, so it grows as $`10^{L_d/20}`$, doubling every 6 dB (every doubling of distance in free space). $`L_s`$ is where the two parts are equal: below it $`\sigma_{\text{LOS}}`$ stays near $`\sigma_{\min}`$ (×1.05 at $`L_s - 10`$ dB), at it $`\sqrt{2}\,\sigma_{\min}`$, and beyond it it doubles every 6 dB (×2.2 at $`L_s + 6`$, ×4.1 at $`L_s + 12`$). It reads $`L_d`$ only, so it doesn't overlap the hard-NLOS growth below. Use it for a radio whose noise grows towards the end of its range, such as Eliko's figures of 12 cm at short range and about 50 cm near 75 m [7] ($`L_s \approx`$ 25 dB: 17 cm at 18 m, 26 cm at 36 m). Fit it from a static survey's noise against $`L_d`$ (`tools/calibration/dws1000/03_noise.py` is an example).
 - Behind an obstacle with $`L_{\text{obs}} \ge L_h`$ = `hard_nlos_loss_db`, $`\sigma`$ doubles every $`L_2`$ = `nlos_noise_doubling_db` dB of obstacle loss beyond it ($`L_2 = 0`$ keeps it flat). 4 and 29 dB are fitted on UTIL's static obstacle tests, where they reproduce each object's change of spread (metal: +2.3 cm simulated against +1.9 cm real); *Assumption:* the other presets use the same values.
 - $`p`$ has two independent causes, and a measurement survives only if it escapes both, which gives the $`(1 - p_{\min})(1 - \dots)`$ product:
   - **Random packet loss:** a fixed probability $`p_{\min}`$ = `min_dropout_probability`, whatever the loss.
@@ -222,6 +229,7 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | `path_loss_exponent` | $`n`$ | `2.0` |
 | **Noise** | | |
 | `min_noise_stddev_cm` | $`\sigma_{\min}`$ | `12.0` |
+| `snr_noise_loss_db` | $`L_s`$ (0 = flat in distance) | `0.0` |
 | `hard_nlos_loss_db`, `nlos_noise_doubling_db` | $`L_h`$, $`L_2`$ (0 = flat) | `4.0`, `29.0` |
 | `outlier_probability`, `outlier_mean_cm` | $`p_o`$, $`m_o`$ | `0.0`, `30.0` |
 | `noise_field_share`, `noise_field_length_m` | $`f`$ (0-1), $`\ell_g`$ ([Noise field](#noise-field)) | `0.0`, `0.5` |
@@ -316,3 +324,4 @@ Things to know:
 9. J. C. Santamaria-Pedrón, R. Berkvens, C. Reaño, J. J. Pérez-Solano, J. Torres-Sospedra, "Performance Evaluation of UWB in Indoor Environments: CIR and Coverage Analysis", *IEEE SENSORS*, 2026 (to appear). Data: https://doi.org/10.5281/zenodo.21099647
 10. P. Torrico Morón, S. Salimpour, L. Fu, X. Yu, J. Peña Queralta, T. Westerlund, "Benchmarking UWB-Based Infrastructure-Free Positioning and Multi-Robot Relative Localization: Dataset and Characterization", *IEEE Sensors Applications Symposium (SAS)*, 2023. Data: https://github.com/TIERS/uwb-relative-localization-dataset
 11. M. A. Shalaby, S. S. Ahmed, N. Dahdah, C. C. Cossette, J. Le Ny, J. R. Forbes, "MILUV: A Multi-UAV Indoor Localization dataset with UWB and Vision", *IJRR*, vol. 45, no. 11, 2026. Data: https://doi.org/10.25452/figshare.plus.28386041.v1
+12. S. Gezici, H. V. Poor, "Position Estimation via Ultra-Wide-Band Signals", *Proceedings of the IEEE*, vol. 97, no. 2, 2009. https://arxiv.org/abs/0807.2730

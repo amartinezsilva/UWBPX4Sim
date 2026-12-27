@@ -201,8 +201,9 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             ("path_loss_exponent", 2.0),
             ("max_link_loss_db", 37.5),
         ]),
-        ("Noise standard deviation (flat in LOS).", [
+        ("Noise standard deviation (flat in LOS unless snr_noise_loss_db > 0).", [
             ("min_noise_stddev_cm", 12.0),
+            ("snr_noise_loss_db", 0.0),
         ]),
         ("Dropout vs. loss.", [
             ("min_dropout_probability", 0.02),

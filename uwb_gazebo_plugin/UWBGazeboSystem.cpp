@@ -317,14 +317,21 @@ double UWBGazeboSystem::ObstacleLossDb(
   return lossDb;
 }
 
-double UWBGazeboSystem::ComputeNoiseStddevCm(const double _obstacleLossDb) const
+double UWBGazeboSystem::ComputeNoiseStddevCm(const double _pathLossDb, const double _obstacleLossDb) const
 {
-  // sigma = sigma_min 2^(max(0, L_obs - L_h) / L_2). Flat in distance: no
-  // dataset's static LOS noise grows with range (out to 63 m).
+  // sigma = sigma_LOS 2^(max(0, L_obs - L_h) / L_2), with
+  // sigma_LOS^2 = sigma_min^2 + sigma_SNR^2 and sigma_SNR = sigma_min 10^((L_d - L_s) / 20):
+  // the radio's floor plus, optionally, the SNR-limited timing error, which
+  // doubles every 6 dB (L_s = 0 drops it: flat in distance, as every
+  // dataset's static LOS noise out to 63 m). Computed as
+  // sigma_min sqrt(1 + 10^((L_d - L_s) / 10)).
+  double sigmaCm = this->minNoiseStddevCm_;
+  if (this->snrNoiseLossDb_ > 0.0)
+    sigmaCm *= std::sqrt(1.0 + std::pow(10.0, (_pathLossDb - this->snrNoiseLossDb_) / 10.0));
   if (this->nlosNoiseDoublingDb_ <= 0.0)
-    return this->minNoiseStddevCm_;
+    return sigmaCm;
   const double excessDb = std::max(0.0, _obstacleLossDb - this->hardNlosLossDb_);
-  return this->minNoiseStddevCm_ * std::pow(2.0, excessDb / this->nlosNoiseDoublingDb_);
+  return sigmaCm * std::pow(2.0, excessDb / this->nlosNoiseDoublingDb_);
 }
 
 double UWBGazeboSystem::ComputeDropoutProbability(const double _lossDb) const
@@ -388,6 +395,7 @@ void UWBGazeboSystem::ValidateAndNormalizeParameters()
   clampNonNegative(this->dropoutCenterLossDb_, "dropout_center_loss_db");
   clampNonNegative(this->hardNlosLossDb_, "hard_nlos_loss_db");
   clampNonNegative(this->nlosNoiseDoublingDb_, "nlos_noise_doubling_db");
+  clampNonNegative(this->snrNoiseLossDb_, "snr_noise_loss_db");
   clampNonNegative(this->metalDetourLossDb_, "material_metal_detour_loss_db");
   clampNonNegative(this->outlierProbability_, "outlier_probability");
   clampNonNegative(this->outlierMeanCm_, "outlier_mean_cm");
@@ -494,6 +502,7 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readDouble("path_loss_exponent", this->pathLossExponent_);
   readDouble("max_link_loss_db", this->maxLinkLossDb_);
   readDouble("min_noise_stddev_cm", this->minNoiseStddevCm_);
+  readDouble("snr_noise_loss_db", this->snrNoiseLossDb_);
   readDouble("hard_nlos_loss_db", this->hardNlosLossDb_);
   readDouble("nlos_noise_doubling_db", this->nlosNoiseDoublingDb_);
   readDouble("min_dropout_probability", this->minDropoutProbability_);
@@ -672,6 +681,7 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   gzmsg << "[UWBGazeboSystem] Link-budget model: path_loss_exponent=" << this->pathLossExponent_
         << ", max_link_loss_db=" << this->maxLinkLossDb_
         << ", min_noise_stddev_cm=" << this->minNoiseStddevCm_
+        << ", snr_noise_loss_db=" << this->snrNoiseLossDb_
         << ", hard_nlos_loss_db=" << this->hardNlosLossDb_
         << ", nlos_noise_doubling_db=" << this->nlosNoiseDoublingDb_
         << ", min_dropout_probability=" << this->minDropoutProbability_
@@ -1582,7 +1592,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 
 		const double totalLossDb = link.pathLossDb + link.obstacleLossDb;
 		link.biasCm = this->powerBiasCmPerDb_ * (totalLossDb - this->powerBiasRefLossDb_);
-		link.noiseStddevCm = this->ComputeNoiseStddevCm(link.obstacleLossDb);
+		link.noiseStddevCm = this->ComputeNoiseStddevCm(link.pathLossDb, link.obstacleLossDb);
 		// Obstacles add noise and bias but don't drop measurements: in UTIL's
 		// flights metal-blocked pairs keep 78-99 % of their sample rate.
 		link.dropoutProbability = this->ComputeDropoutProbability(link.pathLossDb);

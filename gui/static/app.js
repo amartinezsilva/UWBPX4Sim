@@ -38,6 +38,7 @@ const PARAM_UI = {
   path_loss_exponent: { type: "slider", min: 1, max: 4, step: 0.05 },
   max_link_loss_db: { type: "slider", min: 0, max: 80, step: 0.5 },
   min_noise_stddev_cm: { type: "slider", min: 0, max: 200, step: 1 },
+  snr_noise_loss_db: { type: "slider", min: 0, max: 60, step: 0.5 },
   min_dropout_probability: { type: "slider", min: 0, max: 1, step: 0.01 },
   dropout_center_loss_db: { type: "slider", min: 0, max: 80, step: 0.5 },
   dropout_width_db: { type: "slider", min: 0.1, max: 10, step: 0.1 },

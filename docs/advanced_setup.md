@@ -387,6 +387,7 @@ The parameter values inside the block come from the selected preset under `uwb_g
   <max_link_loss_db>37.5</max_link_loss_db>
 
   <min_noise_stddev_cm>12.0</min_noise_stddev_cm>
+  <snr_noise_loss_db>0.0</snr_noise_loss_db>
 
   <min_dropout_probability>0.02</min_dropout_probability>
   <dropout_center_loss_db>35.5</dropout_center_loss_db>

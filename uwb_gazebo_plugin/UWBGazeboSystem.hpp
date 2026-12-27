@@ -59,11 +59,12 @@ private:
   /// \return Obstacle loss, in dB.
   double ObstacleLossDb(const std::unordered_map<std::string, double> &materialLengthM) const;
 
-  /// \brief Noise stddev for an obstacle loss: sigma_min in LOS and soft
-  /// NLOS (up to hard_nlos_loss_db), doubling every nlos_noise_doubling_db
-  /// above it (hard NLOS).
+  /// \brief Noise stddev for a distance and an obstacle loss: sigma_min in
+  /// LOS and soft NLOS (up to hard_nlos_loss_db), doubling every
+  /// nlos_noise_doubling_db above it (hard NLOS); optionally widened with
+  /// distance loss beyond snr_noise_loss_db.
   /// \return Noise standard deviation in centimeters.
-  double ComputeNoiseStddevCm(double obstacleLossDb) const;
+  double ComputeNoiseStddevCm(double pathLossDb, double obstacleLossDb) const;
 
   /// \brief Dropout probability for a total excess loss: a floor of
   /// min_dropout_probability combined with a logistic link-failure curve
@@ -128,6 +129,10 @@ private:
   double pathLossExponent_{2.0};
   double maxLinkLossDb_{37.5};
   double minNoiseStddevCm_{12.0};
+  // Optional SNR-limited noise: beyond this distance loss the noise grows,
+  // doubling every 6 dB (the time-of-arrival Cramer-Rao bound). 0 keeps it
+  // flat, as in every dataset so far.
+  double snrNoiseLossDb_{0.0};
   // Hard NLOS: above this obstacle loss the noise doubles every
   // nlosNoiseDoublingDb_ (0 keeps it flat). Fitted on UTIL's static NLOS.
   double hardNlosLossDb_{4.0};
