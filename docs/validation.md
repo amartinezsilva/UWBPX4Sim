@@ -429,7 +429,7 @@ Calibrated from Santamaria-Pedrón et al.'s dataset [9]: Qorvo DWM3000EVB module
 | `carrier_frequency_ghz` | 6.5 | Channel 5 |
 | `path_loss_exponent` | 2.0 | Received power falls with $`n`$ = 1.9-2.2 (lab, first 20 m of the corridor, face to face) |
 | `max_link_loss_db` | 35 | Weakest received exchange: -96 dBm, 35 dB below the 1 m level |
-| `min_noise_stddev_cm` | 3.0 | Noise within a link: 2-3 cm in the surveys, 3-5 cm face to face; flat with distance (corridor robust sd 2.4-2.7 cm from 21 to 36 dB) |
+| `min_noise_stddev_cm`, `noise_field_share`, `noise_field_length_m` | 9.5, 0.90, 0.65 | White part 3 cm: noise within a link, 2-3 cm in the surveys, 3-5 cm face to face, flat with distance (corridor robust sd 2.4-2.7 cm from 21 to 36 dB). Field sd 9 cm: the error per position (below), which follows the CIR's first path against its peak. *Assumption:* the length, as `lps_twr`'s |
 | `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0.0041, 37.5, 4.33 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). Coverage is near 100 % up to 20 m, then a plateau of about 30 % to 60 m along the corridor: the best compromise puts the centre beyond the blackout point |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.6, 6.0 | Mean of the slopes within each environment; $`L_P`$ is 2 m, where the anchor offsets were measured |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -5.4, 5.4 | The 4 anchors' offsets at 2 m: 3.1 cm sd, mean (-1.2 cm) removed |
@@ -445,9 +445,10 @@ The same geometry was replayed through the plugin (all points, 20 replicates, ea
 | Noise robust sd (cm) | 2.09 | 3.30 [3.25, 3.37] | |
 | Short-term noise (cm) | 2.14 | 3.42 [3.39, 3.50] | |
 | Correlation time | not measured (about 0 at 3 and 10 s) | at most 0.1 s | |
-| Total error W1 (cm) | | 14.4 [13.5, 17.1] | |
+| Total error W1 (cm) | | 13.1 [12.0, 15.3] | |
 | Total error JSD (bits) | | 0.41 [0.38, 0.52] | |
-| 95th percentile of \|error\| (cm) | 38.6 | 20.8 [17.9, 23.6] | |
+| 95th percentile of \|error\| (cm) | 38.6 | 26.7 [23.3, 30.0] | |
+| Spread between positions, lab / corridor (cm) | 7.9 / 12.7 | 9.1 / 10.4 | |
 | Tails beyond 10.5 cm (5 sd) | 2.5 % | 1.2 % [1.0, 1.3] | |
 | Gross outliers (1 m or more) | 0.01 % | 0 % | |
 | Error against L, within anchor (cm/dB) | +0.66 | +0.58 | |
@@ -461,7 +462,7 @@ The real-against-real reference is each radio face to face at 2 m (anchor 0 agai
 - **The noise is matched within the real radios' own variability** (noise W1 1.06 cm simulated, 1.21 cm between real radios), but the simulated core is too wide: 3.3 cm robust sd against 2.1 cm. Like the DW1000 in the same campaign, the noise doesn't grow before links start dropping.
 - **The received-power bias matches:** +0.66 cm/dB real against +0.58 simulated, within each anchor.
 - **Offsets are small:** the DW3000's antenna delays were calibrated, so the anchors read within a few cm (-1.2 cm mean), unlike `lps_twr`'s -22.5 cm and `dws1000_twr`'s +81 cm.
-- **A persistent error per position isn't modelled, and dominates the total error:** link medians spread by 7.9 cm (lab) and 12.7 cm (corridor) around each anchor's, against 2.0 and 4.2 cm simulated, which come from the received-power bias alone; the 95th percentile of the absolute error is 38.6 cm real against 20.8 cm simulated. The lab also reads about 13 cm shorter than the corridor at similar losses.
+- **A persistent error per position dominates the total error, and the [noise field](measurement_model.md#noise-field) reproduces it:** link medians spread by 7.9 cm (lab) and 12.7 cm (corridor) around each anchor's, against 9.1 and 10.4 cm simulated (2.0 and 4.3 cm from the received-power bias alone, without the field). Positions whose first path is weaker against the CIR's peak read shorter (Spearman +0.28 and +0.26, distance partialled out), so it's multipath. The 95th percentile of the absolute error is 38.6 cm real against 26.7 cm simulated (20.8 without the field); the rest is the real tails. The lab also reads about 13 cm shorter than the corridor at similar losses, which the field doesn't reproduce.
 - **Real tails:** 2.5 % of ranges beyond 5 sd of the noise, against 1.2 % simulated, which come from the noise growing near the end of the range rather than from a tail model.
 - **Packet reception matches up to 30 m** (lab 97.2-98.9 % simulated against 99.5-99.7 % real; corridor 20-30 m 74 % against 68 %), but the real corridor carries the signal farther, because it guides it: power falls with $`n \approx`$ 1.5 there, and about 30 % of ranges still arrive from 30 to 60 m. The dropout curve compromises: 47 % simulated against 28 % real at 30-45 m, and 9 % against 35 % beyond 45 m. The preset describes free-space propagation.
 
@@ -480,7 +481,7 @@ Calibrated from the DW1000 half of the same dataset [9]: Qorvo DWS1000 shields (
 | `carrier_frequency_ghz` | 6.5 | Channel 5 |
 | `path_loss_exponent` | 2.0 | Received power falls with $`n`$ = 1.9 over the corridor's first 20 m, and like free space face to face from 1.5 to 4 m |
 | `max_link_loss_db` | 30.5 | Weakest received exchange: -98.2 dBm, 30.5 dB below the 1 m level (-67.6 dBm) |
-| `min_noise_stddev_cm` | 2.0 | Noise within a link, three of the four anchors: 1.6-2.3 cm at every loss, kept flat. Known limit: the real spread grows mildly with distance (robust sd 1.6 cm below 3 dB, 2.3-2.6 cm beyond 12 dB) |
+| `min_noise_stddev_cm`, `noise_field_share`, `noise_field_length_m` | 9.7, 0.958, 0.65 | White part 2 cm: noise within a link, three of the four anchors, 1.6-2.3 cm at every loss, kept flat. Known limit: the real spread grows mildly with distance (robust sd 1.6 cm below 3 dB, 2.3-2.6 cm beyond 12 dB). Field sd 9.5 cm: the error per position (below), which follows the CIR's first path against its peak. *Assumption:* the length, as `lps_twr`'s |
 | `min_dropout_probability`, `dropout_center_loss_db`, `dropout_width_db` | 0, 25.2, 2.14 | Each link's success rate against $`L = 20 \log_{10} d`$ (lab and corridor). No floor: the lab lost none of 3680 exchanges |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0, 6.0 | None within each anchor (lab -0.15, corridor +0.02 cm/dB, $`r`$ < 0.05) |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -18.9, 18.9 | The 4 anchors' offsets at 2 m: 10.9 cm sd, mean removed |
@@ -496,9 +497,10 @@ The same geometry was replayed through the plugin (all points, 20 replicates, ea
 | Noise robust sd (cm) | 2.40 (1.94) | 2.00 [1.98, 2.07] (2.02) | |
 | Noise sd (cm) | 5.62 | 2.08 [2.06, 2.12] | |
 | Correlation time | not measured (about 0 at 10 s) | at most 0.1 s | |
-| Total error W1 (cm) | | 7.4 [5.4, 13.4] | |
+| Total error W1 (cm) | | 5.2 [2.8, 12.6] | |
 | Total error JSD (bits) | | 0.29 [0.20, 0.44] | |
-| 95th percentile of \|error\| (cm) | 37.8 | 17.9 [11.1, 20.3] | |
+| 95th percentile of \|error\| (cm) | 37.8 | 28.7 [21.5, 31.1] | |
+| Spread between positions, lab / corridor (cm) | 8.8 / 10.9 | 9.3 / 8.9 | |
 | Tails beyond 12.0 cm (5 sd) | 3.6 % | 0 % | |
 | Gross outliers (1 m or more) | 0 % | 0 % | |
 | Error against L, within anchor (cm/dB) | +0.04 | 0.00 | |
@@ -511,7 +513,7 @@ The real-against-real reference is each radio face to face at 2 m (anchor 0 agai
 
 - **The noise is matched within the real radios' own variability:** noise W1 1.30 cm simulated against 1.67 cm between real radios, and 2.0 cm robust sd, real and simulated, without the noisier anchor. The real noise has tails the preset doesn't produce: 3.6 % of ranges beyond 5 sd, so its plain sd is 5.6 cm against 2.1 cm.
 - **No received-power bias**, real (+0.04 cm/dB) or simulated, unlike the DWM3000EVB (+0.6) and Loco (+0.99) on the same kind of data: the bias belongs to each system, not to the chip.
-- **A persistent error per position isn't modelled, and dominates the total error:** link medians spread by 8.8 cm (lab) and 10.9 cm (corridor) around each anchor's; the 95th percentile of the absolute error is 37.8 cm real against 17.9 cm simulated.
+- **A persistent error per position dominates the total error, and the [noise field](measurement_model.md#noise-field) reproduces it:** link medians spread by 8.8 cm (lab) and 10.9 cm (corridor) around each anchor's, against 9.3 and 8.9 cm simulated (0.2-0.3 cm without the field). Positions whose first path is weaker against the CIR's peak read shorter (Spearman +0.40 and +0.34, distance partialled out), so it's multipath. The 95th percentile of the absolute error is 37.8 cm real against 28.7 cm simulated (17.9 without the field); the rest is the real tails.
 - **A short-range bias isn't modelled:** face to face, the error goes from -8.8 cm at 0.5 m to +6.5 cm at 1.5-2 m and back to -1.6 cm at 5 m. It looks like the DW1000's range bias at strong signals [6], but the power estimate saturates there, so the data can't confirm it.
 - **Packet reception matches up to 10 m and beyond 20 m** (lab 97.5-99.8 % simulated against 100 % real; corridor 20-30 m 20.9 % against 23.3 %), but is over-predicted at 10-20 m (60-88 % against 47-73 %): the logistic compromises between the drop at 12-20 m and the corridor's long tail, which carries a few ranges to 59 m.
 

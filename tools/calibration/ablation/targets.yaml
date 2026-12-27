@@ -7,7 +7,7 @@
 
 noise_field:
   variant: no_noise_field
-  jobs: [pfeiffer, util-static, util-flights, miluv, miluv-lps_twr]
+  jobs: [santamaria-dws1000, santamaria-dwm3000evb, pfeiffer, util-static, util-flights, miluv, miluv-lps_twr]
   metrics: [noise W1, noise KS, "corr ", correlation length m, short-term noise, spread between positions]
 
 outlier_zones:
@@ -44,13 +44,3 @@ hard_nlos_noise:
   variant: flat_nlos_noise
   jobs: [util-static, util-flights]
   metrics: [NLOS sd change, NLOS shift, noise W1, noise robust sd, total W1]
-
-# Phase 3 trials (additive: the variant turns the field on).
-field_dws1000:
-  variant: field_dws1000
-  jobs: [santamaria-dws1000]
-  metrics: [spread between positions, p95 |e|, total W1, total KS, noise W1, short-term noise]
-field_dwm3000evb:
-  variant: field_dwm3000evb
-  jobs: [santamaria-dwm3000evb]
-  metrics: [spread between positions, p95 |e|, total W1, total KS, noise W1, short-term noise]

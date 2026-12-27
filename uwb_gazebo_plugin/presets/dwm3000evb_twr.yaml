@@ -37,7 +37,16 @@ path_loss_exponent: 2.0
 max_link_loss_db: 35.0
 # Noise: the median within a link stays at 2-3 cm up to the 35 dB limit
 # (corridor robust sd 2.4-2.7 cm from 21 to 36 dB): flat.
-min_noise_stddev_cm: 3.0
+# Noise field (multipath): each position has its own persistent error, link
+# medians spreading by 7.9 cm (lab) and 12.7 cm (corridor) around each
+# anchor's, against 2.0 and 4.3 cm from the power bias alone; it follows the
+# CIR's first path against its peak, distance partialled out
+# (tools/calibration/santamaria_cir.py). A field of sd 9 cm on top of the
+# 3 cm above: sigma 9.5 cm, 90 % of its variance in the field.
+# ASSUMPTION: the length, as lps_twr's (static data can't measure it).
+min_noise_stddev_cm: 9.5
+noise_field_share: 0.90
+noise_field_length_m: 0.65
 # Dropout (tools/calibration/dwm3000evb/02_dropout.py): floor from the lab
 # (0.41 % of exchanges under 10 m failed); logistic fitted by binomial maximum
 # likelihood to every lab and corridor link's success rate against

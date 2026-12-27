@@ -41,7 +41,15 @@ max_link_loss_db: 30.5
 # noisier everywhere). About 2 cm at every loss, kept flat. Known limit: the
 # real spread grows mildly with distance (robust sd 1.6 cm at L < 3 dB to
 # 2.3-2.6 cm beyond 12 dB), which a flat sigma doesn't follow.
-min_noise_stddev_cm: 2.0
+# Noise field (multipath): each position has its own persistent error, link
+# medians spreading by 8.8 cm (lab) and 10.9 cm (corridor) around each
+# anchor's; it follows the CIR's first path against its peak, distance
+# partialled out (tools/calibration/santamaria_cir.py). A field of sd 9.5 cm
+# on top of the 2 cm above: sigma 9.7 cm, 95.8 % of its variance in the field.
+# ASSUMPTION: the length, as lps_twr's (static data can't measure it).
+min_noise_stddev_cm: 9.7
+noise_field_share: 0.958
+noise_field_length_m: 0.65
 # Dropout (04_dropout.py): each link's success rate from the round counter,
 # against 20 log10(d), lab and corridor, by binomial maximum likelihood with
 # the blackout point fixed at max_link_loss_db. No floor: the lab lost none

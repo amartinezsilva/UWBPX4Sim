@@ -122,6 +122,7 @@ n = \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qquad w 
 - It's drawn once per link (64 random Fourier features) from `noise_field_seed` and the link's name, separately from the rest of the noise. By default it follows `random_seed`, so a new seed is a new room, or the same room with things moved; set `noise_field_seed` to keep one room across runs with fresh noise. The field is a statistical model of multipath, not a ray-traced one: it doesn't know where the walls are, and it doesn't reproduce a dataset's actual error map.
 - The total spread is unchanged, but the noise becomes correlated in motion, changes faster on a faster tag, and is smaller around a still tag's offset (only the white part remains, around a constant $`\sigma\sqrt{f}\,g`$).
 - The outlier zones act on top as before.
+- On a still tag the field is each position's own persistent error. Santamaria-Pedrón et al.'s static surveys show it on both radios (link medians spreading by 8-13 cm around each anchor's, following the CIR's first path against its peak), and moving data show it in UTIL, Pfeiffer, TIERS and MILUV.
 - Off by default ($`f = 0`$, which leaves the noise draw unchanged).
 
 ### Outlier zones
