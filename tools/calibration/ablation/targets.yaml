@@ -15,10 +15,10 @@ outlier_zones:
   jobs: [pfeiffer, util-flights, miluv, miluv-lps_twr]
   metrics: [tail %, tail % moving, tail % still, asymmetry, p95 |e|, noise W1]
 
-carrier_shadow:
-  variant: no_carrier_shadow
-  jobs: [miluv]
-  metrics: [tail %, asymmetry, p95 |e|, noise W1, noise robust sd, total W1]
+late_lock:
+  variant: no_late_lock
+  jobs: [miluv, util-flights]
+  metrics: [tail %, asymmetry, p95 |e|, gross % (>=1 m), noise W1, noise robust sd, total W1]
 
 power_bias:
   variant: no_power_bias

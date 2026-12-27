@@ -23,7 +23,7 @@
 //                   "carrier sx sy sz dx dy dz" mounts the tag on a vehicle
 //                   body: a box of size s (m) centred at d from the tag, in
 //                   the body frame, as the model's base_link (what the
-//                   plugin's body shadow tests).
+//                   plugin's late lock tests).
 //                   "world <file.sdf>" adds the world file's models as
 //                   obstacles (links, collisions and their poses).
 //                   "field_seed <n>" sets the plugin's noise_field_seed

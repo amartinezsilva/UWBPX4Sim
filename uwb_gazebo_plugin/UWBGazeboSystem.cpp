@@ -242,12 +242,13 @@ constexpr double kPositiveEpsilon = 1e-6;
   {
     double distanceM{0.0};
     double wallThicknessM{0.0};        // untagged wall chord length
-    double bodyShadowThicknessM{0.0};  // robot-body chord length
+    double bodyThicknessM{0.0};        // robot-body chord length
     double materialLengthM{0.0};       // total tagged-material chord length
     double pathLossDb{0.0};            // L_d = 10 n log10(d)
     double obstacleLossDb{0.0};        // L_obs: walls and materials (not bodies)
     double biasCm{0.0};                // beta: received-power bias
     bool moving{false};                // the tag or the anchor moved
+    bool crossesMetal{false};          // the line crosses metal
     double dropoutProbability{0.0};
     double noiseStddevCm{0.0};
   };
@@ -260,7 +261,7 @@ constexpr double kPositiveEpsilon = 1e-6;
   // Zones of probability _p in a unit Gaussian field: the level z with
   // P(N(0,1) > z) = p (bisection; p capped just below 1), and the mean
   // excursion above it there, E[h - z | h > z] = phi(z) / p - z. Used by the
-  // outliers' zones and the carrier shadow.
+  // outliers' zones and the late lock.
   void zoneLevel(const double _p, double &_level, double &_meanExcursion)
   {
     const double p = std::min(_p, 0.999);
@@ -388,9 +389,9 @@ void UWBGazeboSystem::ValidateAndNormalizeParameters()
   this->outlierProbability_ = std::min(this->outlierProbability_, 1.0);
   if (this->outlierProbability_ > 0.0)
     zoneLevel(this->outlierProbability_, this->outlierZoneLevel_, this->outlierZoneMeanExcursion_);
-  clampNonNegative(this->bodyShadowProbabilityPerDb_, "body_shadow_probability_per_db");
-  clampNonNegative(this->bodyShadowMeanCm_, "body_shadow_mean_cm");
-  clampNonNegative(this->bodyShadowMinSpeedMps_, "body_shadow_min_speed_mps");
+  clampNonNegative(this->lateLockProbabilityPerDb_, "late_lock_probability_per_db");
+  clampNonNegative(this->lateLockMeanCm_, "late_lock_mean_cm");
+  clampNonNegative(this->lateLockMinSpeedMps_, "late_lock_min_speed_mps");
   clampNonNegative(this->noiseFieldShare_, "noise_field_share");
   if (this->noiseFieldShare_ > 1.0)
   {
@@ -500,9 +501,9 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readDouble("noise_field_share", this->noiseFieldShare_);
   readDouble("noise_field_length_m", this->noiseFieldLengthM_);
   readDouble("nlos_endpoint_margin_m", this->nlosEndpointMarginM_);
-  readDouble("body_shadow_probability_per_db", this->bodyShadowProbabilityPerDb_);
-  readDouble("body_shadow_mean_cm", this->bodyShadowMeanCm_);
-  readDouble("body_shadow_min_speed_mps", this->bodyShadowMinSpeedMps_);
+  readDouble("late_lock_probability_per_db", this->lateLockProbabilityPerDb_);
+  readDouble("late_lock_mean_cm", this->lateLockMeanCm_);
+  readDouble("late_lock_min_speed_mps", this->lateLockMinSpeedMps_);
   readDouble("power_bias_cm_per_db", this->powerBiasCmPerDb_);
   readDouble("power_bias_ref_loss_db", this->powerBiasRefLossDb_);
 
@@ -673,9 +674,9 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
         << ", min_dropout_probability=" << this->minDropoutProbability_
         << ", dropout_center_loss_db=" << this->dropoutCenterLossDb_
         << ", dropout_width_db=" << this->dropoutWidthDb_
-        << ", body_shadow=[p_per_db=" << this->bodyShadowProbabilityPerDb_
-        << ", mean_cm=" << this->bodyShadowMeanCm_
-        << ", min_speed_mps=" << this->bodyShadowMinSpeedMps_ << "]"
+        << ", late_lock=[p_per_db=" << this->lateLockProbabilityPerDb_
+        << ", mean_cm=" << this->lateLockMeanCm_
+        << ", min_speed_mps=" << this->lateLockMinSpeedMps_ << "]"
         << ", outlier=[p=" << this->outlierProbability_
         << ", mean_cm=" << this->outlierMeanCm_ << "]"
         << ", noise_field=[share=" << this->noiseFieldShare_
@@ -1321,7 +1322,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 	std::vector<std::pair<std::string, gz::sim::Entity>> tags;
 	std::vector<std::pair<std::string, gz::sim::Entity>> anchors;
 	std::vector<gz::sim::Entity> obstacleLinks;
-	std::vector<gz::sim::Entity> bodyShadowLinks;
+	std::vector<gz::sim::Entity> bodyLinks;
 	std::unordered_map<std::string, std::string> seenTagIds;
 	std::unordered_map<std::string, std::string> seenAnchorIds;
 
@@ -1418,10 +1419,10 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 			obstacleLinks.emplace_back(linkEntity);
 		}
 
-		// Vehicle bodies, for the carrier shadow: the main body of each UWB model.
+		// Vehicle bodies, for the late lock: the main body of each UWB model.
 		if (isUwbModel && linkBaseName == "base_link")
 		{
-			bodyShadowLinks.emplace_back(linkEntity);
+			bodyLinks.emplace_back(linkEntity);
 		}
 
 		return true;
@@ -1449,7 +1450,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 	{
 		gz::sim::Link(linkEntity).EnableBoundingBoxChecks(ecm, true);
 	}
-	for (const auto &linkEntity : bodyShadowLinks)
+	for (const auto &linkEntity : bodyLinks)
 	{
 		gz::sim::Link(linkEntity).EnableBoundingBoxChecks(ecm, true);
 	}
@@ -1457,8 +1458,8 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 	// Resolve each obstacle's material once per update (not once per
 	// anchor-tag/anchor-pair below) -- obstacles don't change material
 	// mid-update. Only obstacleLinks (walls/world geometry) are
-	// material-aware; robot bodyShadowLinks add no loss (they drive the
-	// carrier shadow). Obstacles left out of the map (untagged, or tagged
+	// material-aware; robot bodyLinks add no loss (they drive the
+	// late lock). Obstacles left out of the map (untagged, or tagged
 	// with a material not in materials_) are the generic material too.
 	std::unordered_map<gz::sim::Entity, std::string> obstacleMaterials;
 	if (this->enableMaterialAttenuation_)
@@ -1523,9 +1524,9 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 	const std::unordered_map<gz::sim::Entity, std::string> *obstacleMaterialsPtr =
 		this->enableMaterialAttenuation_ ? &obstacleMaterials : nullptr;
 
-	// Which tags and anchors moved since the last update (for the carrier
-	// shadow, which MILUV shows in flight but hardly on the ground). Either
-	// end moving counts.
+	// Which tags and anchors moved since the last update (for the late lock,
+	// which MILUV and UTIL show in flight but not on the ground or static).
+	// Either end moving counts.
 	std::unordered_map<gz::sim::Entity, bool> sensorMoving;
 	for (const auto *sensors : {&tags, &anchors})
 	{
@@ -1534,7 +1535,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 			const gz::math::Vector3d sensorPos = computeWorldPose(sensorEntity, ecm).Pos();
 			const auto last = this->lastSensorPosition_.find(sensorEntity);
 			sensorMoving[sensorEntity] = last != this->lastSensorPosition_.end() &&
-			                             sensorPos.Distance(last->second) > this->bodyShadowMinSpeedMps_ / this->updateRateHz_;
+			                             sensorPos.Distance(last->second) > this->lateLockMinSpeedMps_ / this->updateRateHz_;
 			this->lastSensorPosition_[sensorEntity] = sensorPos;
 		}
 	}
@@ -1557,21 +1558,23 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 			computeBlockedPath(_tagPos, _anchorPos, obstacleLinks, _tagEntity, _anchorEntity,
 			                   this->nlosEndpointMarginM_, ecm, *this->geometryCache_, obstacleMaterialsPtr);
 		const BlockedPath bodyPath =
-			computeBlockedPath(_tagPos, _anchorPos, bodyShadowLinks, _tagEntity, _anchorEntity,
+			computeBlockedPath(_tagPos, _anchorPos, bodyLinks, _tagEntity, _anchorEntity,
 			                   this->nlosEndpointMarginM_, ecm, *this->geometryCache_);
 
 		link.wallThicknessM = wallPath.untaggedM;
-		link.bodyShadowThicknessM = bodyPath.untaggedM;
+		link.bodyThicknessM = bodyPath.untaggedM;
 		for (const auto &[materialName, lengthM] : wallPath.materialLengthM)
 			link.materialLengthM += lengthM;
 
 		// Untagged walls are the generic material.
 		std::unordered_map<std::string, double> materialLengthM = wallPath.materialLengthM;
+		const auto metal = materialLengthM.find(kConductorMaterial);
+		link.crossesMetal = metal != materialLengthM.end() && metal->second > 0.0;
 		if (wallPath.untaggedM > 0.0)
 			materialLengthM[kGenericMaterial] += wallPath.untaggedM;
 
-		// Vehicle bodies add no loss: they act through the carrier shadow
-		// (drawLinkErrorCm), on bodyShadowThicknessM > 0 only.
+		// Vehicle bodies add no loss: they act through the late lock
+		// (drawLinkErrorCm), on bodyThicknessM > 0 only.
 		link.pathLossDb = this->PathLossDb(link.distanceM);
 		link.obstacleLossDb = this->ObstacleLossDb(materialLengthM);
 
@@ -1666,21 +1669,24 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 			if (excursion > 0.0)
 				noiseCm += this->outlierMeanCm_ * excursion / this->outlierZoneMeanExcursion_;
 		}
-		// Carrier shadow (seen on MILUV: tags under a drone's body read long,
-		// in runs, more often on longer links): where the line crosses a
-		// vehicle body and an end moves, zones of a third field (key
-		// "<link>/shadow") with probability p_s = k_s L_d and mean excess m_s.
-		if (_link.moving && _link.bodyShadowThicknessM > 0.0 &&
-		    this->bodyShadowProbabilityPerDb_ > 0.0 && this->bodyShadowMeanCm_ > 0.0)
+		// Late lock (seen in flight on MILUV, tags under a drone's body, and on
+		// UTIL, behind metal: the direct path is blocked and the receiver
+		// times on a later path, in runs that repeat in place): where the line
+		// crosses a conductor (metal, or a vehicle's body: frame, motors,
+		// battery; the body adds no loss) and an end moves, zones of a third
+		// field (seed key "<link>/shadow") with probability p_l = k_l L_d and mean
+		// excess m_l.
+		if (_link.moving && (_link.bodyThicknessM > 0.0 || _link.crossesMetal) &&
+		    this->lateLockProbabilityPerDb_ > 0.0 && this->lateLockMeanCm_ > 0.0)
 		{
-			const double p = std::min(this->bodyShadowProbabilityPerDb_ * _link.pathLossDb, 1.0);
+			const double p = std::min(this->lateLockProbabilityPerDb_ * _link.pathLossDb, 1.0);
 			if (p > 0.0)
 			{
 				double level = 0.0, meanExcursion = 1.0;
 				zoneLevel(p, level, meanExcursion);
 				const double excursion = noiseFieldValue(_key + "/shadow", _tagPos, _anchorPos) - level;
 				if (excursion > 0.0)
-					noiseCm += this->bodyShadowMeanCm_ * excursion / meanExcursion;
+					noiseCm += this->lateLockMeanCm_ * excursion / meanExcursion;
 			}
 		}
 		return noiseCm + _link.biasCm;
@@ -1728,10 +1734,10 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 
 				const LinkState link = evaluateLink(tagEntity, tagPose.Pos(), anchorEntity, anchorPose.Pos());
 
-				if (link.wallThicknessM > 0.0 || link.bodyShadowThicknessM > 0.0 || link.materialLengthM > 0.0)
+				if (link.wallThicknessM > 0.0 || link.bodyThicknessM > 0.0 || link.materialLengthM > 0.0)
 				{
 					gzmsg << "[UWBGazeboSystem] wall_blocked_thickness_m=" << link.wallThicknessM
-					      << ", body_shadow_blocked_thickness_m=" << link.bodyShadowThicknessM
+					      << ", body_blocked_thickness_m=" << link.bodyThicknessM
 					      << ", material_blocked_length_m=" << link.materialLengthM
 					      << ", path_loss_db=" << link.pathLossDb
 					      << ", obstacle_loss_db=" << link.obstacleLossDb

@@ -34,7 +34,7 @@ Status: **draft for agreement**. Presets currently use parts of it (see [Current
 | | Replay | User's simulation |
 | --- | --- | --- |
 | Entities | Built by the harness | Created by Gazebo from the generated SDF |
-| Bodies | None, or a box per tag where the dataset has a carrier (`carrier`) | The robots' `base_link` collisions ([carrier shadow](measurement_model.md#carrier-shadow)) |
+| Bodies | None, or a box per tag where the dataset has a carrier (`carrier`) | The robots' `base_link` collisions ([late lock](measurement_model.md#late-lock)) |
 | Obstacles | The world file's (or the dataset's surveyed obstacles, as boxes) | The world's geometry |
 | Positions | Exactly the dataset's | From physics and controllers: hover jitter, tracking error, settling |
 | Timing | Exactly the preset's rate | Every physics step, throttled by the plugin |
@@ -71,10 +71,10 @@ Each metric names the model term it tests. Noise means each link's error with it
 | 6 | Short-term noise | Robust sd of consecutive differences / $`\sqrt{2}`$ | White share of the noise | All |
 | 7 | Tail share | Share beyond 5 x the real robust sd (same threshold for both) | Outliers | All |
 | 8 | Gross share | Share 1 m or more from the link's median (also 3 m or more); with obstacles only 3 m or more is excluded, since 1-3 m errors are real NLOS errors | Failures (not modelled) | All |
-| 9 | Error asymmetry | Quantile skew of the noise, $`(p_{95} + p_5 - 2p_{50})/(p_{95} - p_5)`$: positive when long errors outweigh short ones, as a late first path makes them [12, 13] | Outliers, carrier shadow | All |
+| 9 | Error asymmetry | Quantile skew of the noise, $`(p_{95} + p_5 - 2p_{50})/(p_{95} - p_5)`$: positive when long errors outweigh short ones, as a late first path makes them [12, 13] | Outliers, late lock | All |
 | 10 | Spatial correlation | Correlation of a link's error between ranges 0.1, 0.3 and 1 m apart (±25 %) along the path travelled relative to the anchor (integrated speed; not across gaps over 2 s), and the correlation length (where it falls below 1/e) [14] | Noise field | Moving |
 | 11 | Spread between positions | Robust sd of link medians within anchor: the error field sampled at fixed points | Noise field, pair offsets | Static |
-| 12 | Tail share, moving against still | #7 with either end moving, and with both still | Outlier zones, carrier shadow's motion test | Moving |
+| 12 | Tail share, moving against still | #7 with either end moving, and with both still | Outlier zones, late lock's motion test | Moving |
 | 13 | Error against L | Slope of link median error against $`L = 20\log_{10} d`$ within anchor, cm/dB [6, 15] | Received-power bias | All |
 | 14 | Spread against L | Robust sd per bin of $`L`$ [6] | Flat noise in LOS | Wide range of $`L`$ |
 | 15 | Reception against L | Packet reception ratio per bin of link loss (path and obstacles), from attempts in the data's counters or schedule [16] | Dropout curve | Attempts known |
@@ -144,7 +144,7 @@ The dataset's run `experiment1_gt_v2` [8] has all four anchors on the UGV and bo
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | true, -21, 21 | The eight pair medians spread by sd 12.2 cm and split into one offset per anchor (-15 to -9 cm) and one per tag (±11 cm), with 2.4 cm left over: the radios' offsets, not the ground truth's, whose error is shared by every pair. A uniform range of that sd, centred on zero |
 | `update_rate_hz` | 10 | Eliko's documentation [3]; this run reports 2-3.5 Hz per pair (4 anchors, 2 tags) |
 | `min_noise_stddev_cm` | 12 | [7], unchanged |
-| Noise field, outliers, carrier shadow | off | No evidence on this data (below) |
+| Noise field, outliers, late lock | off | No evidence on this data (below) |
 
 Results (real; simulated median and 5-95 % range over 20 replicates; real against real, each link's first half in time against its second, in brackets):
 
@@ -164,7 +164,7 @@ Results (real; simulated median and 5-95 % range over 20 replicates; real agains
 - The noise distribution matches within the real data's own variation (noise W1 below the real-against-real value) in both parts; the total error, which adds the pair offsets, is wider in the real data (p95 44 against 33 cm).
 - The real errors are correlated in time and the simulated ones aren't. A noise field reproduces it (share 0.75, length 0.65 m: autocorrelation 0.50-0.55 at 0.3 s, short-term noise 7.7-7.9 cm), but every setting tried (share 0.5-0.9, length 0.3-1.5 m) loses noise W1, and the correlation is clear only in flight, where the ground truth's own error is slow too. Not adopted: the data can't separate the radio's correlation from the ground truth's.
 - No received-power bias: the slope within anchor changes sign between ground and flight (+1.6 against -3.0 cm/dB with the shared error kept).
-- No carrier shadow: links with the UAV's centre in front of the tag read long less often (3.0 %) than with it behind (7.8 %). The tags hang under the M210 and the lines to the anchors mostly point down, away from the body.
+- No late lock: links with the UAV's centre in front of the tag read long less often (3.0 %) than with it behind (7.8 %). The tags hang under the M210 and the lines to the anchors mostly point down, away from the body.
 
 ### Loco Positioning TDOA preset (`lps_tdoa`)
 
@@ -182,6 +182,7 @@ Calibrated on the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [
 | Plastic, cardboard and foam properties | built in | *Assumption:* not from a standard, tested only on UTIL's objects |
 | Link budget and long-range shape | as `eliko_twr` | *Assumption:* UTIL's data covers 0.5-6.5 m only |
 | `outlier_probability`, `outlier_mean_cm` | 0.05, 25 | Fitted on the flights; zones fixed in space (rechecked with the noise field: unchanged) |
+| `late_lock_probability_per_db`, `late_lock_mean_cm`, `late_lock_min_speed_mps` | 0.035, 100, 0.002 | Fitted on the metal flights (trials 3 and 4) by noise W1, from 0.02-0.05 per dB and 100-170 cm; the leg behind metal reads long by 1.5-2.1 m on about 25 % of its samples in flight, none in the static tests. Moving threshold as `dwm1000_twr` |
 
 The preset was fitted with earlier scripts that weren't kept; which flights were held out then isn't recorded, so the LOS results below count as in-sample. In short:
 
@@ -579,7 +580,7 @@ Cases I and III were replayed through the plugin (20 replicates, the plugin's ow
 Calibrated from the flights of the MILUV dataset [11]: custom boards with Qorvo's DWM1000 module, ranging by a variant of DS-TWR, on three quadcopters (Uvify IFO-S) with two tags each, on opposite legs about 0.22 m from the centre and 2-6 cm below it, to 6 anchors, with Vicon ground truth, in about 6.5 x 7 m. The raw ranges are used (`range_raw`), not the authors' calibrated ones. MILUV doesn't state the radio channel. 26 flights are used: every flight with 6 anchors, without the impulse-response runs (0.1-0.4 ranges per second per pair) or the static and single-anchor runs. Their tag-anchor links span 1-9 m. The scripts are in [`tools/calibration/miluv/`](../tools/calibration/miluv/).
 
 - **Flight is much noisier than standing still.** A still tag's range changes by 2.0 cm from one range to the next (ground segments: 1.9-2.2 cm). In flight, with the drone behind the tag, the noise around each segment's median is 4.6 cm (robust sd).
-- **Tags read long when their own drone is on the line, in flight.** With the drone's centre ahead of the tag (towards the anchor), 30 % of flying ranges read more than 30 cm long, against 7 % with the drone behind the tag. It's a mixture: the lower part of the error distribution doesn't move. The long readings come in runs, grow with link length, don't depend on speed and are weak on the ground. They're concentrated in lines within -5 to +20 degrees of the drone's horizontal plane, and reach lines passing up to 0.3 m from its centre. This is what the [carrier shadow](measurement_model.md#carrier-shadow) models.
+- **Tags read long when their own drone is on the line, in flight.** With the drone's centre ahead of the tag (towards the anchor), 30 % of flying ranges read more than 30 cm long, against 7 % with the drone behind the tag. It's a mixture: the lower part of the error distribution doesn't move. The long readings come in runs, grow with link length, don't depend on speed and are weak on the ground. They're concentrated in lines within -5 to +20 degrees of the drone's horizontal plane, and reach lines passing up to 0.3 m from its centre. This is what the [late lock](measurement_model.md#late-lock) models.
 - **No received-power bias with distance.** Within tag-anchor pairs on the clear links, the error doesn't grow with distance (+0.01 cm/dB). MILUV's own calibration has a curve in first-path power instead, and distance and first-path power nearly cancel ([`tools/calibration/miluv/README.md`](../tools/calibration/miluv/README.md)).
 
 | Parameter | Value | Origin |
@@ -588,14 +589,14 @@ Calibrated from the flights of the MILUV dataset [11]: custom boards with Qorvo'
 | `min_noise_stddev_cm` | 7.0 | Field and white parts together: the white part, $`7.0\sqrt{0.082}`$ = 2.0 cm, is a still tag's short-term noise. Chosen on the clear links from 5, 6 and 7 cm with lengths 0.4 and 0.65 m, by the noise distribution |
 | `noise_field_share`, `noise_field_length_m` | 0.918, 0.65 | Share: from the white part above; length: as `lps_twr`'s (0.4 m matches the autocorrelation at 0.3 s but not at 1 s) |
 | `outlier_probability`, `outlier_mean_cm` | 0.2, 20 | As `lps_twr`'s; checked on the clear links (tails) |
-| `body_shadow_probability_per_db`, `body_shadow_mean_cm` | 0.045, 40 | Fitted on the flying links whose line crosses the carrier box: the clear errors plus the term's excess against the real errors, per distance bin (`07_shadow_fit.py`). *Assumption:* the box is the x500's `base_link` (0.35 x 0.35 x 0.05 m), centred on the drone, since the IFO-S's isn't documented; and the values for other airframes |
-| `body_shadow_min_speed_mps` | 0.002 | Only while an end moves: 1.7 % long on the ground against 37 % in flight (lines through the drone). Counts a hovering SITL drone (0.002-0.041 m/s) as moving and a parked one as still |
+| `late_lock_probability_per_db`, `late_lock_mean_cm` | 0.045, 40 | Fitted on the flying links whose line crosses the carrier box: the clear errors plus the term's excess against the real errors, per distance bin (`07_shadow_fit.py`). *Assumption:* the box is the x500's `base_link` (0.35 x 0.35 x 0.05 m), centred on the drone, since the IFO-S's isn't documented; and the values for other airframes |
+| `late_lock_min_speed_mps` | 0.002 | Only while an end moves: 1.7 % long on the ground against 37 % in flight (lines through the drone). Counts a hovering SITL drone (0.002-0.041 m/s) as moving and a parked one as still |
 | `power_bias_cm_per_db` | 0 | No slope with distance within pairs on the clear links |
 | `apply_pair_bias`, `bias_min_cm`, `bias_max_cm` | `true`, -7.8, 7.8 | Radio offsets by least squares: sd 3.5 cm over the anchors, 2.8 cm over the tags, so 4.5 cm per pair; mean (+11.5 cm over all flying links) removed |
 | `carrier_frequency_ghz` | 4.0 | *Assumption:* channel 2, as `lps_tdoa`; MILUV doesn't state it |
 | Long-range shape, dropout floor, obstacles, materials | as `lps_tdoa` | *Assumption:* links end at 9 m; failed attempts aren't logged; MILUV's obstacle runs shift the ranges by less than the spread between flights |
 
-All 26 flights were replayed through the plugin, with each tag following its recorded Vicon path and its drone's attitude over its flying part (z above 0.3 m), riding on the carrier box. There were 20 replicates; each tag-anchor pair kept one offset across the flights, and each replicate was one room (`noise_field_seed`). The simulated ranges are sampled at the real ranges' times. The real errors have their mean offset removed, measured on the clear links (+6.5 cm), where the carrier shadow doesn't reach. Links are 0.5 m segments of each pair's distance. *Clear* is every flight's ranges with the drone behind the tag. Real-against-real reference: each link's first half in time against its second half. Everything was fitted on these flights; there's no held-out set.
+All 26 flights were replayed through the plugin, with each tag following its recorded Vicon path and its drone's attitude over its flying part (z above 0.3 m), riding on the carrier box. There were 20 replicates; each tag-anchor pair kept one offset across the flights, and each replicate was one room (`noise_field_seed`). The simulated ranges are sampled at the real ranges' times. The real errors have their mean offset removed, measured on the clear links (+6.5 cm), where the late lock doesn't reach. Links are 0.5 m segments of each pair's distance. *Clear* is every flight's ranges with the drone behind the tag. Real-against-real reference: each link's first half in time against its second half. Everything was fitted on these flights; there's no held-out set.
 
 | Metric | Real | Simulated, all flights | Real vs real | Real, clear | Simulated, clear |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -612,7 +613,7 @@ All 26 flights were replayed through the plugin, with each tag following its rec
 | Spread between positions (cm) | 6.8 / 7.4 (one / three drones) | 6.4 / 8.1 | | 5.7 | 7.2 |
 | Error against L, within anchor (cm/dB) | +1.06 | +0.50 | | +0.01 | +0.04 |
 
-The carrier shadow's targets: the share of flying ranges more than 30 cm over their link's clear median.
+The late lock's targets: the share of flying ranges more than 30 cm over their link's clear median.
 
 | Lines | Real | Simulated |
 | --- | ---: | ---: |
@@ -628,9 +629,9 @@ The carrier shadow's targets: the share of flying ranges more than 30 cm over th
 *Figure 12: MILUV's flights against the plugin, all environments pooled. Panels as in Figure 9; noise and error against L per 0.5 m segment of each pair's distance; real packet reception isn't measured.*
 
 - **The clear links are reproduced:** noise W1 0.82 cm, robust sd 4.75 against 4.60 cm, tails 4.7 against 4.2 %. The short-term noise is 13 % too high (5.2 against 4.6 cm), and the autocorrelation at 0.3 s too strong (0.50 against 0.38): the real one drops fast and then decays slowly, and one field length can't follow both.
-- **Where the line crosses the carrier box, the shadow is reproduced by distance:** the long share rises from 7 to 43 % real and from 15 to 47 % simulated, within the replicates' range in every bin. It's proportional to the distance loss, so it over-predicts the shortest links (1-2 m) and the longest (6-9 m), where the real share levels off from 4 m on.
+- **Where the line crosses the carrier box, the late lock is reproduced by distance:** the long share rises from 7 to 43 % real and from 15 to 47 % simulated, within the replicates' range in every bin. It's proportional to the distance loss, so it over-predicts the shortest links (1-2 m) and the longest (6-9 m), where the real share levels off from 4 m on.
 - **But the real effect is wider than any box:** drone-side lines that miss the box read long 26 % of the time, and the model leaves them clear (4.6 %). Inside the box, steep lines are over-predicted (above +15 deg). The real effect follows near-horizontal lines towards the drone, even past its body, rather than a solid body. Since the term only applies where a line crosses a vehicle's body, the pooled error stays too narrow: robust sd 7.5 against 10.7 cm, tails 3.1 against 6.9 %, 95th percentile 59 against 75 cm.
-- **The received-power slope:** flat on the clear links, real and simulated. Pooled, the real slope is +1.06 cm/dB, all from the carrier shadow, which is more frequent on longer links; the simulation gets +0.50, because it misses the drone-side links outside the box.
+- **The received-power slope:** flat on the clear links, real and simulated. Pooled, the real slope is +1.06 cm/dB, all from the late lock, which is more frequent on longer links; the simulation gets +0.50, because it misses the drone-side links outside the box.
 - **Compared with an existing preset:** `lps_twr`, run out of sample on the same flights, gave robust sd 6.4 cm, tails 0.5 %, 95th percentile 30 cm and noise W1 8.2 cm on all flights; its offsets and field were wider than MILUV's (spread between positions 9.6 against 5.7 cm on the clear links).
 - **Not checked:** drone-to-drone links (the harness simulates one tag per setup), and the ground segments.
 
@@ -648,7 +649,7 @@ What to keep in mind when moving from the simulator to real hardware. The number
 | Per-anchor noise and outlier level | Not modelled | Which anchors, mounted where | A calibration flight finds the noisy anchors to down-weight |
 | Direction-dependent anchor bias | Not modelled | Each anchor's mounting and surroundings | A calibration flight fits part of it (4-21 % of the error variance) |
 | Position-dependent errors (near-LOS multipath) | Statistically, through the [noise field](measurement_model.md#noise-field): an error fixed in space per link, so it's correlated in time while moving (`lps_twr` 0.90 s against 0.93 s real; `lps_tdoa` too strong at 0.1 s) and grows with speed. Each seed is a new room, not the dataset's map | Where the tag and anchors are, and the room | A calibration flight maps part of it (4-21 % of the error variance per anchor) |
-| Tags shadowed by their own vehicle | Approximate: the [carrier shadow](measurement_model.md#carrier-shadow), only where the line crosses the vehicle's `base_link`; MILUV's effect is wider (near-horizontal lines towards the drone, even past its body), so a box catches about half of it | Where the tag is mounted, the airframe, the rotors | Mount tags above the body, or down-weight ranges towards the vehicle |
+| Tags shadowed by their own vehicle | Approximate: the [late lock](measurement_model.md#late-lock), only where the line crosses the vehicle's `base_link`; MILUV's effect is wider (near-horizontal lines towards the drone, even past its body), so a box catches about half of it | Where the tag is mounted, the airframe, the rotors | Mount tags above the body, or down-weight ranges towards the vehicle |
 | Reflections off walls and ceiling | Only statistically, through the noise field | The room | -- |
 | Corrupted values (metres off) | Not modelled | Hardware, firmware or logging | Gate them out in the estimator |
 | TDOA clock synchronisation | Not modelled; its effect wasn't measured | The anchor-to-anchor links | -- |

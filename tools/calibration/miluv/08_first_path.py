@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 8: first-path power on the drone side, as evidence for the carrier shadow.
+"""Step 8: first-path power on the drone side, as evidence for the late lock.
 
 Evidence for the simplification round (tools/calibration/ablation/evidence.md,
 "Gaps the recorded radio data can still fill", item 2), not a calibration

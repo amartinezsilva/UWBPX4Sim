@@ -73,10 +73,17 @@ nlos_endpoint_margin_m: 0.02
 # the six objects 13.2 cm). Soft NLOS (below 4 dB) only adds the power bias.
 hard_nlos_loss_db: 4.0
 nlos_noise_doubling_db: 29.0
-# Carrier shadow (tags shadowed by their vehicle's body): off, not measured on
-# this system.
-body_shadow_probability_per_db: 0.0
-body_shadow_mean_cm: 0.0
+# Late lock: in flight, the metal-blocked leg reads long by 1.5-2.1 m (median
+# +1.71 m) on about 25 % of its samples, in runs that repeat in place, hovering
+# included (tools/calibration/lps_tdoa/07_metal_leg.py); the static metal tests
+# have none. Zones covering 3.5 % of positions per dB of distance loss, mean
+# excess 100 cm, chosen from 0.02/0.035/0.05 per dB and 100/130/170 cm by the
+# metal flights' noise W1 (8.6 -> 2.7 cm; tails beyond 5 sd 7.6 % against 7.7 %
+# real, beyond 1 m 2.6 % against 4.4 %). The real jumps cluster at +1.7 m,
+# which the zones' spread-out excess doesn't. Moving: 2 mm/s, as dwm1000_twr.
+late_lock_probability_per_db: 0.035
+late_lock_mean_cm: 100.0
+late_lock_min_speed_mps: 0.002
 
 # Materials: on, at DW1000 channel 2 (~4 GHz), Bitcraze LPS's default --
 # verify against the dataset's setup if exact rates matter.

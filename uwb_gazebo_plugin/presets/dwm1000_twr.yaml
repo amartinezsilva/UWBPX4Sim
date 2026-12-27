@@ -46,7 +46,7 @@ min_dropout_probability: 0.02
 nlos_endpoint_margin_m: 0.02
 hard_nlos_loss_db: 4.0
 nlos_noise_doubling_db: 29.0
-# Carrier shadow: in flight, links whose line crosses the tag's own drone read
+# Late lock: in flight, links whose line crosses the tag's own drone read
 # long in zones covering 4.5 % of positions per dB of distance loss (22 % at
 # 2 m, 59 % at 4.5 m), by an excess of mean 40 cm, fitted on the links
 # crossing the carrier box (07_shadow_fit.py). ASSUMPTION: MILUV's airframe
@@ -54,13 +54,14 @@ nlos_noise_doubling_db: 29.0
 # for other airframes. The real effect is wider than the box: links on the
 # drone's side that miss it also read long (26 % beyond 30 cm, against 7 %
 # with the drone behind the tag), and the model doesn't reproduce them.
-body_shadow_probability_per_db: 0.045
-body_shadow_mean_cm: 40.0
+# ASSUMPTION: the same values behind metal (MILUV has none).
+late_lock_probability_per_db: 0.045
+late_lock_mean_cm: 40.0
 # Only while an end moves, the plugin's proxy for an airborne carrier (MILUV:
 # 1.7 % long on the ground against 37 % in flight, lines through the drone).
 # 0.002 m/s counts a hovering SITL drone as moving (0.002-0.041 m/s) and a
 # parked one as still (at most 0.001 m/s).
-body_shadow_min_speed_mps: 0.002
+late_lock_min_speed_mps: 0.002
 enable_material_attenuation: true
 # ASSUMPTION: channel 2 (4 GHz), as lps_tdoa; MILUV doesn't state its channel.
 carrier_frequency_ghz: 4.0

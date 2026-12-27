@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Step 7: the carrier shadow's two values, k_s and m_s, from the real flights.
+"""Step 7: the late lock's two values on the drone body, k_l and m_l, from the real flights.
 
-The plugin's term (docs/measurement_model.md, Carrier shadow): a link whose
-line crosses its carrier's body, with a moving end, reads long by
-o_s = m_s (h - z)+ / (phi(z)/p - z), z = Phi^-1(1 - p), p = min(1, k_s L_d),
+The plugin's term (docs/measurement_model.md, Late lock): a link whose
+line crosses its carrier's body (or metal), with a moving end, reads long by
+o_l = m_l (h - z)+ / (phi(z)/p - z), z = Phi^-1(1 - p), p = min(1, k_l L_d),
 h a unit Gaussian field. Over many positions and rooms, h at a sample is
-N(0, 1), so the shadowed errors' distribution is the clear one plus o_s with
+N(0, 1), so the shadowed errors' distribution is the clear one plus o_l with
 h drawn independently.
 
 Real tag-anchor ranges while flying (flights of 04_replay.py), errors against
@@ -13,7 +13,7 @@ each pair's median while the drone is behind the tag (s < 0, as in
 06_carrier_shadow.py). Shadowed: the line crosses the carrier box
 (04_replay.crosses_carrier, the replay's geometry). Clear: s < 0. Per
 distance bin, the model's distribution is the bin's clear errors (resampled)
-plus o_s at the bin's L_d = 20 log10 max(d, 1 m); k_s and m_s minimise the
+plus o_l at the bin's L_d = 20 log10 max(d, 1 m); k_l and m_l minimise the
 W1 between it and the shadowed errors, weighted by the bins' sizes, on a
 grid. Printed: the fit, per bin the real and fitted long share (> 30 cm) and
 mean excess over the clear median, and the shares by elevation (for the
@@ -45,7 +45,7 @@ QUANTILES = np.linspace(0.005, 0.995, 199)
 
 
 def zone_excess(p, h):
-    """o_s / m_s for unit-Gaussian draws h at share p (the plugin's zoneLevel)."""
+    """o_l / m_l for unit-Gaussian draws h at share p (the plugin's zoneLevel)."""
     if p <= 0:
         return np.zeros_like(h)
     p = min(p, 0.999)
@@ -109,19 +109,19 @@ def main():
 
     grid = np.array([[cost(k, m) for m in M_GRID] for k in K_GRID])
     i, j = np.unravel_index(np.argmin(grid), grid.shape)
-    k_s, m_s = K_GRID[i], M_GRID[j]
+    k_l, m_l = K_GRID[i], M_GRID[j]
     print(f"{int(d['shadow'].sum())} shadowed and {int(d['clear'].sum())} clear flying tag-anchor ranges "
           f"(carrier box {rp.CARRIER_SIZE_M} m, ASSUMPTION).\n")
-    print(f"Fit: k_s = {k_s:.4f} per dB, m_s = {m_s:.1f} cm (weighted W1 {grid[i, j]:.2f} cm; "
+    print(f"Fit: k_l = {k_l:.4f} per dB, m_l = {m_l:.1f} cm (weighted W1 {grid[i, j]:.2f} cm; "
           f"without the term {cost(0.0, 0.0):.2f} cm)")
     near = grid <= grid[i, j] * 1.05
-    print(f"  within 5 % of the best: k_s {K_GRID[near.any(1)].min():.4f}-{K_GRID[near.any(1)].max():.4f}, "
-          f"m_s {M_GRID[near.any(0)].min():.1f}-{M_GRID[near.any(0)].max():.1f}\n")
-    print("By distance (shadowed against clear; fitted = clear core + o_s):")
-    print("  bin       L_d dB      n  p_s   long>30 real / fitted / clear   mean excess real / fitted   W1")
+    print(f"  within 5 % of the best: k_l {K_GRID[near.any(1)].min():.4f}-{K_GRID[near.any(1)].max():.4f}, "
+          f"m_l {M_GRID[near.any(0)].min():.1f}-{M_GRID[near.any(0)].max():.1f}\n")
+    print("By distance (shadowed against clear; fitted = clear core + o_l):")
+    print("  bin       L_d dB      n  p_l   long>30 real / fitted / clear   mean excess real / fitted   W1")
     for b in bins:
-        p = min(1.0, k_s * b["ld"])
-        model = b["core"] + m_s * zone_excess(p, b["h"])
+        p = min(1.0, k_l * b["ld"])
+        model = b["core"] + m_l * zone_excess(p, b["h"])
         w1 = np.mean(np.abs(np.quantile(model, QUANTILES) - b["q"]))
         print(f"  {b['lo']:.0f}-{b['hi']:.0f} m  {b['ld']:6.1f} {len(b['real']):7d} {p:5.2f}   "
               f"{np.mean(b['real'] > LONG_CM) * 100:5.1f} / {np.mean(model > LONG_CM) * 100:5.1f} / "

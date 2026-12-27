@@ -152,16 +152,17 @@ private:
   double noiseFieldLengthM_{0.5};
   // Ignore intersections too close to endpoints to avoid self-hit artifacts.
   double nlosEndpointMarginM_{0.02};
-  // Carrier shadow: a link whose line crosses a vehicle's body (a UWB
-  // model's base_link), with a moving end, reads long in zones fixed in
-  // space, as the outliers' zones, with probability k_s L_d (k_s per dB of
-  // distance loss, capped at 1) and mean excess m_s. Either 0 disables it.
-  double bodyShadowProbabilityPerDb_{0.0};
-  double bodyShadowMeanCm_{0.0};
-  // Slowest speed of either end that counts as moving for the carrier
-  // shadow, the plugin's proxy for an airborne carrier (10 cm/s = 1 cm per
-  // update at 10 Hz). 0 counts any displacement at all.
-  double bodyShadowMinSpeedMps_{0.1};
+  // Late lock: a link whose line crosses a conductor (metal, or a vehicle's
+  // body: a UWB model's base_link), with a moving end, reads long in zones
+  // fixed in space, as the outliers' zones, with probability k_l L_d (k_l per
+  // dB of distance loss, capped at 1) and mean excess m_l. Either 0 disables
+  // it.
+  double lateLockProbabilityPerDb_{0.0};
+  double lateLockMeanCm_{0.0};
+  // Slowest speed of either end that counts as moving for the late lock,
+  // the plugin's proxy for an airborne carrier (10 cm/s = 1 cm per update at
+  // 10 Hz). 0 counts any displacement at all.
+  double lateLockMinSpeedMps_{0.1};
   // Received-power ranging bias: a weaker first path is detected later, so
   // each link reads long by k (L - L0) cm. In TDOA only k is observable
   // (L0 cancels between the two legs). 0 disables it.
