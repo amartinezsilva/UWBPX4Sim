@@ -67,7 +67,6 @@ enable_material_attenuation: true
 # ASSUMPTION: channel 2 (4 GHz), as lps_tdoa; MILUV doesn't state its channel.
 carrier_frequency_ghz: 4.0
 material_metal_detour_loss_db: 20.0
-enable_dielectric_delay: false
 
 # Outliers: lps_twr's zones (20 % of positions, mean 20 cm), checked on the
 # clear links: tails beyond 23 cm 4.7 % [3.8, 5.8] against 4.2 % real.

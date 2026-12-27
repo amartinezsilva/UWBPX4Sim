@@ -65,7 +65,6 @@ body_shadow_mean_cm: 0.0
 enable_material_attenuation: true
 carrier_frequency_ghz: 4.0
 material_metal_detour_loss_db: 20.0
-enable_dielectric_delay: false
 
 # Mean: ~zero in the measured LOS data. Pair offsets: from the replay of the
 # run experiment1_gt_v2 (4 anchors, 2 tags; tools/calibration/eliko/): the 8

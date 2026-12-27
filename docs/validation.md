@@ -180,7 +180,6 @@ Calibrated on the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [
 | `material_metal_detour_loss_db` | 20 | Reproduces the static metal shift; *Assumption:* not from a standard, tested only on UTIL's objects |
 | Plastic, cardboard and foam properties | built in | *Assumption:* not from a standard, tested only on UTIL's objects |
 | Link budget and long-range shape | as `eliko_twr` | *Assumption:* UTIL's data covers 0.5-6.5 m only |
-| `enable_dielectric_delay` | `false` | Over-predicted the static NLOS shifts |
 | `outlier_probability`, `outlier_mean_cm` | 0.05, 25 | Fitted on the flights; zones fixed in space (rechecked with the noise field: unchanged) |
 
 The preset was fitted with earlier scripts that weren't kept; which flights were held out then isn't recorded, so the LOS results below count as in-sample. In short:
@@ -255,9 +254,9 @@ The preset was fitted with earlier scripts that weren't kept; which flights were
 **Real construction (tested in the earlier evaluation, not the default).** The objects were also modelled by their construction, as closed meshes: thin cardboard and plastic walls, the bookshelf's panels and boards, the cabinet's panels and drawers. Their dimensions come from UTIL's obstacle markers, and their construction from the dataset paper's photo, fixed before any run.
 
 - **With the preset as it is**, the shifts mostly vanish (shelf -5.8 cm, cabinet -1.2 cm), because the shift comes from the obstacle's loss, and a few thin boards lose little. That loss is realistic: UTIL's measured SNR drops by only 0-4 dB behind every obstacle, while solid boxes predict 9-19 dB for the furniture. Solid boxes get the shift about right by over-predicting the loss.
-- **With the [dielectric delay](measurement_model.md#deterministic-bias) on as well**, the error distributions matched better overall: summed W1 25.9 → 19.2 cm, and plastic and cardboard came out almost exact. The shelf got slightly worse (W1 2.1 → 3.3 cm), and so did foam (1.11 → 1.25 cm). Placement by placement, solid boxes still followed the real variation better (RMS 5.9 against 10.3 cm over the plastic, shelf and cabinet placements).
+- **With a dielectric delay added** (the excess delay $`\ell\, (\sqrt{\varepsilon_r} - 1)`$ of a slower path through the material, since removed from the model), the error distributions matched better overall: summed W1 25.9 → 19.2 cm, and plastic and cardboard came out almost exact. The shelf got slightly worse (W1 2.1 → 3.3 cm), and so did foam (1.11 → 1.25 cm). Placement by placement, solid boxes still followed the real variation better (RMS 5.9 against 10.3 cm over the plastic, shelf and cabinet placements).
 
-The preset keeps solid boxes and the delay off for now.
+The model keeps solid boxes and has no dielectric delay.
 
 **Refitting the materials on the shifts (tested, rejected).** The wood rate (as a fraction of ITU's) and the metal detour loss were refitted to the NLOS shifts, on the static furniture and metal tests and flight trials 2 and 3, with trial 4 held out ([`06_fit_materials.py`](../tools/calibration/lps_tdoa/06_fit_materials.py)). The best values, 0.6 of the wood rate and 18 dB, matched the shifts better, on held-out trial 4 as well. But they worsened W1 in most NLOS groups: static shelf 2.4 → 8.5 cm, static metal 3.7 → 6.8 cm, trial 4 10.7 → 15.7 cm. Only the cabinet improved (5.9 → 4.1 cm). The median shift follows the typical placement, while W1 also weighs the extreme ones: the shelf placements whose links run along its length (real -25 and -41 cm) need the full wood rate, and metal's wide spread between placements needs the 20 dB detour's noise growth. In the model, an obstacle's shift and its spread come from the same loss, so one value can't fit both. The preset keeps wood and 20 dB.
 

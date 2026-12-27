@@ -40,7 +40,7 @@ Datasets:
 | NLOS folding (late, never early) | · | · | · | **+** every blocked shift reads long; real NLOS spread multi-modal (one folded Gaussian can't give it) | ~ shifts within ±3 cm | · | One dataset plus the literature (validation.md, references 12 and 13). No switch today. |
 | Soft / hard regimes | · | · | · | ~ follow from $`L_{\sigma0}`$, $`L_{\max}`$, no own parameter | · | · | Emergent from the ramp and the dropout curve; disappears if the ramp goes. |
 | NLOS dropout (`enable_nlos_dropout`) | · LOS only [true] | · no NLOS [true] | · [false] | **−** blocked links keep 78-99 % of their rate [false] | · [false] | · [true] | Set true only where there's no NLOS data, so switching it off there changes nothing; the one measurement says false. Reverse check on UTIL: no effect. **Dropped** (Phase 3): obstacles never drop measurements. |
-| Dielectric delay | · | · | · | **−** over-predicts the shifts of solid boxes; with real construction it fails on the shelf | · | · | Off in every preset. Candidate: drop. |
+| Dielectric delay | · | · | · | **−** over-predicts the shifts of solid boxes; with real construction it fails on the shelf | · | · | Off in every preset. **Dropped** (Phase 3). |
 
 ## Multipath
 

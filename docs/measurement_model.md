@@ -149,15 +149,14 @@ o_s = m_s\,\frac{\left(h^{s}_{jt}(\mathbf{x}) - z_s\right)_+}{\varphi(z_s)/p_s -
 
 ### Deterministic bias
 
-Each link also carries a deterministic range bias $`\beta`$ from two sources:
+Each link also carries a deterministic range bias $`\beta`$ from its received power:
 
 ```math
-\beta = \underbrace{\sum_{m \neq \text{metal}} \ell_m \left(\sqrt{\varepsilon_{r,m}} - 1\right)}_{\text{dielectric delay}} + \underbrace{k_P \left(L - L_P\right)}_{\text{received power}}
+\beta = k_P \left(L - L_P\right)
 ```
 
-- **Dielectric delay** -- a dielectric slows the signal to $`c/\sqrt{\varepsilon_r}`$ ($`\varepsilon_{r,m}`$, values in the [Material table](#material-table), or `material_<name>_permittivity` for a [custom material](#custom-materials)). **Off by default** (`enable_dielectric_delay: false`): it holds for solid slabs, but on UTIL's NLOS data, where the obstacles are mostly-hollow objects represented as solid boxes, it over-predicts their shifts. `generic` has $`\varepsilon_r = 1`$ (no delay) even when enabled, since an untagged obstacle's real material is unknown.
 - **Received power** -- the DW1000 timestamps weaker signals later, so they read longer (Decawave APS011 [6], Section 3 and Table 2). This is modelled as linear in the loss: $`k_P (L - L_P)`$, with $`k_P`$ = `power_bias_cm_per_db` and $`L_P`$ = `power_bias_ref_loss_db` (in TDOA, $`L_P`$ cancels between the two legs). It's 0 unless a preset sets it: `lps_tdoa` fits 0.98 cm/dB on UTIL's LOS distance test and `lps_twr` 0.99. APS011's curve saturates, so the linear form holds only over the fitted range (1-6.5 m).
-- **Metal has no bias parameter of its own.** Its 20 dB detour loss already produces a received-power bias, and NLOS folding adds the rest: on UTIL's data, this reproduces metal's shift (-34.2 cm predicted vs -35.2 cm real).
+- **Obstacles have no delay term of their own.** A dielectric slows the signal to $`c/\sqrt{\varepsilon_r}`$, but on UTIL's NLOS data, where the obstacles are mostly-hollow objects represented as solid boxes, that excess delay over-predicted their shifts. Metal has no bias parameter either. Its 20 dB detour loss already produces a received-power bias, and NLOS folding adds the rest: on UTIL's data, this reproduces metal's shift (-34.2 cm predicted vs -35.2 cm real).
 
 ## TWR measurement
 
@@ -245,7 +244,6 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 | `material_<name>_permittivity` | $`\varepsilon_{r,m}`$ of a [custom material](#custom-materials) (required) | -- |
 | `material_<name>_loss_tangent` | $`\tan\delta_m`$ of a [custom material](#custom-materials) (required); $`\alpha_m`$ is computed from it at $`f`$ | -- |
 | `material_metal_detour_loss_db` | $`L_{\text{metal}}`$ | `20.0` |
-| `enable_dielectric_delay` | dielectric-delay term on/off | `false` |
 | **Persistent bias** | | |
 | `apply_pair_bias` | random persistent bias on/off (offsets set in the layout always apply) | `false` |
 | `bias_min_cm`, `bias_max_cm` | $`b_{\min}`$, $`b_{\max}`$ | `-27.0`, `20.0` |
@@ -261,7 +259,7 @@ Attenuation rates $`\alpha`$ (dB/m) at DW1000 channels 2 and 5, and relative per
 
 | Material | $`\varepsilon_r`$ | $`\alpha`$, 4 GHz | $`\alpha`$, 6.5 GHz | Source |
 | --- | ---: | ---: | ---: | --- |
-| `generic` (untagged) | 1.00 | 31.0 | 48.8 | plasterboard rate, no excess delay |
+| `generic` (untagged) | 2.73 | 31.0 | 48.8 | plasterboard's rate |
 | `plasterboard` | 2.73 | 31.0 | 48.8 | ITU-R P.2040 |
 | `concrete` | 5.24 | 97.7 | 142.8 | ITU-R P.2040 |
 | `wood` | 1.99 | 24.1 | 40.5 | ITU-R P.2040 |
@@ -304,7 +302,6 @@ Things to know:
 
 - **Give constants, not a rate.** There is no dB/m parameter: a dB/m value only holds at one frequency. A `material_<name>_attenuation_db_per_m` key is ignored with a warning.
 - **$`\tan\delta`$ is assumed constant over frequency**, so the rate grows linearly with $`f`$. That's a fair approximation across the UWB band, but it's still an approximation.
-- **The permittivity has two roles:** it enters the rate, and with `enable_dielectric_delay: true` it also sets the excess delay $`\ell\, (\sqrt{\varepsilon_r} - 1)`$.
 - A custom material behaves like a dielectric: the signal goes through it and loses $`\alpha \ell`$. There is no custom equivalent of `metal`'s detour.
 - **Built-in materials can't be changed.** Any `material_<name>_*` key with a built-in name (e.g. `material_concrete_permittivity`) is ignored with a warning. If the built-in values don't fit your obstacle, define a custom material under a new name (e.g. `dense_concrete`) and tag the obstacle with it. Only metal's detour loss stays adjustable, through `material_metal_detour_loss_db`.
 - Names must be lowercase.

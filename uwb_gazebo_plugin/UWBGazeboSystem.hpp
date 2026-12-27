@@ -48,31 +48,16 @@ public:
   void PreUpdate(const gz::sim::UpdateInfo &info,
                  gz::sim::EntityComponentManager &ecm) override;
 
-  /// \brief Radio properties of an obstacle material.
-  struct MaterialProperties
-  {
-    /// \brief Attenuation rate in dB per meter of chord length through it.
-    double attenuationDbPerM;
-    /// \brief Relative permittivity eps_r (dielectrics only), which sets the
-    /// excess-delay bias l (sqrt(eps_r) - 1).
-    double permittivity;
-  };
-
 private:
   /// \brief Free-space path loss relative to 1 m, n * 10 log10(d), in dB.
   double PathLossDb(double distanceM) const;
 
-  /// \brief Obstacle loss and bias of a link, from the chord length through
-  /// each material (untagged obstacles count as "generic").
-  /// \details Loss is sum_m alpha_m l_m, plus metalDetourLossDb_ once if any
-  /// metal is crossed. Bias is the dielectrics' excess delay,
-  /// sum_m l_m (sqrt(eps_m) - 1) (only with enableDielectricDelay_).
+  /// \brief Obstacle loss of a link, from the chord length through each
+  /// material (untagged obstacles count as "generic"): sum_m alpha_m l_m,
+  /// plus metalDetourLossDb_ once if any metal is crossed.
   /// \param[in] materialLengthM Chord length through each material, in meters.
-  /// \param[out] lossDb Obstacle loss, in dB.
-  /// \param[out] biasCm Deterministic material bias, in centimeters.
-  void ComputeObstacleEffects(const std::unordered_map<std::string, double> &materialLengthM,
-                              double &lossDb,
-                              double &biasCm) const;
+  /// \return Obstacle loss, in dB.
+  double ObstacleLossDb(const std::unordered_map<std::string, double> &materialLengthM) const;
 
   /// \brief Noise stddev for a total excess loss: sigma_min up to
   /// noise_start_loss_db, growing exponentially in dB to sigma_max at
@@ -217,18 +202,14 @@ private:
   // own: on UTIL's NLOS data this loss's power bias and NLOS folding already
   // reproduce metal's shift.
   double metalDetourLossDb_{20.0};
-  // Excess delay l (sqrt(eps_r) - 1) of propagating through dielectrics.
-  // Off by default: correct for solid slabs, but UTIL's NLOS objects are
-  // mostly air and it over-predicts their shifts (decision 2.7).
-  bool enableDielectricDelay_{false};
-  // Keyed by material name (lowercase, matching the "__material_<name>"
+  // Attenuation rate in dB per meter of chord length, keyed by material name (lowercase, matching the "__material_<name>"
   // suffix), including "generic". Built in Configure() from the .cpp's
   // material table at carrierFrequencyGhz_ (not overridable), plus any
   // custom materials defined through "material_<name>_loss_tangent" +
   // "material_<name>_permittivity" SDF parameters (rate computed at the
   // carrier frequency). Obstacles tagged with a name not in here count as
   // generic (warned once per name).
-  std::unordered_map<std::string, MaterialProperties> materials_;
+  std::unordered_map<std::string, double> materials_;
   // Names in materials_ that are user-defined, not from the built-in table.
   std::unordered_set<std::string> customMaterials_;
   std::unordered_set<std::string> warnedUnknownMaterials_;

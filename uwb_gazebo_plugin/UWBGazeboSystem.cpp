@@ -175,7 +175,7 @@ constexpr double kPositiveEpsilon = 1e-6;
   const std::string kGenericMaterial = "generic";
 
   // The one conductor in the material table: it isn't penetrated like a
-  // dielectric (no attenuation rate, no excess-delay bias); the first path
+  // dielectric (no attenuation rate); the first path
   // detours around it instead (metalDetourLossDb_).
   const std::string kConductorMaterial = "metal";
 
@@ -190,51 +190,47 @@ constexpr double kPositiveEpsilon = 1e-6;
     // LossTangent: rate = (8.686 pi f / c0) sqrt(eps_r) tan(delta)
     //                   = 90.96 f[GHz] sqrt(eps_r) tan(delta) dB/m.
     double tanDelta{0.0};
-    // eps_r used for the excess-delay bias (the ITU a, or the given value).
-    double permittivity{1.0};
   };
 
   // Default material table. "generic" uses plasterboard's attenuation (a
-  // typical interior wall) but no excess-delay bias by default, since an
-  // untagged obstacle's real material is unknown. See
-  // docs/measurement_model.md.
+  // typical interior wall). See docs/measurement_model.md.
   const std::unordered_map<std::string, MaterialModel> &materialModels()
   {
     using Kind = MaterialModel::Kind;
     static const std::unordered_map<std::string, MaterialModel> models = {
-        {"generic", {Kind::Itu, 2.73, 0.0085, 0.9395, 0.0, 1.0}},
-        {"plasterboard", {Kind::Itu, 2.73, 0.0085, 0.9395, 0.0, 2.73}},
-        {"concrete", {Kind::Itu, 5.24, 0.0462, 0.7822, 0.0, 5.24}},
-        {"wood", {Kind::Itu, 1.99, 0.0047, 1.0718, 0.0, 1.99}},
-        {"glass", {Kind::Itu, 6.31, 0.0036, 1.3394, 0.0, 6.31}},
-        {"plastic", {Kind::LossTangent, 2.5, 0.0, 0.0, 0.01, 2.5}},
-        {"cardboard", {Kind::LossTangent, 1.2, 0.0, 0.0, 0.003, 1.2}},
-        {"foam", {Kind::LossTangent, 1.05, 0.0, 0.0, 0.0005, 1.05}},
+        {"generic", {Kind::Itu, 2.73, 0.0085, 0.9395}},
+        {"plasterboard", {Kind::Itu, 2.73, 0.0085, 0.9395}},
+        {"concrete", {Kind::Itu, 5.24, 0.0462, 0.7822}},
+        {"wood", {Kind::Itu, 1.99, 0.0047, 1.0718}},
+        {"glass", {Kind::Itu, 6.31, 0.0036, 1.3394}},
+        {"plastic", {Kind::LossTangent, 2.5, 0.0, 0.0, 0.01}},
+        {"cardboard", {Kind::LossTangent, 1.2, 0.0, 0.0, 0.003}},
+        {"foam", {Kind::LossTangent, 1.05, 0.0, 0.0, 0.0005}},
         {"metal", {Kind::Conductor}},
     };
     return models;
   }
 
-  UWBGazeboSystem::MaterialProperties materialAt(const MaterialModel &_model,
-                                                 const double _frequencyGhz)
+  // Attenuation rate in dB/m at the given carrier frequency.
+  double materialAt(const MaterialModel &_model, const double _frequencyGhz)
   {
     switch (_model.kind)
     {
       case MaterialModel::Kind::Itu:
       {
         const double conductivity = _model.c * std::pow(_frequencyGhz, _model.d);
-        return {1636.0 * conductivity / std::sqrt(_model.a), _model.permittivity};
+        return 1636.0 * conductivity / std::sqrt(_model.a);
       }
       case MaterialModel::Kind::LossTangent:
-        return {90.96 * _frequencyGhz * std::sqrt(_model.a) * _model.tanDelta, _model.permittivity};
+        return 90.96 * _frequencyGhz * std::sqrt(_model.a) * _model.tanDelta;
       case MaterialModel::Kind::Conductor:
       default:
-        return {0.0, 1.0};
+        return 0.0;
     }
   }
 
   std::string knownMaterialList(
-      const std::unordered_map<std::string, UWBGazeboSystem::MaterialProperties> &_materials)
+      const std::unordered_map<std::string, double> &_materials)
   {
     std::vector<std::string> names;
     for (const auto &[name, props] : _materials)
@@ -264,7 +260,7 @@ constexpr double kPositiveEpsilon = 1e-6;
     double materialLengthM{0.0};       // total tagged-material chord length
     double pathLossDb{0.0};            // L_d = 10 n log10(d)
     double obstacleLossDb{0.0};        // L_obs: walls and materials (not bodies)
-    double biasCm{0.0};                // beta: excess delay + power bias
+    double biasCm{0.0};                // beta: received-power bias
     bool isNlos{false};
     bool moving{false};                // the tag or the anchor moved
     double dropoutProbability{0.0};
@@ -302,14 +298,11 @@ double UWBGazeboSystem::PathLossDb(const double _distanceM) const
   return this->pathLossExponent_ * 10.0 * std::log10(std::max(_distanceM, 1.0));
 }
 
-void UWBGazeboSystem::ComputeObstacleEffects(
-    const std::unordered_map<std::string, double> &_materialLengthM,
-    double &_lossDb,
-    double &_biasCm) const
+double UWBGazeboSystem::ObstacleLossDb(
+    const std::unordered_map<std::string, double> &_materialLengthM) const
 {
   bool crossesConductor = false;
-  _lossDb = 0.0;
-  _biasCm = 0.0;
+  double lossDb = 0.0;
 
   for (const auto &[materialName, lengthM] : _materialLengthM)
   {
@@ -323,17 +316,14 @@ void UWBGazeboSystem::ComputeObstacleEffects(
       continue;
     }
 
-    _lossDb += it->second.attenuationDbPerM * lengthM;
-    // Excess delay of propagating through a dielectric at c/sqrt(eps_r)
-    // instead of c: beta = l (sqrt(eps_r) - 1). Only if enabled.
-    if (this->enableDielectricDelay_)
-      _biasCm += lengthM * (std::sqrt(it->second.permittivity) - 1.0) * 100.0;
+    lossDb += it->second * lengthM;
   }
 
   // Applied once per link, however many metal obstacles it crosses: the
   // first path detours around the whole obstruction.
   if (crossesConductor)
-    _lossDb += this->metalDetourLossDb_;
+    lossDb += this->metalDetourLossDb_;
+  return lossDb;
 }
 
 double UWBGazeboSystem::ComputeNoiseStddevCm(const double _lossDb) const
@@ -590,7 +580,6 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readBool("enable_material_attenuation", this->enableMaterialAttenuation_);
   readDouble("carrier_frequency_ghz", this->carrierFrequencyGhz_);
   readDouble("material_metal_detour_loss_db", this->metalDetourLossDb_);
-  readBool("enable_dielectric_delay", this->enableDielectricDelay_);
 
   this->ValidateAndNormalizeParameters();
 
@@ -671,13 +660,13 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
       gzwarn << "[UWBGazeboSystem] " << prefix << "_loss_tangent < 0.0. Clamping to 0.0.\n";
       tanDelta = 0.0;
     }
-    const MaterialProperties props{
-        90.96 * this->carrierFrequencyGhz_ * std::sqrt(permittivity) * tanDelta, permittivity};
+    const double rateDbPerM =
+        90.96 * this->carrierFrequencyGhz_ * std::sqrt(permittivity) * tanDelta;
 
-    this->materials_[name] = props;
+    this->materials_[name] = rateDbPerM;
     this->customMaterials_.insert(name);
     gzmsg << "[UWBGazeboSystem] Custom material '" << name << "' (uncalibrated): tan_delta="
-          << tanDelta << ", eps_r=" << permittivity << " -> " << props.attenuationDbPerM
+          << tanDelta << ", eps_r=" << permittivity << " -> " << rateDbPerM
           << " dB/m at " << this->carrierFrequencyGhz_ << " GHz.\n";
   }
   if (!this->customMaterials_.empty() && !this->enableMaterialAttenuation_)
@@ -702,15 +691,13 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
     std::sort(names.begin(), names.end());
     for (size_t i = 0; i < names.size(); ++i)
     {
-      const auto &props = this->materials_.at(names[i]);
       materialSummary << (i ? ", " : "") << names[i];
       if (this->customMaterials_.count(names[i]))
         materialSummary << "(custom)";
       if (names[i] == kConductorMaterial)
         materialSummary << ":{detour_loss_db=" << this->metalDetourLossDb_ << "}";
       else
-        materialSummary << ":{dB_per_m=" << props.attenuationDbPerM
-                        << ", eps_r=" << props.permittivity << "}";
+        materialSummary << ":{dB_per_m=" << this->materials_.at(names[i]) << "}";
     }
   }
 
@@ -744,7 +731,6 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
         << ", ground_truth_topic=" << this->groundTruthTopic_
         << ", enable_material_attenuation=" << std::boolalpha << this->enableMaterialAttenuation_
         << ", carrier_frequency_ghz=" << this->carrierFrequencyGhz_
-        << ", enable_dielectric_delay=" << std::boolalpha << this->enableDielectricDelay_
         << ", materials={" << materialSummary.str() << "}\n";
 }
 
@@ -1622,17 +1608,14 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		if (wallPath.untaggedM > 0.0)
 			materialLengthM[kGenericMaterial] += wallPath.untaggedM;
 
-		double wallLossDb = 0.0;
-		this->ComputeObstacleEffects(materialLengthM, wallLossDb, link.biasCm);
-
 		// Vehicle bodies add no loss: they act through the carrier shadow
 		// (drawLinkErrorCm), on bodyShadowThicknessM > 0 only.
 		link.pathLossDb = this->PathLossDb(link.distanceM);
-		link.obstacleLossDb = wallLossDb;
+		link.obstacleLossDb = this->ObstacleLossDb(materialLengthM);
 		link.isNlos = link.obstacleLossDb >= this->nlosMinLossDb_;
 
 		const double totalLossDb = link.pathLossDb + link.obstacleLossDb;
-		link.biasCm += this->powerBiasCmPerDb_ * (totalLossDb - this->powerBiasRefLossDb_);
+		link.biasCm = this->powerBiasCmPerDb_ * (totalLossDb - this->powerBiasRefLossDb_);
 		link.noiseStddevCm = this->ComputeNoiseStddevCm(totalLossDb);
 		// Obstacles add noise and bias but don't drop measurements: in UTIL's
 		// flights metal-blocked pairs keep 78-99 % of their sample rate.
@@ -1693,7 +1676,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 	// Random + deterministic range error of one link, in cm (excluding the
 	// persistent per-pair/per-anchor bias, which differs between modes):
 	// Gaussian noise, folded positive in NLOS (the first path arrives late,
-	// never early), plus the materials' excess-delay bias. With a noise
+	// never early), plus the received-power bias. With a noise
 	// field, the noise is sigma (sqrt(f) g(x) + sqrt(1-f) w): same variance,
 	// part of it fixed in space.
 	auto drawLinkErrorCm = [&](const LinkState &_link, const std::string &_key,

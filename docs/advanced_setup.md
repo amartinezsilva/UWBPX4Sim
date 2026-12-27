@@ -403,7 +403,6 @@ The parameter values inside the block come from the selected preset under `uwb_g
   <enable_material_attenuation>false</enable_material_attenuation>
   <carrier_frequency_ghz>4.0</carrier_frequency_ghz>
   <material_metal_detour_loss_db>20.0</material_metal_detour_loss_db>
-  <enable_dielectric_delay>false</enable_dielectric_delay>
   <!-- Optional custom materials (see "Custom materials" in the measurement model), e.g.: -->
   <!-- <material_brick_permittivity>4.0</material_brick_permittivity> -->
   <!-- <material_brick_loss_tangent>0.02</material_brick_loss_tangent> -->
