@@ -60,12 +60,16 @@ A mesh can model a hollow object by its actual walls and shelves, but with the c
 ### Link budget
 
 ```math
-L = \underbrace{10\, n \log_{10} \max(d, 1\,\mathrm{m})}_{L_d} \;+\; \underbrace{\sum_{m} \alpha_m \ell_m \;+\; L_{\text{metal}}\, \mathbf{1}[\ell_{\text{metal}} > 0]}_{L_{\text{obs}}}
+L = \underbrace{10\, n \log_{10} \max(d, 1\,\mathrm{m})}_{L_d} \;+\; \underbrace{\sum_{m} A_m(\ell_m)}_{L_{\text{obs}}},
+\qquad
+A_m(\ell) = \begin{cases} \alpha_m\, \ell & \text{dielectrics} \\ L_{\text{metal}} & \text{metal},\ \ell > 0 \end{cases}
 ```
+
+Each material contributes $`A_m(\ell_m)`$, from the length $`\ell_m`$ the line crosses in it: a dielectric loses $`\alpha_m`$ per metre, while metal, which the signal can't penetrate, costs a fixed detour once crossed.
 
 - $`L_d`$ is free-space path loss relative to 1 m, with path-loss exponent $`n`$ = `path_loss_exponent` (2 in free space).
 - $`\alpha_m`$ is material $`m`$'s attenuation rate in dB/m at the carrier frequency $`f`$ = `carrier_frequency_ghz`. For ITU-R P.2040 [4] building materials (concrete, plasterboard, wood, glass), with relative permittivity $`\varepsilon_r = a`$ and conductivity $`\sigma_c = c\, f^{d}`$ S/m from that recommendation's Table 3, $`\alpha = 1636\, \sigma_c / \sqrt{\varepsilon_r}`$; for the other dielectrics, $`\alpha = 90.96\, f\, \sqrt{\varepsilon_r}\, \tan\delta`$ from their loss tangent. The resulting rates are in the [Material table](#material-table). For what these parameters mean and how the rate grows with carrier frequency, see [UWB basics: Signals through obstacles](uwb_basics.md#signals-through-obstacles). Built-in materials can't be changed; to use other values, define a [custom material](#custom-materials) under a new name.
-- Metal isn't penetrated (see [UWB basics](uwb_basics.md#signals-through-obstacles)): the first path detours around it, costing $`L_{\text{metal}}`$ = `material_metal_detour_loss_db` (30 dB, see the [Material table](#material-table)) once per link however many metal obstacles it crosses.
+- Metal isn't penetrated (see [UWB basics](uwb_basics.md#signals-through-obstacles)): the first path detours around it, costing $`L_{\text{metal}}`$ = `material_metal_detour_loss_db` (30 dB, see the [Material table](#material-table)) once per link, however many metal obstacles it crosses.
 - The vehicles' own bodies add no loss, so they never make a link NLOS: what they do is modelled by the [late lock](#late-lock).
 
 A link is **LOS** if its line crosses no obstacle ($`L_{\text{obs}} = 0`$) and **NLOS** otherwise. The NLOS regime depends on the obstacle alone, not on distance:
