@@ -20,62 +20,62 @@
 # Load via the setup GUI's "Plugin Parameters" tab (System dropdown), or
 # ./setup_simulator.sh --params dwm1001dev_twr.
 
-uwb_mode: twr
-topic: /uwb_gz_simulator/distances
-ground_truth_topic: /uwb_gz_simulator/distances_ground_truth
-tdoa_topic: /uwb_gz_simulator/tdoa
-tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth
+uwb_mode: twr                                                 # setup
+topic: /uwb_gz_simulator/distances                            # setup
+ground_truth_topic: /uwb_gz_simulator/distances_ground_truth  # setup
+tdoa_topic: /uwb_gz_simulator/tdoa                            # setup
+tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth  # setup
 # ASSUMPTION: the default rate. The data ranges at 7-45 Hz per pair,
 # depending on how many pairs share the ranging sequence.
-update_rate_hz: 10.0
+update_rate_hz: 10.0                                          # setup
 
 # Link budget. ASSUMPTION: n = 2 (free space), as for dws1000_twr: the data
 # has no received power to measure it. ASSUMPTION: the link closes at 35 dB
 # (56 m), just beyond Case I's 50 m, the farthest distance where ranges still
 # arrive (34 dB demonstrated).
-path_loss_exponent: 2.0
-max_link_loss_db: 35.0
+path_loss_exponent: 2.0        # environment
+max_link_loss_db: 35.0         # radio
 # Noise (02, 05, 06): 2.5-3.0 cm, flat from 1 to 50 m, the same static and
 # while moving (short-term noise). No growth before the link closes.
-min_noise_stddev_cm: 2.6
+min_noise_stddev_cm: 2.6       # mixed
 # Dropout. Floor (05, 06): 1-3.5 % of rounds missed at up to 10 m.
 # ASSUMPTION: centre and width from dws1000_twr's curve (same chip and
 # channel), moved so its blackout lands at max_link_loss_db: 3 % dropped at
 # 10 m, 18 % at 20 m, 53 % at 30 m, 96 % at 50 m. Failed attempts aren't
 # logged beyond 10 m, so only "some ranges arrive at 50 m" is measured.
-min_dropout_probability: 0.02
-dropout_center_loss_db: 29.7
-dropout_width_db: 2.14
+min_dropout_probability: 0.02  # radio
+dropout_center_loss_db: 29.7   # radio
+dropout_width_db: 2.14         # radio
 
 # Obstacles. ASSUMPTION: from lps_tdoa (no NLOS in the data).
-nlos_endpoint_margin_m: 0.02
-hard_nlos_loss_db: 4.0
-nlos_noise_doubling_db: 29.0
+nlos_endpoint_margin_m: 0.02         # setup
+hard_nlos_loss_db: 4.0               # radio
+nlos_noise_doubling_db: 29.0         # radio
 # Late lock (behind a conductor, metal or a vehicle's body, in flight): off,
 # not measured on this system.
-late_lock_probability_per_db: 0.0
-late_lock_mean_cm: 0.0
+late_lock_probability_per_db: 0.0    # mixed
+late_lock_mean_cm: 0.0               # mixed
 # Materials. ASSUMPTION: from lps_tdoa, evaluated at channel 5 (6.5 GHz).
-enable_material_attenuation: true
-carrier_frequency_ghz: 6.5
-material_metal_detour_loss_db: 30.0
+enable_material_attenuation: true    # setup
+carrier_frequency_ghz: 6.5           # radio
+material_metal_detour_loss_db: 30.0  # environment
 
 # Outlier zones (05, 06): off. About 2 % of ranges read over 30 cm long,
 # as often with the pair standing still as moving, but only while something
 # moved nearby (likely bodies blocking the line): an effect of the
 # surroundings, not measured as zones.
-outlier_probability: 0.0
-outlier_mean_cm: 25.0
+outlier_probability: 0.0  # environment
+outlier_mean_cm: 25.0     # environment
 
 # Received-power bias (02, 04): +1.0 cm/dB against 20 log10(d) (Case I
 # +1.03, one pair; Case III +0.94, eight radios), relative to 6 dB (2 m).
-power_bias_cm_per_db: 1.0
-power_bias_ref_loss_db: 6.0
+power_bias_cm_per_db: 1.0    # radio
+power_bias_ref_loss_db: 6.0  # radio
 # Pair offsets (04): the sum of two radios' offsets, 8.0 cm sd across pairs
 # (radios: 5.7 cm sd). Drawn once per pair from a uniform with the same sd,
 # centred on zero like every preset (a calibrated system). The measured mean,
 # +29 cm per pair at 2 m, comes from the firmware's fixed antenna delays; to
 # reproduce it, use bias_min_cm 15.1 and bias_max_cm 42.9.
-apply_pair_bias: true
-bias_min_cm: -13.9
-bias_max_cm: 13.9
+apply_pair_bias: true        # setup
+bias_min_cm: -13.9           # radio
+bias_max_cm: 13.9            # radio

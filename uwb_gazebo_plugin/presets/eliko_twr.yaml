@@ -22,53 +22,53 @@
 
 # Ranging mode: TWR, matching real Eliko hardware (eliko_messages/
 # DistancesList).
-uwb_mode: twr
-topic: /uwb_gz_simulator/distances
-ground_truth_topic: /uwb_gz_simulator/distances_ground_truth
-tdoa_topic: /uwb_gz_simulator/tdoa
-tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth
+uwb_mode: twr                                                 # setup
+topic: /uwb_gz_simulator/distances                            # setup
+ground_truth_topic: /uwb_gz_simulator/distances_ground_truth  # setup
+tdoa_topic: /uwb_gz_simulator/tdoa                            # setup
+tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth  # setup
 # Measurement rate, 1-75 Hz. The calibration used 10 Hz.
-update_rate_hz: 10.0
+update_rate_hz: 10.0                                          # setup
 
 # Link budget: free-space path loss (n = 2) relative to 1 m. 37.5 dB is
 # 75 m, the datasheet's maximum range.
-path_loss_exponent: 2.0
-max_link_loss_db: 37.5
+path_loss_exponent: 2.0  # environment
+max_link_loss_db: 37.5   # radio
 
 # Noise: 12 cm (measured, links up to 15 m), flat in distance as every
 # system's static data out to 63 m.
-min_noise_stddev_cm: 12.0
+min_noise_stddev_cm: 12.0  # mixed
 
 # Dropout: 2% floor; logistic link failure least-squares fitted to the
 # paper's LOS dropout curve over 10-70 m (rms error 0.04), then scaled by the
 # plugin to reach 100% at 75 m, so there is no jump into blackout.
-min_dropout_probability: 0.02
-dropout_center_loss_db: 35.5
-dropout_width_db: 1.4
+min_dropout_probability: 0.02  # radio
+dropout_center_loss_db: 35.5   # radio
+dropout_width_db: 1.4          # radio
 
 # Obstacles. ASSUMPTION: from lps_tdoa (no Eliko NLOS calibration).
-nlos_endpoint_margin_m: 0.02
-hard_nlos_loss_db: 4.0
-nlos_noise_doubling_db: 29.0
+nlos_endpoint_margin_m: 0.02       # setup
+hard_nlos_loss_db: 4.0             # radio
+nlos_noise_doubling_db: 29.0       # radio
 # Late lock (behind a conductor, metal or a vehicle's body, in flight): off.
 # No sign of it in experiment1_gt_v2 (tags under the M210, lines mostly
 # downward: tools/calibration/eliko/01_check.py).
-late_lock_probability_per_db: 0.0
-late_lock_mean_cm: 0.0
+late_lock_probability_per_db: 0.0  # mixed
+late_lock_mean_cm: 0.0             # mixed
 
 # Materials. ASSUMPTION: from lps_tdoa (no Eliko NLOS calibration). Tag
 # obstacles with <uwb:material> or a "__material_<name>" suffix; untagged ones
 # are the generic material. 4 GHz is DW1000 channel 2: Eliko KIO's FCC grant (FCC ID
 # 2AF2IKIO4) covers 3300-4450 MHz, which only channel 2 fits entirely.
-enable_material_attenuation: true
-carrier_frequency_ghz: 4.0
-material_metal_detour_loss_db: 30.0
+enable_material_attenuation: true    # setup
+carrier_frequency_ghz: 4.0           # radio
+material_metal_detour_loss_db: 30.0  # environment
 
 # Mean: ~zero in the measured LOS data. Pair offsets: from the replay of the
 # run experiment1_gt_v2 (4 anchors, 2 tags; tools/calibration/eliko/): the 8
 # pair medians spread by sd 12.2 cm and split into one offset per anchor and
 # one per tag (2.4 cm left over), so they are the radios'. A uniform range of
 # that sd, centred on zero: +-sqrt(3) x 12.2 = +-21 cm.
-apply_pair_bias: true
-bias_min_cm: -21.0
-bias_max_cm: 21.0
+apply_pair_bias: true  # setup
+bias_min_cm: -21.0     # radio
+bias_max_cm: 21.0      # radio

@@ -38,7 +38,7 @@ How each preset was calibrated and how well it reproduces real data is on a sepa
 
 `update_rate_hz` sets how often every link is measured, from 1 to 75 Hz (default 10 Hz); values outside are clamped with a warning. Updates follow simulation time on a fixed schedule, so the rate is exact even when it doesn't divide the physics step.
 
-- **Hardware limit:** Eliko tags update at up to 75 Hz [3]. Bitcraze doesn't publish per-mode rates for its Loco Positioning System; one user reports about 62.5 updates per second with TDoA2 and 8 anchors [4].
+- **Hardware limit:** Eliko tags update at up to 75 Hz [2]. Bitcraze doesn't publish per-mode rates for its Loco Positioning System; one user reports about 62.5 updates per second with TDoA2 and 8 anchors [3].
 - **Simulator cost:** the cost per update grows with the number of anchor-tag pairs and obstacles. Results depend on the machine, and PX4 and ROS 2 add their own load.
 - **Every link is measured at the same time** at each update. Real systems take turns, so their rate per anchor-tag pair is lower: in UTIL's flights, about 4 measurements per second per pair.
 
@@ -64,7 +64,7 @@ L = \underbrace{10\, n \log_{10} \max(d, 1\,\mathrm{m})}_{L_d} \;+\; \underbrace
 ```
 
 - $`L_d`$ is free-space path loss relative to 1 m, with path-loss exponent $`n`$ = `path_loss_exponent` (2 in free space).
-- $`\alpha_m`$ is material $`m`$'s attenuation rate in dB/m at the carrier frequency $`f`$ = `carrier_frequency_ghz`. For ITU-R P.2040 [5] building materials (concrete, plasterboard, wood, glass), with relative permittivity $`\varepsilon_r = a`$ and conductivity $`\sigma_c = c\, f^{d}`$ S/m from that recommendation's Table 3, $`\alpha = 1636\, \sigma_c / \sqrt{\varepsilon_r}`$; for the other dielectrics, $`\alpha = 90.96\, f\, \sqrt{\varepsilon_r}\, \tan\delta`$ from their loss tangent. The resulting rates are in the [Material table](#material-table). For what these parameters mean and how the rate grows with carrier frequency, see [UWB basics: Signals through obstacles](uwb_basics.md#signals-through-obstacles). Built-in materials can't be changed; to use other values, define a [custom material](#custom-materials) under a new name.
+- $`\alpha_m`$ is material $`m`$'s attenuation rate in dB/m at the carrier frequency $`f`$ = `carrier_frequency_ghz`. For ITU-R P.2040 [4] building materials (concrete, plasterboard, wood, glass), with relative permittivity $`\varepsilon_r = a`$ and conductivity $`\sigma_c = c\, f^{d}`$ S/m from that recommendation's Table 3, $`\alpha = 1636\, \sigma_c / \sqrt{\varepsilon_r}`$; for the other dielectrics, $`\alpha = 90.96\, f\, \sqrt{\varepsilon_r}\, \tan\delta`$ from their loss tangent. The resulting rates are in the [Material table](#material-table). For what these parameters mean and how the rate grows with carrier frequency, see [UWB basics: Signals through obstacles](uwb_basics.md#signals-through-obstacles). Built-in materials can't be changed; to use other values, define a [custom material](#custom-materials) under a new name.
 - Metal isn't penetrated (see [UWB basics](uwb_basics.md#signals-through-obstacles)): the first path detours around it, costing $`L_{\text{metal}}`$ = `material_metal_detour_loss_db` (30 dB, see the [Material table](#material-table)) once per link however many metal obstacles it crosses.
 - The vehicles' own bodies add no loss, so they never make a link NLOS: what they do is modelled by the [late lock](#late-lock).
 
@@ -100,15 +100,12 @@ p =
 s(L_d) = \frac{1}{1 + e^{-(L_d - L_c)/w}}
 ```
 
-- By default, in line of sight, $`\sigma`$ is $`\sigma_{\min}`$ = `min_noise_stddev_cm` at any distance: in every dataset with long static links (out to 63 m) the line-of-sight noise stays flat. The exception is `dws1000_twr`, whose real noise grows mildly (see [its preset](validation.md#dws1000-twr-preset-dws1000_twr)).
-- *Option, no evidence in the six datasets:* $`\sigma_{\text{SNR}}`$, set by `snr_noise_loss_db` $`L_s > 0`$ ($`L_s = 0`$, the default, drops it, and $`\sigma_{\text{LOS}} = \sigma_{\min}`$). It adds a second, independent noise source to the radio's floor $`\sigma_{\min}`$ (clock jitter, timestamp quantisation): the part limited by thermal noise. The time-of-arrival error can't fall below $`c / (2\sqrt{2}\,\pi\,\beta\sqrt{\text{SNR}})`$ [12], and the received power falls by $`L_d`$ dB, so it grows as $`10^{L_d/20}`$, doubling every 6 dB (every doubling of distance in free space). $`L_s`$ is where the two parts are equal: below it $`\sigma_{\text{LOS}}`$ stays near $`\sigma_{\min}`$ (×1.05 at $`L_s - 10`$ dB), at it $`\sqrt{2}\,\sigma_{\min}`$, and beyond it it doubles every 6 dB (×2.2 at $`L_s + 6`$, ×4.1 at $`L_s + 12`$). It reads $`L_d`$ only, so it doesn't overlap the hard-NLOS growth below. Use it for a radio whose noise grows towards the end of its range, such as Eliko's figures of 12 cm at short range and about 50 cm near 75 m [7] ($`L_s \approx`$ 25 dB: 17 cm at 18 m, 26 cm at 36 m). Fit it from a static survey's noise against $`L_d`$ (`tools/calibration/dws1000/03_noise.py` is an example).
-- Behind an obstacle with $`L_{\text{obs}} \ge L_h`$ = `hard_nlos_loss_db`, $`\sigma`$ doubles every $`L_2`$ = `nlos_noise_doubling_db` dB of obstacle loss beyond it ($`L_2 = 0`$ keeps it flat). 4 and 29 dB are fitted on UTIL's static obstacle tests, where they reproduce each object's change of spread (metal: +2.3 cm simulated against +1.9 cm real); *Assumption:* the other presets use the same values.
-- $`p`$ has two independent causes, and a measurement survives only if it escapes both, which gives the $`(1 - p_{\min})(1 - \dots)`$ product:
-  - **Random packet loss:** a fixed probability $`p_{\min}`$ = `min_dropout_probability`, whatever the loss.
-  - **Link failure:** as the budget runs out, the signal gets too weak to decode. This follows the S-shaped logistic curve $`s(L)`$: near 0 at low loss, rising steeply, then flattening towards 1. $`L_c`$ = `dropout_center_loss_db` sets *where* the rise happens: it's the centre of the S, where $`s`$ = 0.5. $`w`$ = `dropout_width_db` sets *how abrupt* it is: most of the rise happens within $`\pm 2w`$ of $`L_c`$ (about $`\pm 3`$ dB in the presets).
-  - **Closing the link:** at $`L_{\max}`$ = `max_link_loss_db` the link is closed, but the S alone would only have reached 0.81 there. Dividing by $`s(L_{\max})`$ stretches it to reach exactly 1, so $`p`$ rises into blackout without a jump. In our preset, p=0.63 at $`L_c`$ (35.5 dB, 60 m) and 0.5 at about 34.9 dB (56 m).
-- By default $`p`$ uses $`L_d`$ only, so obstacles don't drop measurements.
-- *Option, no evidence in the six datasets:* `enable_nlos_dropout` lets $`p`$ read the total loss $`L_d + L_{\text{obs}}`$, so an obstacle can silence a link. A packet is lost when the received power is too low to decode, whatever weakened it, and walls attenuate tens of dB at UWB frequencies (concrete, brick: [5]); in one office test, a tag behind several walls received the anchors too weakly to measure at all [13]. The one dataset with obstacles argues against it for metal and furniture: in UTIL's flights, metal-blocked pairs keep 78-99 % of their sample rate, while with the option on the simulation keeps 5-7 %. The first path is detected through obstacles at far lower power than line-of-sight sensitivity suggests [14]. Use it for thick walls or floors between anchor and tag, where links are known to go silent.
+- **Line of sight:** by default $`\sigma = \sigma_{\min}`$ = `min_noise_stddev_cm` at any distance: every dataset's static LOS noise stays flat, out to 63 m (`dws1000_twr`'s grows mildly, a known limit).
+- *Option, no evidence in the six datasets:* `snr_noise_loss_db` $`L_s > 0`$ adds the part limited by thermal noise, $`\sigma_{\text{SNR}}`$. The time-of-arrival error is bounded by $`c / (2\sqrt{2}\,\pi\,\beta\sqrt{\text{SNR}})`$ [7], so it grows as $`10^{L_d/20}`$, doubling every 6 dB. $`L_s`$ is where it equals $`\sigma_{\min}`$: there $`\sigma_{\text{LOS}} = \sqrt{2}\,\sigma_{\min}`$, and 2.2 times $`\sigma_{\min}`$ at $`L_s + 6`$. Use it for a radio documented to grow, such as Eliko's 12 cm at short range and about 50 cm near 75 m [6] ($`L_s \approx`$ 25 dB), and fit it from a static survey's noise against $`L_d`$ (`tools/calibration/dws1000/03_noise.py`).
+- **Hard NLOS:** beyond $`L_h`$ = `hard_nlos_loss_db` of obstacle loss, $`\sigma`$ doubles every $`L_2`$ = `nlos_noise_doubling_db` dB ($`L_2 = 0`$ keeps it flat). 4 and 29 dB are fitted on UTIL's static obstacles (metal's spread: +2.3 cm simulated, +1.9 cm real); *Assumption:* the same values in the other presets.
+- **Dropout** has two independent causes, hence the product: random packet loss, $`p_{\min}`$ = `min_dropout_probability` at any loss; and link failure as the budget runs out, a logistic $`s`$ centred at $`L_c`$ = `dropout_center_loss_db` with width $`w`$ = `dropout_width_db` (most of the rise within $`\pm 2w`$), stretched to reach 1 at $`L_{\max}`$ = `max_link_loss_db`, so $`p`$ rises into blackout without a jump.
+- **By default $`p`$ reads $`L_d`$ only:** obstacles don't drop measurements (UTIL's metal-blocked pairs keep 78-99 % of their rate).
+- *Option, no evidence in the six datasets:* `enable_nlos_dropout` lets $`p`$ read $`L_d + L_{\text{obs}}`$, so an obstacle can silence a link. Walls attenuate tens of dB [4], and a tag behind several walls can fail to range at all [8]; but the first path is detected through obstacles at far lower power than LOS sensitivity suggests [9], and on UTIL the option keeps 5-7 % of the metal-blocked readings against 78-99 % real. Use it for thick walls or floors between anchor and tag.
 
 Figure 1 shows both curves.
 
@@ -125,13 +122,11 @@ n = \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qquad w 
 \mathrm{corr}\left(g_{jt}(\mathbf{x}), g_{jt}(\mathbf{x}')\right) = e^{-|\mathbf{x} - \mathbf{x}'| / \ell_g}
 ```
 
-- $`g_{jt}`$ is a unit-variance random field, one per link (anchor $`j`$, tag $`t`$), over $`\mathbf{x}`$, the tag's and the anchor's positions stacked. With a fixed anchor it varies with the tag's position only. $`\ell_g`$ = `noise_field_length_m`.
-- It's drawn once per link (64 random Fourier features) from `noise_field_seed` and the link's name, separately from the rest of the noise. By default it follows `random_seed`, so a new seed is a new room, or the same room with things moved; set `noise_field_seed` to keep one room across runs with fresh noise. The field is a statistical model of multipath, not a ray-traced one: it doesn't know where the walls are, and it doesn't reproduce a dataset's actual error map.
-- The total spread is unchanged, but the noise becomes correlated in motion, changes faster on a faster tag, and is smaller around a still tag's offset (only the white part remains, around a constant $`\sigma\sqrt{f}\,g`$).
-- The outlier zones act on top as before.
-- On a still tag the field is each position's own persistent error. Santamaria-Pedrón et al.'s static surveys show it on both radios (link medians spreading by 8-13 cm around each anchor's, following the CIR's first path against its peak), and moving data show it in UTIL, Pfeiffer, TIERS and MILUV.
-- *Limit:* in flight (UTIL, MILUV) the real correlation falls at the same rate as the field's but starts lower, as if part of the flight noise decorrelated within 0.1 m. One field with one length can't give that, and a lower share, tried on both presets, loses the noise level they were fitted on (still tags, clear links).
-- Off by default ($`f = 0`$, which leaves the noise draw unchanged).
+- $`g_{jt}`$ is a unit-variance random field, one per link (anchor $`j`$, tag $`t`$), over $`\mathbf{x}`$, the tag's and the anchor's positions stacked; $`\ell_g`$ = `noise_field_length_m`. Off by default ($`f = 0`$).
+- **Effect:** the total spread is unchanged, but the noise is correlated in motion and changes faster on a faster tag. A still tag sees only the white part, around its position's own persistent error $`\sigma\sqrt{f}\,g`$.
+- **The room:** each link's field is drawn once (64 random Fourier features) from `noise_field_seed`, by default `random_seed`: a new seed is a new room. Set `noise_field_seed` to keep one room across runs with fresh noise. It's a statistical model of multipath, not ray tracing: it doesn't know where the walls are.
+- **Evidence:** persistent errors per position on Santamaria-Pedrón et al.'s still tags (both radios, following the CIR's first path against its peak), and errors fixed in space on UTIL's, Pfeiffer et al.'s, TIERS's and MILUV's moving tags.
+- *Limit:* in flight (UTIL, MILUV) the real correlation starts lower than the field's, as if part of the noise decorrelated within 0.1 m; one length can't give that.
 
 ### Outliers
 
@@ -184,8 +179,10 @@ Each link also carries a deterministic range bias $`\beta`$ from its received po
 \beta = k_P \left(L - L_P\right)
 ```
 
-- **Received power** -- the DW1000 timestamps weaker signals later, so they read longer (Decawave APS011 [6], Section 3 and Table 2). This is modelled as linear in the loss: $`k_P (L - L_P)`$, with $`k_P`$ = `power_bias_cm_per_db` and $`L_P`$ = `power_bias_ref_loss_db`. $`L_P`$ is the loss at which the bias is zero: the loss at which the preset's offsets were measured, so that the offsets and the power bias don't count the same error twice (in TDOA it cancels between the two legs). It's 0 unless a preset sets it: `lps_tdoa` fits 0.98 cm/dB on UTIL's LOS distance test, `lps_twr` 0.99 on Pfeiffer's flights, `dwm1001dev_twr` 1.0 on TIERS's data and `dwm3000evb_twr` 0.6 on Santamaria-Pedrón et al.'s. `dws1000_twr` and `dwm1000_twr` measure none, and Eliko's changes sign between ground and flight, so `eliko_twr` keeps 0. APS011's curve saturates, so the linear form holds only over the fitted range (1-6.5 m).
-- **Obstacles have no delay term of their own.** A dielectric slows the signal to $`c/\sqrt{\varepsilon_r}`$, but on UTIL's NLOS data, where the obstacles are mostly-hollow objects represented as solid boxes, that excess delay over-predicted their shifts. Metal has no bias parameter either. Its 30 dB detour loss already produces a received-power bias, which on UTIL's static tests reproduces metal's shift (-27.9 cm simulated against -28.1 cm real).
+- **Received power:** the DW1000 timestamps weaker signals later, so they read longer (Decawave APS011 [5]); modelled as linear in the loss, with $`k_P`$ = `power_bias_cm_per_db`. APS011's curve saturates, so the line holds over the fitted range (1-16 m).
+- $`L_P`$ = `power_bias_ref_loss_db` is the loss with zero bias: where the preset's offsets were measured, so the two don't count the same error twice. In TDOA it cancels between the legs.
+- **Presets:** 0.6-1.0 cm/dB where the data shows a slope (Loco, DWM1001-DEV, DWM3000EVB), 0 where it doesn't (see each preset in [Calibration](validation.md#calibration)).
+- **No separate obstacle delay:** the obstacle's loss already gives a power bias, which reproduces UTIL's metal shift (-27.9 cm simulated, -28.1 cm real). An explicit dielectric delay over-predicted UTIL's shifts.
 
 ## TWR measurement
 
@@ -199,14 +196,6 @@ n \sim \mathcal{N}(0, \sigma^2)
 - With a [noise field](#noise-field), part of $`n`$ is fixed in space; its marginal distribution stays $`\mathcal{N}(0, \sigma^2)`$.
 - $`o = o_m + o_l`$: the [outliers](#outliers), outlier zones and late lock.
 - $`b_{jt}`$ is the pair's fixed offset. If the anchor or the tag has one set (`bias_cm` in the layout, see [Layout files](advanced_setup.md#layout-files)), $`b_{jt}`$ is the sum of the two, a missing one counting as 0, since a real TWR offset is both antenna delays together. Otherwise $`b_{jt} \sim \mathcal{U}(b_{\min}, b_{\max})`$, with $`b_{\min}, b_{\max}`$ = `bias_min_cm`, `bias_max_cm`, is drawn once per pair and kept for the whole run when `apply_pair_bias` is on (0 otherwise). Set offsets always apply. **Every preset centres $`b_{\min}, b_{\max}`$ on zero**: it models a system whose antenna delays have been calibrated, which takes one line-of-sight measurement at a known distance. What a preset keeps is the spread of offsets between units, which one common antenna delay can't remove. Each preset's measured mean is given in its [Calibration](validation.md#calibration) section; to simulate uncalibrated hardware, shift both bounds by it.
-
-**An alternative: Pfeiffer et al.'s model.** For the Loco TWR flights used by `lps_twr`, Pfeiffer et al. [2] model the range error $`e`$ as a mixture, without distance dependence or anchor offsets:
-
-```math
-e \sim \frac{1}{1+s}\,\mathcal{N}(\mu_g, \sigma_g^2) + \frac{s}{1+s}\,\Gamma(k, \lambda)
-```
-
-with $`\mu_g = \sigma_g = 10`$ cm, $`s = 0.2`$, $`k = 2`$ and $`\lambda = 3.5`$ m⁻¹. Its Gamma term plays the role of our exponential excess. On the same flights, our model is the only one of the two that reproduces each anchor's persistent offset, and it fits the noise around each anchor's median better (see [Loco Positioning TWR preset](validation.md#loco-positioning-twr-preset-lps_twr)).
 
 ## TDOA measurement
 
@@ -242,7 +231,7 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 - **Mixed**: both, in one value.
 - **Setup**: your choice, not a property of the system.
 
-Each preset comes from one system in one environment, so the split is the physics' expectation, not something the data separate (see [Calibration](validation.md#calibration)).
+The shipped presets tag each key the same way (`# radio`, `# environment`, ...). Each preset comes from one system in one environment, so the split is the physics' expectation, not something the data separate (see [Calibration](validation.md#calibration)).
 
 | Parameter | Symbol or role | Kind | Default |
 | --- | --- | --- | --- |
@@ -343,16 +332,11 @@ Things to know:
 ## References
 
 1. W. Zhao, A. Goudar, X. Qiao, A. P. Schoellig, "UTIL: An Ultra-Wideband Time-Difference-of-Arrival Indoor Localization Dataset", *IJRR*, 2024. Data: https://github.com/utiasDSL/util-uwb-dataset
-2. S. Pfeiffer, C. de Wagter, G. C. H. E. de Croon, "A Computationally Efficient Moving Horizon Estimator for Ultra-Wideband Localization on Small Quadrotors", *IEEE RA-L*, 2021. Data: https://doi.org/10.4121/14827680
-3. Eliko, *UWB RTLS: Ultra-Wideband Real-Time Location System* (tag update rate). https://eliko.tech/uwb-rtls-ultra-wideband-real-time-location-system/
-4. Bitcraze discussion #1076 (TDoA2 update rate with 8 anchors, user report). https://github.com/orgs/bitcraze/discussions/1076
-5. ITU-R Recommendation P.2040-3, *Effects of building materials and structures on radiowave propagation above about 100 MHz*.
-6. Decawave, *APS011 Application Note: Sources of Error in DW1000 Based Two-Way Ranging (TWR) Schemes*, v1.0, 2014.
-7. A. Martínez-Silva, D. Alejo, L. Merino, F. Caballero, "UWBPX4Sim: Ultra-Wideband simulator for multi-robot applications", Robot Meets Ranging workshop, ICRA 2026.
-8. A. Martínez-Silva, D. Alejo, L. Merino, F. Caballero, "Radio-based Multi-Robot Odometry and Relative Localization", *IEEE ICRA*, 2026, pp. 17557–17564. https://doi.org/10.1109/ICRA57385.2026.11696767. Data: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/KNKWMJ
-9. J. C. Santamaria-Pedrón, R. Berkvens, C. Reaño, J. J. Pérez-Solano, J. Torres-Sospedra, "Performance Evaluation of UWB in Indoor Environments: CIR and Coverage Analysis", *IEEE SENSORS*, 2026 (to appear). Data: https://doi.org/10.5281/zenodo.21099647
-10. P. Torrico Morón, S. Salimpour, L. Fu, X. Yu, J. Peña Queralta, T. Westerlund, "Benchmarking UWB-Based Infrastructure-Free Positioning and Multi-Robot Relative Localization: Dataset and Characterization", *IEEE Sensors Applications Symposium (SAS)*, 2023. https://ieeexplore.ieee.org/document/10254018/. Data: https://github.com/TIERS/uwb-relative-localization-dataset
-11. M. A. Shalaby, S. S. Ahmed, N. Dahdah, C. C. Cossette, J. Le Ny, J. R. Forbes, "MILUV: A Multi-UAV Indoor Localization dataset with UWB and Vision", *IJRR*, vol. 45, no. 11, 2026. https://doi.org/10.1177/02783649251405898. Website: https://www.decar.ca/miluv/. Data: https://doi.org/10.25452/figshare.plus.28386041.v1
-12. S. Gezici, H. V. Poor, "Position Estimation via Ultra-Wide-Band Signals", *Proceedings of the IEEE*, vol. 97, no. 2, pp. 386-403, 2009. https://doi.org/10.1109/JPROC.2008.2008840 (preprint: https://arxiv.org/abs/0807.2730)
-13. A. Liu, S. Lin, J. Wang, X. Kong, "A Method for Non-line of Sight Identification and Delay Correction for UWB Indoor Positioning", *IEEE Conference on Industrial Electronics and Applications (ICIEA)*, 2022, pp. 9-14. https://opus.lib.uts.edu.au/handle/10453/165671
-14. D. Neirynck, M. O'Duinn, C. McElroy (DecaWave), *Characterisation of the NLOS Performance of an IEEE 802.15.4a Receiver*. https://qorvo.com/resources/d/characterisation-of-the-nlos-performance-of-an-ieee-802-15-4a-receiver
+2. Eliko, *UWB RTLS: Ultra-Wideband Real-Time Location System* (tag update rate). https://eliko.tech/uwb-rtls-ultra-wideband-real-time-location-system/
+3. Bitcraze discussion #1076 (TDoA2 update rate with 8 anchors, user report). https://github.com/orgs/bitcraze/discussions/1076
+4. ITU-R Recommendation P.2040-3, *Effects of building materials and structures on radiowave propagation above about 100 MHz*.
+5. Decawave, *APS011 Application Note: Sources of Error in DW1000 Based Two-Way Ranging (TWR) Schemes*, v1.0, 2014.
+6. A. Martínez-Silva, D. Alejo, L. Merino, F. Caballero, "UWBPX4Sim: Ultra-Wideband simulator for multi-robot applications", Robot Meets Ranging workshop, ICRA 2026.
+7. S. Gezici, H. V. Poor, "Position Estimation via Ultra-Wide-Band Signals", *Proceedings of the IEEE*, vol. 97, no. 2, pp. 386-403, 2009. https://doi.org/10.1109/JPROC.2008.2008840 (preprint: https://arxiv.org/abs/0807.2730)
+8. A. Liu, S. Lin, J. Wang, X. Kong, "A Method for Non-line of Sight Identification and Delay Correction for UWB Indoor Positioning", *IEEE Conference on Industrial Electronics and Applications (ICIEA)*, 2022, pp. 9-14. https://opus.lib.uts.edu.au/handle/10453/165671
+9. D. Neirynck, M. O'Duinn, C. McElroy (DecaWave), *Characterisation of the NLOS Performance of an IEEE 802.15.4a Receiver*. https://qorvo.com/resources/d/characterisation-of-the-nlos-performance-of-an-ieee-802-15-4a-receiver

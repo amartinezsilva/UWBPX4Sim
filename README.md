@@ -14,24 +14,33 @@ A ready-to-use Ultra-Wideband simulator for relative localization of multi-robot
 
 - **UWB measurement plugin** for Gazebo: two-way ranging (TWR) or time difference of arrival (TDOA), with noise, dropout and bias driven by distance. See [Measurement model](docs/measurement_model.md).
 - **LOS and NLOS links**: obstacles between a tag and an anchor are detected from the world geometry, and the loss through them puts each link in line of sight (LOS) or one of two non-line-of-sight (NLOS) regimes: soft NLOS (biased) or hard NLOS (biased and noisier). Obstacles never drop measurements; only distance does. Obstacles can be tagged with a material (concrete, plasterboard, wood, glass, plastic, cardboard, foam or metal), each with its own attenuation; see the [Material table](docs/measurement_model.md#material-table). You can also define [custom materials](docs/measurement_model.md#custom-materials) of your own (uncalibrated).
-- **Calibrated presets**, one per system and mode: `eliko_twr` (Eliko, TWR), `lps_tdoa` (Bitcraze Loco Positioning, TDOA), `lps_twr` (Bitcraze Loco Positioning, TWR), `dws1000_twr` (Qorvo DWS1000, DW1000-based, TWR; static LOS only), `dwm1001dev_twr` (Qorvo DWM1001-DEV, DW1000-based, TWR; LOS, static and slow ground motion) `dwm3000evb_twr` (Qorvo DWM3000EVB, DW3000-based, TWR; static LOS only) and `dwm1000_twr` (MILUV's DWM1000 boards, TWR; flight with tags on the drones' legs, LOS). Tune one and save your own from the setup GUI.
+- **Seven calibrated presets**, one per system and mode, each from a real dataset (see [Calibration datasets](#calibration-datasets) for which to start from). Tune one and save your own from the setup GUI.
 - **Multi-robot layouts** from one YAML file: UAVs and UGVs carrying any mix of tags and anchors, plus anchors fixed in the world. Vehicle models and the ROS 2 bridge are generated from it.
 - **Guided setup** with a browser GUI, a one-command **launcher**, and **RViz** showing the robots, transceivers and live UWB links for any layout.
 - **ROS 2 offboard nodes** that fly the UAVs and drive the UGVs along CSV trajectories.
 
 ## Calibration datasets
 
-Each preset is calibrated from a real UWB dataset (details and validation in [Measurement model: Calibration](docs/validation.md#calibration)):
+Each preset is one system, calibrated on one real dataset (details and validation in [Preset calibration and validation](docs/validation.md#calibration)):
 
-| Preset | Dataset | UWB system | Mode | Conditions |
-| --- | --- | --- | --- | --- |
-| `eliko_twr` | Eliko identification [1] | Eliko KIO RTLS | TWR | LOS |
-| `lps_tdoa` | UTIL identification dataset [2] | Bitcraze Loco Positioning (DWM1000) | TDOA | LOS and NLOS |
-| `lps_twr` | Pfeiffer et al. UWB dataset [3] | Bitcraze Loco Positioning (DWM1000) | TWR | LOS |
-| `dws1000_twr` | Santamaria-Pedrón et al. CIR dataset [4] | Qorvo DWS1000 (DW1000, channel 5) | TWR | Static, LOS only |
-| `dwm1001dev_twr` | Morón et al. TIERS dataset [5] | Qorvo DWM1001-DEV (DW1000, channel 5) | TWR | Static and slow ground motion, LOS only |
-| `dwm1000_twr` | MILUV [6] | Custom DWM1000 boards (DW1000, channel not stated) | TWR | Flight, three drones, LOS |
-| `dwm3000evb_twr` | Santamaria-Pedrón et al. CIR dataset [4] | Qorvo DWM3000EVB (DW3000, channel 5) | TWR | Static, LOS only; preliminary |
+| Preset | UWB system | Mode | Dataset: environment | Validated | Assumed (not in the data) |
+| --- | --- | --- | --- | --- | --- |
+| `eliko_twr` | Eliko KIO RTLS | TWR | Eliko [1]: UGV with anchors, UAV with tags, under 10 m apart | Ground and flight, LOS | Obstacles; beyond 10 m (from Eliko's documentation) |
+| `lps_tdoa` | Bitcraze Loco Positioning (DWM1000, channel 2) | TDOA | UTIL [2]: indoor arena, static tests and flights, with obstacles | Static and flight, LOS and NLOS, up to 6.5 m | Long range |
+| `lps_twr` | Bitcraze Loco Positioning (DWM1000, channel 2) | TWR | Pfeiffer et al. [3]: indoor flights | Flight, LOS, up to 10 m | Obstacles, long range, dropout |
+| `dws1000_twr` | Qorvo DWS1000 (DW1000, channel 5) | TWR | Santamaria-Pedrón et al. [4]: office lab and 60 m corridor, static | Static LOS, dropout, out to 60 m | Motion, obstacles |
+| `dwm1001dev_twr` | Qorvo DWM1001-DEV (DW1000, channel 5) | TWR | TIERS [5]: one pair out to 50 m, ground robots | Static and slow ground motion, LOS | Flight, obstacles, dropout beyond 10 m |
+| `dwm1000_twr` | Custom DWM1000 boards (channel not stated) | TWR | MILUV [6]: 6.5 x 7 m arena, three quadcopters, tags on their legs | Flight, LOS, the drone's own body on the line | Obstacles, long range, dropout |
+| `dwm3000evb_twr` | Qorvo DWM3000EVB (DW3000, channel 5) | TWR | Santamaria-Pedrón et al. [4]: as `dws1000_twr` | Static LOS, out to 60 m; *preliminary* | Motion, obstacles |
+
+**Which preset to start from:**
+
+1. **Your hardware is in the table:** use its preset, whatever your environment. The radio sets most of the behaviour (noise floor, power bias, offsets), and it differs between systems on the same chip. Then refit the environment parameters from your own data (the *Kind* column in the [parameter reference](docs/measurement_model.md#parameter-reference)).
+2. **TDOA:** `lps_tdoa`, the only TDOA preset, and the only one with measured obstacles.
+3. **TWR, flying:** `lps_twr`; `dwm1000_twr` if the tags sit where the drone's own body blocks lines to the anchors.
+4. **TWR, static or ground robots:** `dwm1001dev_twr` or `dws1000_twr` (channel 5); `dws1000_twr` for long links (measured out to 60 m).
+5. **DW3000:** `dwm3000evb_twr`, preliminary.
+6. **Not sure:** `lps_twr` (TWR) or `lps_tdoa` (TDOA), the most validated: flights, a second installation, and checks on other datasets.
 
 Pfeiffer et al.'s TDoA flights [3] were also used to test the Loco Positioning TDOA preset on a second installation.
 

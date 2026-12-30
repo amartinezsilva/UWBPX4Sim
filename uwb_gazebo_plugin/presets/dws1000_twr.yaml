@@ -20,13 +20,13 @@
 # Load via the setup GUI's "Plugin Parameters" tab (System dropdown), or
 # ./setup_simulator.sh --params dws1000_twr.
 
-uwb_mode: twr
-topic: /uwb_gz_simulator/distances
-ground_truth_topic: /uwb_gz_simulator/distances_ground_truth
-tdoa_topic: /uwb_gz_simulator/tdoa
-tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth
+uwb_mode: twr                                                 # setup
+topic: /uwb_gz_simulator/distances                            # setup
+ground_truth_topic: /uwb_gz_simulator/distances_ground_truth  # setup
+tdoa_topic: /uwb_gz_simulator/tdoa                            # setup
+tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth  # setup
 # ASSUMPTION: the default rate (logging was slowed by CIR capture).
-update_rate_hz: 10.0
+update_rate_hz: 10.0                                          # setup
 
 # Link budget (02_link_budget.py). Received power falls with n = 1.9 over the
 # corridor's first 20 m, and like free space face to face from 1.5 to 4 m.
@@ -34,8 +34,8 @@ update_rate_hz: 10.0
 # -70 dBm up to 1.5 m), so the 1 m level, -67.6 dBm, is extrapolated from
 # 1.5-4 m. The weakest received exchange was -98.2 dBm, 30.5 dB below it:
 # about 34 m in free space.
-path_loss_exponent: 2.0
-max_link_loss_db: 30.5
+path_loss_exponent: 2.0       # environment
+max_link_loss_db: 30.5        # radio
 # Noise (03_noise.py): each link's spread around its median, against
 # 20 log10(d), from three of the four anchors (the fourth is about 3x
 # noisier everywhere). About 2 cm at every loss, kept flat. Known limit: the
@@ -47,45 +47,45 @@ max_link_loss_db: 30.5
 # partialled out (tools/calibration/santamaria_cir.py). A field of sd 9.5 cm
 # on top of the 2 cm above: sigma 9.7 cm, 95.8 % of its variance in the field.
 # ASSUMPTION: the length, as lps_twr's (static data can't measure it).
-min_noise_stddev_cm: 9.7
-noise_field_share: 0.958
-noise_field_length_m: 0.65
+min_noise_stddev_cm: 9.7      # mixed
+noise_field_share: 0.958      # mixed
+noise_field_length_m: 0.65    # environment
 # Dropout (04_dropout.py): each link's success rate from the round counter,
 # against 20 log10(d), lab and corridor, by binomial maximum likelihood with
 # the blackout point fixed at max_link_loss_db. No floor: the lab lost none
 # of 3680 exchanges (under 0.08 % at 95 %).
-min_dropout_probability: 0.0
-dropout_center_loss_db: 25.2
-dropout_width_db: 2.14
+min_dropout_probability: 0.0  # radio
+dropout_center_loss_db: 25.2  # radio
+dropout_width_db: 2.14        # radio
 
 # Obstacles. ASSUMPTION: from lps_tdoa (no NLOS in the data).
-nlos_endpoint_margin_m: 0.02
-hard_nlos_loss_db: 4.0
-nlos_noise_doubling_db: 29.0
+nlos_endpoint_margin_m: 0.02         # setup
+hard_nlos_loss_db: 4.0               # radio
+nlos_noise_doubling_db: 29.0         # radio
 # Late lock (behind a conductor, metal or a vehicle's body, in flight): off,
 # not measured on this system.
-late_lock_probability_per_db: 0.0
-late_lock_mean_cm: 0.0
+late_lock_probability_per_db: 0.0    # mixed
+late_lock_mean_cm: 0.0               # mixed
 # Materials. ASSUMPTION: from lps_tdoa, evaluated at channel 5 (6.5 GHz), where their
 # attenuation rates are 1.5-1.9 times channel 2's. Not validated.
-enable_material_attenuation: true
-carrier_frequency_ghz: 6.5
-material_metal_detour_loss_db: 30.0
+enable_material_attenuation: true    # setup
+carrier_frequency_ghz: 6.5           # radio
+material_metal_detour_loss_db: 30.0  # environment
 
 # ASSUMPTION: none (static data only: outlier zones not measured).
-outlier_probability: 0.0
-outlier_mean_cm: 25.0
+outlier_probability: 0.0  # environment
+outlier_mean_cm: 25.0     # environment
 
 # Received-power bias (05_bias_offsets.py): none. Each link's median error
 # doesn't follow the loss within an anchor (lab -0.15, corridor +0.02 cm/dB,
 # r under 0.05). The reference stays at 6 dB (2 m), where the offsets were
 # measured.
-power_bias_cm_per_db: 0.0
-power_bias_ref_loss_db: 6.0
+power_bias_cm_per_db: 0.0    # radio
+power_bias_ref_loss_db: 6.0  # radio
 # Per-anchor offsets at 2 m: +80.9 cm mean, 10.9 cm sd across the 4 anchors.
 # The mean (antenna delays left at their defaults) is removed, since a user
 # would calibrate it; the spread is kept, drawn once per pair from a uniform
 # with the same sd.
-apply_pair_bias: true
-bias_min_cm: -18.9
-bias_max_cm: 18.9
+apply_pair_bias: true        # setup
+bias_min_cm: -18.9           # radio
+bias_max_cm: 18.9            # radio
