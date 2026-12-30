@@ -122,24 +122,24 @@ Indoors the signal arrives along many paths, and the receiver times whichever it
 
 | Part | What happens | Size | Parameters |
 | --- | --- | --- | --- |
-| [Multipath error](#multipath-error) | Reflections arriving within the radio's resolution blur the direct path's pulse and shift where it's detected | cm, at every position | `noise_field_share`, `noise_field_length_m` |
-| [Undetected direct path](#undetected-direct-path), in line of sight | The direct path is missed with nothing in the way, and a later path is taken for it | tens of cm, at fixed places | `outlier_probability`, `outlier_mean_cm` |
-| [Undetected direct path](#undetected-direct-path), shadowing | A body or metal on the line weakens the direct path, and a later, stronger path is detected | tens of cm to 2 m | `late_lock_probability_per_db`, `late_lock_mean_cm` |
+| [Multipath error](#multipath-error) | Reflections arriving within the radio's resolution blur the direct path's pulse and shift where it's detected | cm, at every position | `multipath_share`, `multipath_length_m` |
+| [Undetected direct path](#undetected-direct-path), in line of sight | The direct path is missed with nothing in the way, and a later path is taken for it | tens of cm, at fixed places | `undetected_path_probability`, `undetected_path_mean_cm` |
+| [Undetected direct path](#undetected-direct-path), shadowing | A body or metal on the line weakens the direct path, and a later, stronger path is detected | tens of cm to 2 m | `shadowing_probability_per_db`, `shadowing_mean_cm` |
 
 The multipath error is part of the noise $`n`$; the undetected direct path gives the outliers $`o = o_m + o_l`$, which read long only. All are fixed in space: a tag passing the same spot gets the same error again.
 
 #### Multipath error
 
-Reflections that arrive within the radio's resolution (about $`c/B`$ = 0.6 m for a 500 MHz channel) shift where the receiver detects the direct path, by an amount set by the tag's and the anchor's positions in the room. So part of a real link's noise isn't new at every measurement: a tag passing the same spot twice gets almost the same error, which changes as the tag moves about half a metre. The plugin models it statistically, as a Gaussian field fixed in space (a noise field): with `noise_field_share` $`f > 0`$, the Gaussian noise of each link is split into this field and a white part, keeping its variance:
+Reflections that arrive within the radio's resolution (about $`c/B`$ = 0.6 m for a 500 MHz channel) shift where the receiver detects the direct path, by an amount set by the tag's and the anchor's positions in the room. So part of a real link's noise isn't new at every measurement: a tag passing the same spot twice gets almost the same error, which changes as the tag moves about half a metre. The plugin models it statistically, as a Gaussian field fixed in space: with `multipath_share` $`f > 0`$, the Gaussian noise of each link is split into this field and a white part, keeping its variance:
 
 ```math
 n = \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qquad w \sim \mathcal{N}(0, 1), \qquad
 \mathrm{corr}\left(g_{jt}(\mathbf{x}), g_{jt}(\mathbf{x}')\right) = e^{-|\mathbf{x} - \mathbf{x}'| / \ell_g}
 ```
 
-- $`g_{jt}`$ is a unit-variance random field, one per link (anchor $`j`$, tag $`t`$), over $`\mathbf{x}`$, the tag's and the anchor's positions stacked; $`\ell_g`$ = `noise_field_length_m`. Off by default ($`f = 0`$).
+- $`g_{jt}`$ is a unit-variance random field, one per link (anchor $`j`$, tag $`t`$), over $`\mathbf{x}`$, the tag's and the anchor's positions stacked; $`\ell_g`$ = `multipath_length_m`. Off by default ($`f = 0`$).
 - **Effect:** the total spread is unchanged, but the noise is correlated in motion and changes faster on a faster tag. A still tag sees only the white part, around its position's own persistent error $`\sigma\sqrt{f}\,g`$.
-- **The room:** each link's field is drawn once (64 random Fourier features) from `noise_field_seed`, by default `random_seed`: a new seed is a new room. Set `noise_field_seed` to keep one room across runs with fresh noise. It's a statistical model of multipath, not ray tracing: it doesn't know where the walls are.
+- **The room:** each link's fields (this one and those of the [undetected direct path](#undetected-direct-path)) are drawn once (64 random Fourier features) from `room_seed`, by default `random_seed`: a new seed is a new room. Set `room_seed` to keep one room across runs with fresh noise. It's a statistical model of multipath, not ray tracing: it doesn't know where the walls are.
 - **Evidence:** persistent errors per position on Santamaria-Pedrón et al.'s still tags (both radios, following the CIR's first path against its peak), and errors fixed in space on UTIL's, Pfeiffer et al.'s, TIERS's and MILUV's moving tags.
 - *Limit:* in flight (UTIL, MILUV) the real correlation starts lower than the field's, as if part of the noise decorrelated within 0.1 m; one length can't give that.
 
@@ -159,7 +159,7 @@ with $`\Phi`$, $`\varphi`$ the standard normal distribution and density. A share
 o_m = Z\left(h_{jt}(\mathbf{x});\, p_o,\, m_o\right)
 ```
 
-with $`p_o`$ = `outlier_probability` and $`m_o`$ = `outlier_mean_cm`. Off by default ($`p_o = 0`$).
+with $`p_o`$ = `undetected_path_probability` and $`m_o`$ = `undetected_path_mean_cm`. Off by default ($`p_o = 0`$).
 
 - **Evidence:** in UTIL's and Pfeiffer et al.'s flights, long readings come in runs (45-48 % in runs of 10 or more) and their rate at a place repeats between flights; UTIL's static tests show almost none, as the zones predict.
 - **Cause:** plausible, not established. The term reproduces the error distribution, and on MILUV's clear links the long readings report a stronger path than the direct one, as shadowed links do.
@@ -170,7 +170,7 @@ with $`p_o`$ = `outlier_probability` and $`m_o`$ = `outlier_mean_cm`. Off by def
 o_l = Z\left(h^{l}_{jt}(\mathbf{x});\, p_l,\, m_l\right), \qquad p_l = \min\left(1,\ k_l L_d\right)
 ```
 
-with $`k_l`$ = `late_lock_probability_per_db`, $`m_l`$ = `late_lock_mean_cm` and $`h^{l}_{jt}`$ a field of its own, independent of $`g_{jt}`$ and $`h_{jt}`$. Off by default ($`k_l = 0`$ or $`m_l = 0`$).
+with $`k_l`$ = `shadowing_probability_per_db`, $`m_l`$ = `shadowing_mean_cm` and $`h^{l}_{jt}`$ a field of its own, independent of $`g_{jt}`$ and $`h_{jt}`$. Off by default ($`k_l = 0`$ or $`m_l = 0`$).
 
 - **When it applies:** the segment crosses metal ($`\ell_{\text{metal}} > 0`$) or a vehicle's body (its `base_link` collisions, $`\ell_{\text{body}} > 0`$), and either end moves faster than 2 mm/s (fixed: a hovering SITL drone moves at 2-41 mm/s, a parked one at most 1 mm/s). It depends on whether the segment crosses, not on how much.
 - **Where it applies follows from geometry:** the vehicle model's collision shapes, where the tag is mounted, and the obstacles tagged `metal`. Vehicles are found as models carrying a UWB link, their body as the link named `base_link`. A tag on top of the body, ranging to anchors above it, is never blocked by it.
@@ -241,6 +241,8 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 
 The shipped presets tag each key the same way (`# radio`, `# environment`, ...). Each preset comes from one system in one environment, so the split is the physics' expectation, not something the data separate (see [Calibration](validation.md#calibration)).
 
+The older names `noise_field_*`, `outlier_*` and `late_lock_*` are still read, with a warning.
+
 | Parameter | Symbol or role | Kind | Default |
 | --- | --- | --- | --- |
 | **Ranging mode and topics** | | | |
@@ -255,8 +257,8 @@ The shipped presets tag each key the same way (`# radio`, `# environment`, ...).
 | `min_noise_stddev_cm` | $`\sigma_{\min}`$; with the multipath error, its white part $`\sigma_{\min}\sqrt{1-f}`$ is the radio's and the rest the room's | Mixed | `12.0` |
 | `snr_noise_loss_db` | $`L_s`$ (0 = flat in distance) | Radio | `0.0` |
 | `hard_nlos_loss_db`, `nlos_noise_doubling_db` | $`L_h`$, $`L_2`$ (0 = flat): how the receiver's first-path detection degrades behind obstacles | Radio | `4.0`, `29.0` |
-| `outlier_probability`, `outlier_mean_cm` | $`p_o`$, $`m_o`$ | Environment | `0.0`, `30.0` |
-| `noise_field_share`, `noise_field_length_m` | $`f`$ (0-1), $`\ell_g`$ ([Multipath error](#multipath-error)) | Mixed, Environment | `0.0`, `0.5` |
+| `undetected_path_probability`, `undetected_path_mean_cm` | $`p_o`$, $`m_o`$ | Environment | `0.0`, `30.0` |
+| `multipath_share`, `multipath_length_m` | $`f`$ (0-1), $`\ell_g`$ ([Multipath error](#multipath-error)) | Mixed, Environment | `0.0`, `0.5` |
 | **Dropout** | | | |
 | `max_link_loss_db` | $`L_{\max}`$ | Radio | `37.5` |
 | `min_dropout_probability` | $`p_{\min}`$ | Radio | `0.02` |
@@ -264,7 +266,7 @@ The shipped presets tag each key the same way (`# radio`, `# environment`, ...).
 | `enable_nlos_dropout` | dropout reads $`L_d + L_{\text{obs}}`$ instead of $`L_d`$ | Environment | `false` |
 | **Obstacles** | | | |
 | `nlos_endpoint_margin_m` | ignored length at each segment end | Setup | `0.02` |
-| `late_lock_probability_per_db`, `late_lock_mean_cm` | $`k_l`$, $`m_l`$ ([Shadowing](#undetected-direct-path)): the receiver, the airframe and the metal around it | Mixed | `0.0`, `0.0` |
+| `shadowing_probability_per_db`, `shadowing_mean_cm` | $`k_l`$, $`m_l`$ ([Shadowing](#undetected-direct-path)): the receiver, the airframe and the metal around it | Mixed | `0.0`, `0.0` |
 | **Materials** | | | |
 | `enable_material_attenuation` | material tags on/off | Setup | `false` |
 | `carrier_frequency_ghz` | $`f`$ (DW1000 channel 2) | Radio | `4.0` |
@@ -277,7 +279,7 @@ The shipped presets tag each key the same way (`# radio`, `# environment`, ...).
 | `power_bias_cm_per_db` | $`k_P`$ | Radio | `0.0` |
 | `power_bias_ref_loss_db` | $`L_P`$: the loss at which the offsets were measured (zero power bias) | Radio | `0.0` |
 | `random_seed` | noise/bias seed; `0` = fixed default seed | Setup | `0` |
-| `noise_field_seed` | the [multipath error](#multipath-error)'s seed (the room); `0` = `random_seed` | Setup | `0` |
+| `room_seed` | the [multipath error](#multipath-error)'s seed (the room); `0` = `random_seed` | Setup | `0` |
 
 Custom materials aren't shown in the setup GUI; add them to a preset by hand. The built-in materials' values are fixed (see the [Material table](#material-table)).
 

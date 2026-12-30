@@ -56,7 +56,7 @@ GZ_ADD_PLUGIN(UWBGazeboSystem,
 namespace
 {
 constexpr double kPositiveEpsilon = 1e-6;
-// Slowest speed of either end that counts as moving, for the late lock: the
+// Slowest speed of either end that counts as moving, for shadowing: the
 // plugin's proxy for an airborne carrier. A hovering SITL drone moves at
 // 0.002-0.041 m/s, a parked one at most 0.001 m/s; the replays give the same
 // results with any threshold up to this one.
@@ -266,7 +266,7 @@ constexpr double kMovingMinSpeedMps = 0.002;
   // Zones of probability _p in a unit Gaussian field: the level z with
   // P(N(0,1) > z) = p (bisection; p capped just below 1), and the mean
   // excursion above it there, E[h - z | h > z] = phi(z) / p - z. Used by the
-  // outliers' zones and the late lock.
+  // outliers' zones and shadowing.
   void zoneLevel(const double _p, double &_level, double &_meanExcursion)
   {
     const double p = std::min(_p, 0.999);
@@ -397,22 +397,22 @@ void UWBGazeboSystem::ValidateAndNormalizeParameters()
   clampNonNegative(this->nlosNoiseDoublingDb_, "nlos_noise_doubling_db");
   clampNonNegative(this->snrNoiseLossDb_, "snr_noise_loss_db");
   clampNonNegative(this->metalDetourLossDb_, "material_metal_detour_loss_db");
-  clampNonNegative(this->outlierProbability_, "outlier_probability");
-  clampNonNegative(this->outlierMeanCm_, "outlier_mean_cm");
+  clampNonNegative(this->outlierProbability_, "undetected_path_probability");
+  clampNonNegative(this->outlierMeanCm_, "undetected_path_mean_cm");
   this->outlierProbability_ = std::min(this->outlierProbability_, 1.0);
   if (this->outlierProbability_ > 0.0)
     zoneLevel(this->outlierProbability_, this->outlierZoneLevel_, this->outlierZoneMeanExcursion_);
-  clampNonNegative(this->lateLockProbabilityPerDb_, "late_lock_probability_per_db");
-  clampNonNegative(this->lateLockMeanCm_, "late_lock_mean_cm");
-  clampNonNegative(this->noiseFieldShare_, "noise_field_share");
+  clampNonNegative(this->lateLockProbabilityPerDb_, "shadowing_probability_per_db");
+  clampNonNegative(this->lateLockMeanCm_, "shadowing_mean_cm");
+  clampNonNegative(this->noiseFieldShare_, "multipath_share");
   if (this->noiseFieldShare_ > 1.0)
   {
-    gzwarn << "[UWBGazeboSystem] noise_field_share > 1.0. Clamping to 1.0.\n";
+    gzwarn << "[UWBGazeboSystem] multipath_share > 1.0. Clamping to 1.0.\n";
     this->noiseFieldShare_ = 1.0;
   }
   if (this->noiseFieldLengthM_ <= 0.0)
   {
-    gzwarn << "[UWBGazeboSystem] noise_field_length_m <= 0.0. Using 0.5.\n";
+    gzwarn << "[UWBGazeboSystem] multipath_length_m <= 0.0. Using 0.5.\n";
     this->noiseFieldLengthM_ = 0.5;
   }
 
@@ -489,12 +489,23 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
 
   readDouble("bias_min_cm", this->biasMinCm_);
   readDouble("bias_max_cm", this->biasMaxCm_);
+  // Keys renamed to the literature's terms; the old names are still read,
+  // with a warning, when the new one is absent.
+  auto renamedKey = [&](const char *_name, const char *_oldName) -> const char *
+  {
+    if (!_sdf || _sdf->HasElement(_name) || !_sdf->HasElement(_oldName))
+      return _name;
+    gzwarn << "[UWBGazeboSystem] '" << _oldName << "' is deprecated, use '"
+           << _name << "'.\n";
+    return _oldName;
+  };
+
   readBool("apply_pair_bias", this->applyPairBias_);
 
   if (_sdf && _sdf->HasElement("random_seed"))
     this->randomSeed_ = _sdf->Get<unsigned int>("random_seed");
-  if (_sdf && _sdf->HasElement("noise_field_seed"))
-    this->noiseFieldSeed_ = _sdf->Get<unsigned int>("noise_field_seed");
+  if (const char *key = renamedKey("room_seed", "noise_field_seed"); _sdf && _sdf->HasElement(key))
+    this->noiseFieldSeed_ = _sdf->Get<unsigned int>(key);
   if (this->randomSeed_ != 0)
     this->rng_.seed(this->randomSeed_);
 
@@ -510,13 +521,14 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
   readDouble("dropout_width_db", this->dropoutWidthDb_);
   readBool("enable_nlos_dropout", this->enableNlosDropout_);
 
-  readDouble("outlier_probability", this->outlierProbability_);
-  readDouble("outlier_mean_cm", this->outlierMeanCm_);
-  readDouble("noise_field_share", this->noiseFieldShare_);
-  readDouble("noise_field_length_m", this->noiseFieldLengthM_);
+  readDouble(renamedKey("undetected_path_probability", "outlier_probability"), this->outlierProbability_);
+  readDouble(renamedKey("undetected_path_mean_cm", "outlier_mean_cm"), this->outlierMeanCm_);
+  readDouble(renamedKey("multipath_share", "noise_field_share"), this->noiseFieldShare_);
+  readDouble(renamedKey("multipath_length_m", "noise_field_length_m"), this->noiseFieldLengthM_);
   readDouble("nlos_endpoint_margin_m", this->nlosEndpointMarginM_);
-  readDouble("late_lock_probability_per_db", this->lateLockProbabilityPerDb_);
-  readDouble("late_lock_mean_cm", this->lateLockMeanCm_);
+  readDouble(renamedKey("shadowing_probability_per_db", "late_lock_probability_per_db"),
+             this->lateLockProbabilityPerDb_);
+  readDouble(renamedKey("shadowing_mean_cm", "late_lock_mean_cm"), this->lateLockMeanCm_);
   readDouble("power_bias_cm_per_db", this->powerBiasCmPerDb_);
   readDouble("power_bias_ref_loss_db", this->powerBiasRefLossDb_);
 
@@ -689,13 +701,13 @@ void UWBGazeboSystem::Configure(const gz::sim::Entity &,
         << ", dropout_center_loss_db=" << this->dropoutCenterLossDb_
         << ", dropout_width_db=" << this->dropoutWidthDb_
         << ", enable_nlos_dropout=" << std::boolalpha << this->enableNlosDropout_ << std::noboolalpha
-        << ", late_lock=[p_per_db=" << this->lateLockProbabilityPerDb_
+        << ", shadowing=[p_per_db=" << this->lateLockProbabilityPerDb_
         << ", mean_cm=" << this->lateLockMeanCm_ << "]"
-        << ", outlier=[p=" << this->outlierProbability_
+        << ", undetected_path=[p=" << this->outlierProbability_
         << ", mean_cm=" << this->outlierMeanCm_ << "]"
-        << ", noise_field=[share=" << this->noiseFieldShare_
+        << ", multipath=[share=" << this->noiseFieldShare_
         << ", length_m=" << this->noiseFieldLengthM_
-        << ", seed=" << this->noiseFieldSeed_ << "]"
+        << "], room_seed=" << this->noiseFieldSeed_
         << ", power_bias_cm_per_db=" << this->powerBiasCmPerDb_
         << ", power_bias_ref_loss_db=" << this->powerBiasRefLossDb_
         << ", nlos_endpoint_margin_m=" << this->nlosEndpointMarginM_
@@ -1433,7 +1445,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 			obstacleLinks.emplace_back(linkEntity);
 		}
 
-		// Vehicle bodies, for the late lock: the main body of each UWB model.
+		// Vehicle bodies, for shadowing: the main body of each UWB model.
 		if (isUwbModel && linkBaseName == "base_link")
 		{
 			bodyLinks.emplace_back(linkEntity);
@@ -1473,7 +1485,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 	// anchor-tag/anchor-pair below) -- obstacles don't change material
 	// mid-update. Only obstacleLinks (walls/world geometry) are
 	// material-aware; robot bodyLinks add no loss (they drive the
-	// late lock). Obstacles left out of the map (untagged, or tagged
+	// shadowing). Obstacles left out of the map (untagged, or tagged
 	// with a material not in materials_) are the generic material too.
 	std::unordered_map<gz::sim::Entity, std::string> obstacleMaterials;
 	if (this->enableMaterialAttenuation_)
@@ -1538,7 +1550,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 	const std::unordered_map<gz::sim::Entity, std::string> *obstacleMaterialsPtr =
 		this->enableMaterialAttenuation_ ? &obstacleMaterials : nullptr;
 
-	// Which tags and anchors moved since the last update (for the late lock,
+	// Which tags and anchors moved since the last update (for shadowing,
 	// which MILUV and UTIL show in flight but not on the ground or static).
 	// Either end moving counts.
 	std::unordered_map<gz::sim::Entity, bool> sensorMoving;
@@ -1587,7 +1599,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		if (wallPath.untaggedM > 0.0)
 			materialLengthM[kGenericMaterial] += wallPath.untaggedM;
 
-		// Vehicle bodies add no loss: they act through the late lock
+		// Vehicle bodies add no loss: they act through shadowing
 		// (drawLinkErrorCm), on bodyThicknessM > 0 only.
 		link.pathLossDb = this->PathLossDb(link.distanceM);
 		link.obstacleLossDb = this->ObstacleLossDb(materialLengthM);
@@ -1603,13 +1615,13 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		return link;
 	};
 
-	// Unit-variance noise field of one link at the given tag and anchor
+	// Unit-variance spatial field of one link at the given tag and anchor
 	// positions: random Fourier features with exponential correlation
 	// exp(-|dx|/length) over the stacked 6-D position (multivariate Cauchy
 	// frequencies). Drawn once per link on first use, from the field seed
 	// and the link's name (FNV-1a), so a link's field doesn't depend on the
 	// noise stream or on which links came first; the same positions give
-	// the same value. Used by the noise field (noise_field_share > 0) and by
+	// the same value. Used by the multipath error (multipath_share > 0) and by
 	// the outliers' zones (key "<link>/outlier").
 	auto noiseFieldValue = [&](const std::string &_key,
 	                           const gz::math::Vector3d &_tagPos,
@@ -1676,7 +1688,7 @@ void UWBGazeboSystem::PreUpdate(const gz::sim::UpdateInfo &info,
 		// Late readings in zones fixed in space (seen in flight in UTIL's and
 		// Pfeiffer's data: they come in runs and repeat at the same place):
 		// where the link's second unit field exceeds its 1 - p_o quantile, the
-		// excursion, scaled to mean outlier_mean_cm. Moving or not: a
+		// excursion, scaled to mean undetected_path_mean_cm. Moving or not: a
 		// still end in a zone reads long all the time, like an offset.
 		if (this->outlierProbability_ > 0.0)
 		{

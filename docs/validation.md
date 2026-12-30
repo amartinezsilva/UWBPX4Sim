@@ -109,12 +109,12 @@ Flight: shared ground-truth error removed.
 
 | Parameter | Value | From |
 | --- | --- | --- |
-| `min_noise_stddev_cm`, `noise_field_share`, `noise_field_length_m` | 5.5, 0.66, 0.65 | Static noise (white part 3.2 cm per leg) and flight noise (total); length as `lps_twr` |
+| `min_noise_stddev_cm`, `multipath_share`, `multipath_length_m` | 5.5, 0.66, 0.65 | Static noise (white part 3.2 cm per leg) and flight noise (total); length as `lps_twr` |
 | `power_bias_cm_per_db` | 0.98 | LOS distance test |
 | `bias_min_cm`, `bias_max_cm` | -3.6, 3.6 | Offsets of the distance test |
-| `outlier_probability`, `outlier_mean_cm` | 0.05, 25 | Flight tails |
+| `undetected_path_probability`, `undetected_path_mean_cm` | 0.05, 25 | Flight tails |
 | `hard_nlos_loss_db`, `nlos_noise_doubling_db`, `material_metal_detour_loss_db` | 4, 29, 30 | Static obstacle tests: each object's shift and change of spread |
-| `late_lock_probability_per_db`, `late_lock_mean_cm` | 0.035, 100 | Metal flights (trials 3 and 4) |
+| `shadowing_probability_per_db`, `shadowing_mean_cm` | 0.035, 100 | Metal flights (trials 3 and 4) |
 | `tdoa_pairing` | `consecutive` | TDoA2 pairs the anchors in a ring |
 | Plastic, cardboard, foam | built in | *Assumption:* not from a standard, tested only on these objects |
 
@@ -198,7 +198,7 @@ Pfeiffer et al.'s TDoA flights [2] (same hardware, another arena) are about thre
 | Parameter | Value |
 | --- | --- |
 | `min_noise_stddev_cm` | 8.9 |
-| `outlier_probability`, `outlier_mean_cm` | 0.45, 22.7 |
+| `undetected_path_probability`, `undetected_path_mean_cm` | 0.45, 22.7 |
 | `power_bias_cm_per_db` | 1.27 |
 | `bias_min_cm`, `bias_max_cm` | -14.0, 14.0 |
 | `update_rate_hz` | 5 |
@@ -209,8 +209,8 @@ Pfeiffer et al.'s TDoA flights [2] (same hardware, another arena) are about thre
 
 | Parameter | Value | From |
 | --- | --- | --- |
-| `min_noise_stddev_cm`, `noise_field_share`, `noise_field_length_m` | 7.5, 0.88, 0.65 | Noise against speed; white part 2.6 cm |
-| `outlier_probability`, `outlier_mean_cm` | 0.2, 20 | Tails; long readings come in runs and repeat in place |
+| `min_noise_stddev_cm`, `multipath_share`, `multipath_length_m` | 7.5, 0.88, 0.65 | Noise against speed; white part 2.6 cm |
+| `undetected_path_probability`, `undetected_path_mean_cm` | 0.2, 20 | Tails; long readings come in runs and repeat in place |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.99, 16.6 | Error against $`L`$ within each anchor; $`L_P`$ the flights' mean loss |
 | `bias_min_cm`, `bias_max_cm` | -12, 12 | Anchor offsets, sd 6.9 cm; mean -22.5 cm removed |
 | `update_rate_hz` | 30 | Ranges per second per anchor |
@@ -246,7 +246,7 @@ Held-out flights replayed along their OptiTrack paths, 20 replicates. Scripts: [
 | Parameter | Value | From |
 | --- | --- | --- |
 | `carrier_frequency_ghz`, `path_loss_exponent` | 6.5, 2.0 | Channel 5; received power falls with $`n`$ = 1.9-2.2 |
-| `min_noise_stddev_cm`, `noise_field_share`, `noise_field_length_m` | 9.5, 0.90, 0.65 | White part 3 cm (noise within a link); the field, 9 cm, is the error per position; *Assumption:* the length, as `lps_twr`'s |
+| `min_noise_stddev_cm`, `multipath_share`, `multipath_length_m` | 9.5, 0.90, 0.65 | White part 3 cm (noise within a link); the field, 9 cm, is the error per position; *Assumption:* the length, as `lps_twr`'s |
 | `max_link_loss_db`, `dropout_center_loss_db`, `dropout_width_db`, `min_dropout_probability` | 35, 37.5, 4.33, 0.0041 | Success rate against $`L`$, lab and corridor |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.6, 6.0 | Slope within each environment; offsets measured at 2 m |
 | `bias_min_cm`, `bias_max_cm` | -5.4, 5.4 | Anchor offsets at 2 m, sd 3.1 cm; mean -1.2 cm removed |
@@ -277,7 +277,7 @@ Same geometry replayed, 20 replicates, each anchor keeping one offset:
 | Parameter | Value | From |
 | --- | --- | --- |
 | `carrier_frequency_ghz`, `path_loss_exponent` | 6.5, 2.0 | Channel 5; received power falls with $`n`$ = 1.9 |
-| `min_noise_stddev_cm`, `noise_field_share`, `noise_field_length_m` | 9.7, 0.958, 0.65 | White part 2 cm (noise within a link, three anchors); the field, 9.5 cm, is the error per position; *Assumption:* the length, as `lps_twr`'s |
+| `min_noise_stddev_cm`, `multipath_share`, `multipath_length_m` | 9.7, 0.958, 0.65 | White part 2 cm (noise within a link, three anchors); the field, 9.5 cm, is the error per position; *Assumption:* the length, as `lps_twr`'s |
 | `max_link_loss_db`, `dropout_center_loss_db`, `dropout_width_db`, `min_dropout_probability` | 30.5, 25.2, 2.14, 0 | Success rate against $`L`$; the lab lost none of 3680 exchanges |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0, 6.0 | No slope within anchors (-0.15 lab, +0.02 corridor) |
 | `bias_min_cm`, `bias_max_cm` | -18.9, 18.9 | Anchor offsets at 2 m, sd 10.9 cm; mean +81 cm removed |
@@ -316,7 +316,7 @@ Same geometry replayed, 20 replicates, each anchor keeping one offset:
 | `min_dropout_probability`, `max_link_loss_db` | 0.02, 35 | 1-3.5 % of rounds missed up to 10 m; ranges still arrive at 50 m |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 1.0, 6.0 | Case I +1.03, Case III +0.94 |
 | `bias_min_cm`, `bias_max_cm` | -13.9, 13.9 | Pair offsets, sd 8.0 cm; mean +29 cm removed |
-| `outlier_probability` | 0 | About 2 % of ranges read long, as often standing still, only with something moving nearby: not tied to the tag's motion |
+| `undetected_path_probability` | 0 | About 2 % of ranges read long, as often standing still, only with something moving nearby: not tied to the tag's motion |
 
 Cases I and III replayed, 20 replicates, rounded to the data's resolution:
 
@@ -344,9 +344,9 @@ Cases I and III replayed, 20 replicates, rounded to the data's resolution:
 
 | Parameter | Value | From |
 | --- | --- | --- |
-| `min_noise_stddev_cm`, `noise_field_share`, `noise_field_length_m` | 7.0, 0.918, 0.65 | Clear links (drone behind the tag); white part 2.0 cm, a still tag's noise; length as `lps_twr`'s |
-| `outlier_probability`, `outlier_mean_cm` | 0.2, 20 | As `lps_twr`'s; checked on the clear links' tails |
-| `late_lock_probability_per_db`, `late_lock_mean_cm` | 0.045, 40 | Flying links whose line crosses the drone's body; *Assumption:* the body is the x500's `base_link` box, as MILUV's airframe isn't documented |
+| `min_noise_stddev_cm`, `multipath_share`, `multipath_length_m` | 7.0, 0.918, 0.65 | Clear links (drone behind the tag); white part 2.0 cm, a still tag's noise; length as `lps_twr`'s |
+| `undetected_path_probability`, `undetected_path_mean_cm` | 0.2, 20 | As `lps_twr`'s; checked on the clear links' tails |
+| `shadowing_probability_per_db`, `shadowing_mean_cm` | 0.045, 40 | Flying links whose line crosses the drone's body; *Assumption:* the body is the x500's `base_link` box, as MILUV's airframe isn't documented |
 | `power_bias_cm_per_db` | 0 | No slope within pairs on the clear links (+0.01 cm/dB) |
 | `bias_min_cm`, `bias_max_cm` | -7.8, 7.8 | Radio offsets, sd 4.5 cm per pair; mean removed |
 | `update_rate_hz` | 5.8 | Ranges per second per pair with one drone |

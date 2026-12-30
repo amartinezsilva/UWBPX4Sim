@@ -96,15 +96,15 @@ private:
   // noise and biases); any other value seeds it, e.g. one seed per
   // experiment repetition.
   unsigned int randomSeed_{0};
-  // Seed of the noise field (the "room"): each link's field is drawn from
+  // Room seed (room_seed) of the spatial fields: each link's field is drawn from
   // this and the link's name, independently of the noise stream. 0 uses
   // random_seed, so a new seed is a new room; set it to keep one room
   // across runs with fresh noise.
   unsigned int noiseFieldSeed_{0};
 
   std::unordered_map<std::string, double> pairBiasCm_;
-  // Random Fourier features of each link's noise field, drawn on first use
-  // (only when noise_field_share > 0). Per feature: omega (6, over the
+  // Random Fourier features of each link's spatial field, drawn on first use
+  // (only when multipath_share > 0). Per feature: omega (6, over the
   // stacked tag and anchor positions) and phase.
   struct NoiseFieldFeature
   {
@@ -151,7 +151,7 @@ private:
   double outlierMeanCm_{30.0};
   // The outliers' zones: where a link's second unit field exceeds this level
   // (its 1 - p_o quantile), and the mean excursion above it there, so that
-  // the excess has mean outlier_mean_cm. Set in validation.
+  // the excess has mean undetected_path_mean_cm. Set in validation.
   double outlierZoneLevel_{0.0};
   double outlierZoneMeanExcursion_{1.0};
   // Share of the noise variance that is a spatial field per link (multipath:

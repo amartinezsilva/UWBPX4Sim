@@ -21,7 +21,7 @@ Questions, on the lab and corridor surveys (static, line of sight):
    in that environment, which dominates the total error and which the presets
    don't model. Does it follow the link's median indicators, with the distance
    loss L = 20 log10 d partialled out? If it does, it's multipath fixed in
-   space, a static image of the noise field.
+   space, a static image of the multipath error.
 2. The tails: exchanges beyond 5 robust sd of their link's median. Long or
    short, and do they come with a change in the indicators against the
    link's own median (a different first path detected)?

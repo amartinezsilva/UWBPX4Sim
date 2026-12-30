@@ -41,15 +41,15 @@ max_link_loss_db: 30.5        # radio
 # noisier everywhere). About 2 cm at every loss, kept flat. Known limit: the
 # real spread grows mildly with distance (robust sd 1.6 cm at L < 3 dB to
 # 2.3-2.6 cm beyond 12 dB), which a flat sigma doesn't follow.
-# Noise field (multipath): each position has its own persistent error, link
+# Multipath error: each position has its own persistent error, link
 # medians spreading by 8.8 cm (lab) and 10.9 cm (corridor) around each
 # anchor's; it follows the CIR's first path against its peak, distance
 # partialled out (tools/calibration/santamaria_cir.py). A field of sd 9.5 cm
 # on top of the 2 cm above: sigma 9.7 cm, 95.8 % of its variance in the field.
 # ASSUMPTION: the length, as lps_twr's (static data can't measure it).
-min_noise_stddev_cm: 9.7      # mixed
-noise_field_share: 0.958      # mixed
-noise_field_length_m: 0.65    # environment
+min_noise_stddev_cm: 9.7  # mixed
+multipath_share: 0.958    # mixed
+multipath_length_m: 0.65  # environment
 # Dropout (04_dropout.py): each link's success rate from the round counter,
 # against 20 log10(d), lab and corridor, by binomial maximum likelihood with
 # the blackout point fixed at max_link_loss_db. No floor: the lab lost none
@@ -62,19 +62,19 @@ dropout_width_db: 2.14        # radio
 nlos_endpoint_margin_m: 0.02         # setup
 hard_nlos_loss_db: 4.0               # radio
 nlos_noise_doubling_db: 29.0         # radio
-# Late lock (behind a conductor, metal or a vehicle's body, in flight): off,
+# Shadowing (behind a conductor, metal or a vehicle's body, in flight): off,
 # not measured on this system.
-late_lock_probability_per_db: 0.0    # mixed
-late_lock_mean_cm: 0.0               # mixed
+shadowing_probability_per_db: 0.0  # mixed
+shadowing_mean_cm: 0.0             # mixed
 # Materials. ASSUMPTION: from lps_tdoa, evaluated at channel 5 (6.5 GHz), where their
 # attenuation rates are 1.5-1.9 times channel 2's. Not validated.
 enable_material_attenuation: true    # setup
 carrier_frequency_ghz: 6.5           # radio
 material_metal_detour_loss_db: 30.0  # environment
 
-# ASSUMPTION: none (static data only: outlier zones not measured).
-outlier_probability: 0.0  # environment
-outlier_mean_cm: 25.0     # environment
+# ASSUMPTION: none (static data only: undetected path not measured).
+undetected_path_probability: 0.0  # environment
+undetected_path_mean_cm: 25.0     # environment
 
 # Received-power bias (05_bias_offsets.py): none. Each link's median error
 # doesn't follow the loss within an anchor (lab -0.15, corridor +0.02 cm/dB,

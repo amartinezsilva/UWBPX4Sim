@@ -13,7 +13,7 @@ REPLICATES replicates: each draws one offset per anchor from the preset's
 [bias_min_cm, bias_max_cm] and uses it in every test (the same two radios
 served them all), as the anchor's fixed offset (<uwb:bias_cm>). Offsets and
 seeds come from one generator with a fixed master seed. Each replicate is
-also one room: its tests share one noise field seed (field_seed), drawn from
+also one room: its tests share one room seed (field_seed), drawn from
 a second generator so the offsets and seeds above don't change. In UTIL's
 obstacle tests only the obstacle moves between placements, so the real
 tests share one field too.

@@ -5,15 +5,15 @@
 
 baseline: {}
 
-# Multipath: field off, total variance kept (all white).
+# Multipath error: field off, total variance kept (all white).
 no_noise_field:
-  set: {noise_field_share: 0.0}
+  set: {multipath_share: 0.0}
 
-# Outliers.
+# Undetected direct path: in line of sight, and shadowing.
 no_outlier_zones:
-  set: {outlier_probability: 0.0}
+  set: {undetected_path_probability: 0.0}
 no_late_lock:
-  set: {late_lock_probability_per_db: 0.0}
+  set: {shadowing_probability_per_db: 0.0}
 
 # First path / link budget.
 no_power_bias:

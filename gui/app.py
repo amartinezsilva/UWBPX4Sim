@@ -183,7 +183,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
     # (group label, [(key, default)]) -- defines both the canonical write
     # order/section comments for a rendered preset file and the ordered
     # param list the frontend renders. Keep in sync with the "Parameter
-    # reference" table in README.md if either changes. Custom materials
+    # reference" table in docs/measurement_model.md if either changes. Custom materials
     # (material_<name>_permittivity / _loss_tangent, see
     # docs/measurement_model.md#custom-materials) aren't listed, since their
     # names vary; add them to a preset by hand.
@@ -215,29 +215,55 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             ("nlos_endpoint_margin_m", 0.02),
             ("hard_nlos_loss_db", 4.0),
             ("nlos_noise_doubling_db", 29.0),
-            ("late_lock_probability_per_db", 0.0),
-            ("late_lock_mean_cm", 0.0),
+            ("shadowing_probability_per_db", 0.0),
+            ("shadowing_mean_cm", 0.0),
         ]),
         ("Materials (obstacles tagged <uwb:material> or named *__material_<name>).", [
             ("enable_material_attenuation", False),
             ("carrier_frequency_ghz", 4.0),
             ("material_metal_detour_loss_db", 30.0),
         ]),
-        ("Outliers, noise field and persistent bias.", [
-            ("outlier_probability", 0.0),
-            ("outlier_mean_cm", 30.0),
-            ("noise_field_share", 0.0),
-            ("noise_field_length_m", 0.5),
+        ("Multipath, undetected direct path and persistent bias.", [
+            ("undetected_path_probability", 0.0),
+            ("undetected_path_mean_cm", 30.0),
+            ("multipath_share", 0.0),
+            ("multipath_length_m", 0.5),
             ("apply_pair_bias", False),
             ("bias_min_cm", -27.0),
             ("bias_max_cm", 20.0),
             ("power_bias_cm_per_db", 0.0),
             ("power_bias_ref_loss_db", 0.0),
             ("random_seed", 0),
-            ("noise_field_seed", 0),
+            ("room_seed", 0),
         ]),
     ]
     PARAM_DEFAULTS = {k: v for _label, kv in PARAM_GROUPS for k, v in kv}
+
+    # Keys renamed to the literature's terms (old -> new). The plugin still
+    # reads the old names; the GUI moves them to the new ones on load, so a
+    # saved preset doesn't carry both (the plugin would ignore the old value).
+    RENAMED_KEYS = {
+        "noise_field_share": "multipath_share",
+        "noise_field_length_m": "multipath_length_m",
+        "noise_field_seed": "room_seed",
+        "outlier_probability": "undetected_path_probability",
+        "outlier_mean_cm": "undetected_path_mean_cm",
+        "late_lock_probability_per_db": "shadowing_probability_per_db",
+        "late_lock_mean_cm": "shadowing_mean_cm",
+    }
+
+    def read_preset_values(path: Path) -> dict[str, Any]:
+        """A preset file over the defaults, old key names moved to the new ones."""
+        with open(path) as f:
+            loaded = yaml.safe_load(f) or {}
+        values = dict(PARAM_DEFAULTS)
+        for key, value in loaded.items():
+            new = RENAMED_KEYS.get(key)
+            if new is None:
+                values[key] = value
+            elif new not in loaded:
+                values[new] = value
+        return values
 
     def render_params_yaml(values: dict[str, Any]) -> str:
         lines = [
@@ -373,8 +399,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             if requested and not path.is_file():
                 return jsonify({"error": f"{requested} not found"}), 404
             if path.is_file():
-                with open(path) as f:
-                    values.update(yaml.safe_load(f) or {})
+                values = read_preset_values(path)
         return jsonify({"groups": [{"label": label, "keys": [k for k, _ in kv]} for label, kv in PARAM_GROUPS],
                         "values": values, "preset": preset_name})
 
@@ -401,10 +426,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             return jsonify({"error": str(exc)}), 400
         if not path.is_file():
             return jsonify({"error": f"{name} not found"}), 404
-        with open(path) as f:
-            values = dict(PARAM_DEFAULTS)
-            values.update(yaml.safe_load(f) or {})
-        return jsonify(values)
+        return jsonify(read_preset_values(path))
 
     @app.post("/api/params/presets/<name>")
     def save_param_preset(name: str):

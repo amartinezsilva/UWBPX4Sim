@@ -51,21 +51,21 @@ dropout_width_db: 2.14         # radio
 nlos_endpoint_margin_m: 0.02         # setup
 hard_nlos_loss_db: 4.0               # radio
 nlos_noise_doubling_db: 29.0         # radio
-# Late lock (behind a conductor, metal or a vehicle's body, in flight): off,
+# Shadowing (behind a conductor, metal or a vehicle's body, in flight): off,
 # not measured on this system.
-late_lock_probability_per_db: 0.0    # mixed
-late_lock_mean_cm: 0.0               # mixed
+shadowing_probability_per_db: 0.0  # mixed
+shadowing_mean_cm: 0.0             # mixed
 # Materials. ASSUMPTION: from lps_tdoa, evaluated at channel 5 (6.5 GHz).
 enable_material_attenuation: true    # setup
 carrier_frequency_ghz: 6.5           # radio
 material_metal_detour_loss_db: 30.0  # environment
 
-# Outlier zones (05, 06): off. About 2 % of ranges read over 30 cm long,
+# Undetected path, line of sight (05, 06): off. About 2 % of ranges read over 30 cm long,
 # as often with the pair standing still as moving, but only while something
 # moved nearby (likely bodies blocking the line): an effect of the
 # surroundings, not measured as zones.
-outlier_probability: 0.0  # environment
-outlier_mean_cm: 25.0     # environment
+undetected_path_probability: 0.0  # environment
+undetected_path_mean_cm: 25.0     # environment
 
 # Received-power bias (02, 04): +1.0 cm/dB against 20 log10(d) (Case I
 # +1.03, one pair; Case III +0.94, eight radios), relative to 6 dB (2 m).
