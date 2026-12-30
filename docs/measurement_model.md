@@ -16,8 +16,7 @@ Parameters are introduced below as `code` next to the symbol they set; all of th
 - [Noise, dropout and bias](#noise-dropout-and-bias)
   - [Noise standard deviation and dropout probability](#noise-standard-deviation-and-dropout-probability)
   - [Noise field](#noise-field)
-  - [Outlier zones](#outlier-zones)
-  - [Late lock](#late-lock)
+  - [Outliers](#outliers): [outlier zones](#outlier-zones), [late lock](#late-lock)
   - [Deterministic bias](#deterministic-bias)
 - [TWR measurement](#twr-measurement)
 - [TDOA measurement](#tdoa-measurement)
@@ -134,30 +133,48 @@ n = \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qquad w 
 - *Limit:* in flight (UTIL, MILUV) the real correlation falls at the same rate as the field's but starts lower, as if part of the flight noise decorrelated within 0.1 m. One field with one length can't give that, and a lower share, tried on both presets, loses the noise level they were fitted on (still tags, clear links).
 - Off by default ($`f = 0`$, which leaves the noise draw unchanged).
 
-### Outlier zones
+### Outliers
 
-A link reads long in zones fixed in space: a share $`p_o`$ = `outlier_probability` of positions, by an excess of mean $`m_o`$ = `outlier_mean_cm`. In the measurement equations below this is the term
+Some readings are much longer than the noise allows, typically because the receiver timed a later path than the direct one. Two terms produce them, and they add up, $`o = o_m + o_l`$:
 
-```math
-o = m_o\,\frac{\left(h_{jt}(\mathbf{x}) - z\right)_+}{\varphi(z)/p_o - z}, \qquad z = \Phi^{-1}(1 - p_o),
-```
+- **Outlier zones** ($`o_m`$): long readings at places fixed in the room, on any link.
+- **Late lock** ($`o_l`$): long readings on links blocked by a conductor (metal, or a vehicle's body) while an end moves.
 
-where $`h_{jt}`$ is a second unit-variance field per link, built like the [noise field](#noise-field)'s (same length $`\ell_g`$, same room seed, independent of $`g_{jt}`$), and $`\Phi`$, $`\varphi`$ are the standard normal distribution and density. The link reads long wherever $`h`$ exceeds its $`1 - p_o`$ quantile, more so towards a zone's centre; dividing by the mean excursion above $`z`$ makes the excess average $`m_o`$, and its distribution is close to exponential. A tag passing through a zone gets a run of long readings, and the same ones again when it comes back: in UTIL's and Pfeiffer's flights, long readings come in runs (45-48 % of them in runs of 10 or more) and their rate at a place repeats between flights. A link with both ends still is affected too: a still tag inside a zone reads long all the time, which a static recording sees as that link's offset rather than as outliers. That is why UTIL's static tests show almost no outliers while its flights do, and their results are the same with or without zones. Real outliers occur with nothing moving as well (TIERS, Santamaria-Pedrón et al.'s static data) and while hovering (UTIL, LPS TWR). Off by default ($`p_o = 0`$). Please note this is an empirical term: it reproduces the error distribution, but the physical cause isn't established.
-
-### Late lock
-
-When a conductor blocks the direct path, a receiver in flight often times on a later, stronger path instead. With `late_lock_probability_per_db` $`k_l > 0`$ and `late_lock_mean_cm` $`m_l > 0`$, a link whose segment crosses a conductor, metal ($`\ell_{\text{metal}} > 0`$) or a vehicle's body (frame, motors, battery: its `base_link` collisions, $`\ell_{\text{body}} > 0`$), while either end moves (faster than 2 mm/s, fixed: a hovering SITL drone moves at 2-41 mm/s, a parked one at most 1 mm/s, and the replays give the same results with any threshold up to 2 mm/s), reads long in zones fixed in space:
+Both use the same zones. A link reads long wherever a unit-variance random field $`h_{jt}(\mathbf{x})`$ (built like the [noise field](#noise-field): same length $`\ell_g`$, same room seed, independent of it) exceeds its $`1 - p`$ quantile, by an excess of mean $`m`$:
 
 ```math
-o_l = m_l\,\frac{\left(h^{l}_{jt}(\mathbf{x}) - z_l\right)_+}{\varphi(z_l)/p_l - z_l}, \qquad z_l = \Phi^{-1}(1 - p_l), \qquad p_l = \min\left(1,\ k_l L_d\right)
+Z(h;\, p, m) = m\,\frac{\left(h - z\right)_+}{\varphi(z)/p - z}, \qquad z = \Phi^{-1}(1 - p)
 ```
 
-- $`h^{l}_{jt}`$ is a third unit-variance field per link, built like the [noise field](#noise-field)'s (same length $`\ell_g`$, same room seed, independent of the other two). As with the outlier zones, a blocked link reads long over a share $`p_l`$ of positions, by an excess of mean $`m_l`$, in runs that repeat when the tag returns.
-- The share grows with the distance loss $`L_d`$: longer links lock late more often at the same geometry. It doesn't depend on how much of the body or the metal the segment crosses, only on whether it crosses.
-- A body counts as a conductor here, but not in the [link budget](#link-budget): it adds no loss. The direct path through MILUV's drone is 2-4.5 dB weaker, against 10.7-15.7 dB behind UTIL's metal cabinet, so the 30 dB metal detour doesn't fit it, and its measured loss would stay below $`L_h`$. A trial that charged bodies as metal improved MILUV's spread slightly (noise W1 4.6 → 4.1 cm, within the replicates' range) but contradicts that measurement.
-- Where it applies follows from geometry: the vehicle model's collision shapes, where the tag is mounted, and the obstacles tagged `metal`. A tag on top of the body, ranging to anchors above it, is never blocked by it. Vehicles are found as models carrying a UWB link; their main body is the link named `base_link`.
-- Two datasets show it, both only in flight. On MILUV [11] (tags on a quadcopter's legs, below the rotors), links whose line passes through the carrier's own body at about rotor height read long 35-45 % of the time in flight, by up to 1 m, in runs; the lower part of their error distribution doesn't move, so it's a mixture, not a shift. Their share rises with link length, doesn't depend on speed, and is weaker on the ground (1.7 %). On UTIL [1], the leg blocked by a metal cabinet reads long by 1.5-2.1 m on about 25 % of its samples in flight, hovering included, in runs that repeat in place; the static tests behind the same cabinet have none. *Assumption*: the same values for other airframes, metal objects and radios.
-- Added to the noise, like the outlier zones. Off by default ($`k_l = 0`$ or $`m_l = 0`$). `dwm1000_twr` sets $`k_l`$ = 0.045 per dB and $`m_l`$ = 40 cm (fitted on the drone body), `lps_tdoa` 0.035 per dB and 100 cm (fitted behind metal), both moving from 2 mm/s. On MILUV the real effect is wider than a body: drone-side lines that miss the body read long too, and steep lines through it rarely do, so the term reproduces about half of it (see [DWM1000 TWR preset](validation.md#dwm1000-twr-preset-dwm1000_twr)). Behind metal the real jumps cluster at about +1.7 m, while the zones' excess is spread out with the right mean.
+with $`\Phi`$, $`\varphi`$ the standard normal distribution and density. A share $`p`$ of positions reads long, more so towards a zone's centre; the excess averages $`m`$ and is close to exponential. A tag passing through a zone gets a run of long readings, and the same ones again when it comes back. A still tag inside a zone reads long all the time, which a static recording sees as that link's offset rather than as outliers.
+
+#### Outlier zones
+
+```math
+o_m = Z\left(h_{jt}(\mathbf{x});\, p_o,\, m_o\right)
+```
+
+with $`p_o`$ = `outlier_probability` and $`m_o`$ = `outlier_mean_cm`. Off by default ($`p_o = 0`$).
+
+- **Evidence:** in UTIL's and Pfeiffer et al.'s flights, long readings come in runs (45-48 % in runs of 10 or more) and their rate at a place repeats between flights; UTIL's static tests show almost none, as the zones predict.
+- It's an empirical term: it reproduces the error distribution, but the physical cause isn't established. Real outliers also occur with nothing moving (TIERS, Santamaria-Pedrón et al.'s data), which it doesn't produce.
+
+#### Late lock
+
+On a link whose line crosses a conductor while an end moves (and 0 otherwise):
+
+```math
+o_l = Z\left(h^{l}_{jt}(\mathbf{x});\, p_l,\, m_l\right), \qquad p_l = \min\left(1,\ k_l L_d\right)
+```
+
+with $`k_l`$ = `late_lock_probability_per_db`, $`m_l`$ = `late_lock_mean_cm` and $`h^{l}_{jt}`$ a third field, independent of the other two. Off by default ($`k_l = 0`$ or $`m_l = 0`$).
+
+- **When it applies:** the segment crosses metal ($`\ell_{\text{metal}} > 0`$) or a vehicle's body (its `base_link` collisions, $`\ell_{\text{body}} > 0`$), and either end moves faster than 2 mm/s (fixed: a hovering SITL drone moves at 2-41 mm/s, a parked one at most 1 mm/s). It depends on whether the segment crosses, not on how much.
+- **Where it applies follows from geometry:** the vehicle model's collision shapes, where the tag is mounted, and the obstacles tagged `metal`. Vehicles are found as models carrying a UWB link, their body as the link named `base_link`. A tag on top of the body, ranging to anchors above it, is never blocked by it.
+- **Longer links lock late more often:** $`p_l`$ grows with the distance loss $`L_d`$.
+- **A body is a conductor here but adds no loss** in the [link budget](#link-budget): the direct path through MILUV's drone is only 2-4.5 dB weaker, against 10.7-15.7 dB behind UTIL's metal cabinet, below $`L_h`$.
+- **Evidence:** two datasets, both in flight. On MILUV, links through the drone's own body read long 35-45 % of the time, by up to 1 m, in runs, growing with link length; on UTIL, the leg behind a metal cabinet reads long by 1.5-2.1 m on about 25 % of its samples in flight, and never in the static tests behind the same cabinet. `dwm1000_twr` sets 0.045 per dB and 40 cm, `lps_tdoa` 0.035 per dB and 100 cm. *Assumption:* the same values for other airframes, metal objects and radios.
+- **Limit:** on MILUV the real effect is wider than the body (drone-side lines that miss it read long too), so the term reproduces about half of it (see [DWM1000 TWR preset](validation.md#dwm1000-twr-preset-dwm1000_twr)).
 
 ### Deterministic bias
 
@@ -180,7 +197,7 @@ n \sim \mathcal{N}(0, \sigma^2)
 ```
 
 - With a [noise field](#noise-field), part of $`n`$ is fixed in space; its marginal distribution stays $`\mathcal{N}(0, \sigma^2)`$.
-- $`o = o_m + o_l`$: the outlier zones' excess ([Outlier zones](#outlier-zones), written $`o`$ there) and the [late lock](#late-lock)'s.
+- $`o = o_m + o_l`$: the [outliers](#outliers), outlier zones and late lock.
 - $`b_{jt}`$ is the pair's fixed offset. If the anchor or the tag has one set (`bias_cm` in the layout, see [Layout files](advanced_setup.md#layout-files)), $`b_{jt}`$ is the sum of the two, a missing one counting as 0, since a real TWR offset is both antenna delays together. Otherwise $`b_{jt} \sim \mathcal{U}(b_{\min}, b_{\max})`$, with $`b_{\min}, b_{\max}`$ = `bias_min_cm`, `bias_max_cm`, is drawn once per pair and kept for the whole run when `apply_pair_bias` is on (0 otherwise). Set offsets always apply. **Every preset centres $`b_{\min}, b_{\max}`$ on zero**: it models a system whose antenna delays have been calibrated, which takes one line-of-sight measurement at a known distance. What a preset keeps is the spread of offsets between units, which one common antenna delay can't remove. Each preset's measured mean is given in its [Calibration](validation.md#calibration) section; to simulate uncalibrated hardware, shift both bounds by it.
 
 **An alternative: Pfeiffer et al.'s model.** For the Loco TWR flights used by `lps_twr`, Pfeiffer et al. [2] model the range error $`e`$ as a mixture, without distance dependence or anchor offsets:
