@@ -168,7 +168,7 @@ Each flight replayed along its Vicon path, the boxes fitted to UTIL's surveyed c
 
 ![UTIL LOS flights: error CDF, noise, error against L](images/lps_tdoa_flights_los.png)
 
-*Figure 5: UTIL's LOS flights, all constellations. The error distribution, the noise and the power bias match when pooled.*
+*Figure 4: UTIL's LOS flights, all constellations. The error distribution, the noise and the power bias match when pooled.*
 
 | NLOS, by trial | Wooden box (2) | Metal box (3) | Metal and wooden boxes (4) |
 | --- | ---: | ---: | ---: |
@@ -181,7 +181,7 @@ Each flight replayed along its Vicon path, the boxes fitted to UTIL's surveyed c
 
 ![UTIL NLOS flights: error CDF, noise, error against L](images/lps_tdoa_flights_nlos.png)
 
-*Figure 6: UTIL's NLOS flights, trials 2-4 pooled. Behind metal the real error jumps by 1-2 m in runs; the late lock reproduces most of these tails.*
+*Figure 5: UTIL's NLOS flights, trials 2-4 pooled. Behind metal the real error jumps by 1-2 m in runs; the late lock reproduces most of these tails.*
 
 - **Reproduced:** static and flight noise, the persistent error per position (static), the power bias in LOS, the metal and plastic shifts and metal's wider spread, the flight tails pooled, still and moving, and behind metal (7.6 against 7.7 %). Blocked links keep measuring (78-99 % of their rate), as the model assumes.
 - **Limits:**
@@ -231,7 +231,7 @@ Held-out flights replayed along their OptiTrack paths, 20 replicates. Scripts: [
 
 ![Loco Positioning TWR flights: error CDF, noise, error against L and packet reception ratio](images/lps_twr_flights.png)
 
-*Figure 8: Loco TWR flights (held-out and fitting) against the plugin. The two error distributions nearly coincide, and so does the slope of the power bias.*
+*Figure 6: Loco TWR flights (held-out and fitting) against the plugin. The two error distributions nearly coincide, and so does the slope of the power bias.*
 
 - **Reproduced:** the error distribution, the noise level and its structure in space (an error fixed in place that the tag sweeps through, repeating between flights), and the power bias (0.99 cm/dB, as UTIL's 0.98 on the same radio).
 - **Limits:** short-term noise 0.5 cm high; tails slightly low; real gross errors (1 m or more, 0.04 %) aren't produced.
@@ -265,7 +265,7 @@ Same geometry replayed, 20 replicates, each anchor keeping one offset:
 
 ![DW3000 static data: error CDF, noise, error against L, packet reception](images/dw3000_static.png)
 
-*Figure 9: DW3000 static data, lab and corridor. The persistent error per position and the power bias match; the corridor carries the signal farther than free space, so reception stays at 20-70 % out to 60 m.*
+*Figure 7: DW3000 static data, lab and corridor. The persistent error per position and the power bias match; the corridor carries the signal farther than free space, so reception stays at 20-70 % out to 60 m.*
 
 - **Reproduced:** the error per position (from the noise field: without it, 2.0 and 4.3 cm), the power bias, reception up to about 24 dB (16 m).
 - **Limits:** the noise core is too wide (2.9 against 2.1 cm); the real tails (2.5 %) aren't produced; the total error is off by more than its range (W1 13.1 cm), and is closer without the power bias, a sign the offsets aren't centred right. The corridor guides the signal ($`n \approx`$ 1.5), so reception is over-predicted at 24-33 dB and under-predicted beyond: the preset describes free space.
@@ -296,7 +296,7 @@ Same geometry replayed, 20 replicates, each anchor keeping one offset:
 
 ![DWS1000 static data: error CDF, noise, error against L, packet reception](images/dws1000_static.png)
 
-*Figure 10: DWS1000 static data, lab and corridor. The noise of a typical unit and the error per position match; links start failing in the corridor beyond 20 dB (10 m), a little earlier in reality than in the simulation.*
+*Figure 8: DWS1000 static data, lab and corridor. The noise of a typical unit and the error per position match; links start failing in the corridor beyond 20 dB (10 m), a little earlier in reality than in the simulation.*
 
 - **Reproduced:** the noise of a typical unit, the error per position (0.2-0.3 cm without the field), the absence of a power bias (unlike the DWM3000EVB and Loco on the same kind of data: the bias belongs to the system, not the chip), reception in the lab and its drop in the corridor.
 - **Limits:**
@@ -333,7 +333,7 @@ Cases I and III replayed, 20 replicates, rounded to the data's resolution:
 
 ![DWM1001-DEV static data: error CDF, noise, error against L](images/dwm1001dev_static.png)
 
-*Figure 11: DWM1001-DEV static data (Cases I and III). Noise and offsets match; the power bias follows the real one up to 16 m and then grows faster than it.*
+*Figure 9: DWM1001-DEV static data (Cases I and III). Noise and offsets match; the power bias follows the real one up to 16 m and then grows faster than it.*
 
 - **Reproduced:** the noise, the offsets' spread, the power bias across eight radios (Case III), reception where measured (97-98 % up to 8 m).
 - **Limits:** the real tails (1 %) aren't produced; beyond 16 m the real power bias grows more slowly than the line (Case I: 9 cm below it on average), perhaps saturating as APS011's curve does [6]; orientation isn't modelled (tilting a board 90 degrees adds 20-24 cm).
@@ -373,7 +373,7 @@ Share of flying ranges more than 30 cm long, lines crossing the drone's body (th
 
 ![DWM1000 TWR flights: error CDF, noise, error against L](images/dwm1000_twr_flights.png)
 
-*Figure 12: MILUV's flights, all links. The clear links match; with the drone on the line the real error has a long tail of late readings, which the late lock reproduces only where the line crosses the body box.*
+*Figure 10: MILUV's flights, all links. The clear links match; with the drone on the line the real error has a long tail of late readings, which the late lock reproduces only where the line crosses the body box.*
 
 - **Reproduced:** the clear links (noise, tails), and the late lock's growth with distance on lines through the body, within the replicates' range in every distance bin.
 - **Limits:**
