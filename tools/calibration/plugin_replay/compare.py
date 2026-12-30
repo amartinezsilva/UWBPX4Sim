@@ -18,8 +18,8 @@ themselves are in protocol.py. Per experiment (environment), and pooled:
 - face to face, per distance, where the dataset has it.
 
 Gross outliers are excluded from the distribution metrics, and every link
-counts equally. Saves a four-panel figure: error CDF, noise histogram,
-error against L, PRR against L.
+counts equally. Saves a figure: error CDF, noise histogram, error against L, and PRR
+against L where the real reception drops below 90 %.
 
 Environment (for the ablation driver, tools/calibration/ablation/):
 UWB_FIGURE_DIR saves figures there instead (figure_path); UWB_METRICS_JSON
@@ -432,11 +432,13 @@ def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_a
             if measured:
                 print(row)
 
-    # Figure: four panels (docs/validation.md, Reporting).
+    # Figure: error CDF, noise, error against L, and packet reception only where the real
+    # reception is measured and drops below 90 % somewhere (elsewhere it's a flat line).
     real_prep, dists, b = figure_data
     sim_prep = P.prepare(_select(sim, None if len(envs) > 1 else envs[0]), exclude_cm)
     real_c, sim_c = "#1f4e79", "#e07b28"
-    fig, ax = plt.subplots(1, 4, figsize=(21, 4.8))
+    show_prr = any(v[0] == v[0] and v[0] < 0.9 for env in envs for v in prr[env])
+    fig, ax = plt.subplots(1, 4 if show_prr else 3, figsize=(21 if show_prr else 16, 4.8))
 
     rt, wrt = P.pool(real_prep, "kept"); st, wst = P.pool(sim_prep, "kept")
     for x, w, c, name in ((rt, wrt, real_c, "real"), (st, wst, sim_c, "simulated")):
@@ -481,23 +483,19 @@ def evaluate(real, real_face, sim, sim_face, figure: Path, *, envs=ENVS, split_a
         ax[2].text(0.5, 0.5, f"not measurable:\nlinks span under {MIN_L_RANGE_DB:.0f} dB in L",
                    ha="center", va="center", transform=ax[2].transAxes)
 
-    mid = [(lo + hi) / 2 for lo, hi in l_bins]
-    for env, marker in zip(envs, ("s", "o", "^", "D")):
-        if not prr[env]:
-            continue
-        ax[3].plot(mid, [100 * v[0] for v in prr[env]], marker + "-", color=real_c, label=f"real, {env}")
-        ax[3].plot(mid, [100 * v[1] for v in prr[env]], marker + "--", color=sim_c, label=f"simulated, {env}")
-    ax[3].set_title("Packet reception ratio")
-    ax[3].set_xlabel("L = 20 log10(max(d, 1 m)) [dB]")
-    ax[3].set_ylabel("PRR [%]")
-    ax[3].set_ylim(0, 105)
-    if any(x == x for env in envs for v in prr[env] for x in v):
-        ax[3].legend(loc="lower left")
-    else:
-        ax[3].cla()
+    if show_prr:
+        mid = [(lo + hi) / 2 for lo, hi in l_bins]
+        for env, marker in zip(envs, ("s", "o", "^", "D")):
+            if not prr[env]:
+                continue
+            ax[3].plot(mid, [100 * v[0] for v in prr[env]], marker + "-", color=real_c, label=f"real, {env}")
+            ax[3].plot(mid, [100 * v[1] for v in prr[env]], marker + "--", color=sim_c,
+                       label=f"simulated, {env}")
         ax[3].set_title("Packet reception ratio")
-        ax[3].text(0.5, 0.5, "not measured", ha="center", va="center", transform=ax[3].transAxes)
-        ax[3].set_xticks([]); ax[3].set_yticks([])
+        ax[3].set_xlabel("L = 20 log10(max(d, 1 m)) [dB]")
+        ax[3].set_ylabel("PRR [%]")
+        ax[3].set_ylim(0, 105)
+        ax[3].legend(loc="lower left")
     fig.tight_layout()
     fig.savefig(figure, dpi=150)
     print(f"\nFigure saved to {figure}")

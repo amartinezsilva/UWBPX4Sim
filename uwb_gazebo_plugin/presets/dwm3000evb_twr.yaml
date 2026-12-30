@@ -16,6 +16,9 @@
 # Obstacles weren't part of the data: their parameters are lps_tdoa's,
 # evaluated at channel 5's frequency, and not validated here.
 #
+# PRELIMINARY: the only DW3000 data available, one campaign whose logged
+# ranges needed rebuilding (above). Kept as is, pending more conclusive data.
+#
 # Values marked ASSUMPTION aren't measured on this system's data.
 #
 # Load via the setup GUI's "Plugin Parameters" tab (Preset dropdown), or

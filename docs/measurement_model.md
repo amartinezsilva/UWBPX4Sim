@@ -4,7 +4,7 @@ New to UWB? Start with [UWB basics](uwb_basics.md), which explains ranging, TWR 
 
 The `UWBGazeboPlugin` system simulates UWB measurements between anchors and tags with a **link budget**. At every update (`update_rate_hz`, 10 Hz by default) it computes, for each tag-anchor link, the excess loss $`L`$ (in dB) from free-space path loss plus every obstacle the line of sight crosses. The distance part sets the dropout probability $`p`$, the obstacle part the noise standard deviation $`\sigma`$, and the whole $`L`$ the received-power bias. It then publishes a ground truth and a simulated measurement: one link per TWR range, two links per TDOA value. Because distance and obstacles add up in the same dB budget, their relative influence follows from physical magnitudes: doubling the distance costs 6 dB, a 25 cm interior wall about 8 dB, and a 20 cm concrete wall about 20 dB (at 4 GHz).
 
-Parameters are introduced below as `code` next to the symbol they set; all of them are listed in [Parameter reference](#parameter-reference). They live in a preset under `uwb_gazebo_plugin/presets/` (a plain `key: value` file; keys left out use the compiled-in defaults), which `./setup_simulator.sh` syncs into the plugin's block in PX4's `server.config` on every run -- pick one with `--params <name>`, in the setup GUI's "Plugin Parameters" tab, or from the terminal picker. The six shipped presets, one per system and mode, are `eliko_twr` (Eliko TWR, the default under `-y`), `lps_tdoa` (Bitcraze Loco Positioning TDOA, calibrated from the [UTIL](https://utiasdsl.github.io/util-uwb-dataset/) dataset [1]), `lps_twr` (Loco Positioning TWR, calibrated from flights by Pfeiffer et al. [2]), `dwm3000evb_twr` (Qorvo DWM3000EVB TWR, DW3000-based) and `dws1000_twr` (Qorvo DWS1000 TWR, DW1000-based), both static line of sight only and calibrated from Santamaria-Pedrón et al.'s dataset [9], and `dwm1001dev_twr` (Qorvo DWM1001-DEV TWR, DW1000-based, line of sight, static and slow ground motion only, calibrated from Morón et al.'s dataset [10]); see [Calibration](validation.md#calibration). They are read-only from the GUI: tune one and save it under a new name.
+Parameters are introduced below as `code` next to the symbol they set; all of them are listed in [Parameter reference](#parameter-reference). They live in a preset under `uwb_gazebo_plugin/presets/` (a plain `key: value` file; keys left out use the compiled-in defaults), which `./setup_simulator.sh` syncs into the plugin's block in PX4's `server.config` on every run -- pick one with `--params <name>`, in the setup GUI's "Plugin Parameters" tab, or from the terminal picker. The seven shipped presets, one per system and mode, are listed with their hardware and data in the [README](../README.md#calibration-datasets); `eliko_twr` is the default under `-y`. How each was calibrated is in [Calibration](validation.md#calibration). They are read-only from the GUI: tune one and save it under a new name.
 
 ## Contents
 
@@ -131,6 +131,7 @@ n = \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qquad w 
 - The total spread is unchanged, but the noise becomes correlated in motion, changes faster on a faster tag, and is smaller around a still tag's offset (only the white part remains, around a constant $`\sigma\sqrt{f}\,g`$).
 - The outlier zones act on top as before.
 - On a still tag the field is each position's own persistent error. Santamaria-Pedrón et al.'s static surveys show it on both radios (link medians spreading by 8-13 cm around each anchor's, following the CIR's first path against its peak), and moving data show it in UTIL, Pfeiffer, TIERS and MILUV.
+- *Limit:* in flight (UTIL, MILUV) the real correlation falls at the same rate as the field's but starts lower, as if part of the flight noise decorrelated within 0.1 m. One field with one length can't give that, and a lower share, tried on both presets, loses the noise level they were fitted on (still tags, clear links).
 - Off by default ($`f = 0`$, which leaves the noise draw unchanged).
 
 ### Outlier zones
@@ -166,7 +167,7 @@ Each link also carries a deterministic range bias $`\beta`$ from its received po
 \beta = k_P \left(L - L_P\right)
 ```
 
-- **Received power** -- the DW1000 timestamps weaker signals later, so they read longer (Decawave APS011 [6], Section 3 and Table 2). This is modelled as linear in the loss: $`k_P (L - L_P)`$, with $`k_P`$ = `power_bias_cm_per_db` and $`L_P`$ = `power_bias_ref_loss_db` (in TDOA, $`L_P`$ cancels between the two legs). It's 0 unless a preset sets it: `lps_tdoa` fits 0.98 cm/dB on UTIL's LOS distance test and `lps_twr` 0.99. APS011's curve saturates, so the linear form holds only over the fitted range (1-6.5 m).
+- **Received power** -- the DW1000 timestamps weaker signals later, so they read longer (Decawave APS011 [6], Section 3 and Table 2). This is modelled as linear in the loss: $`k_P (L - L_P)`$, with $`k_P`$ = `power_bias_cm_per_db` and $`L_P`$ = `power_bias_ref_loss_db`. $`L_P`$ is the loss at which the bias is zero: the loss at which the preset's offsets were measured, so that the offsets and the power bias don't count the same error twice (in TDOA it cancels between the two legs). It's 0 unless a preset sets it: `lps_tdoa` fits 0.98 cm/dB on UTIL's LOS distance test, `lps_twr` 0.99 on Pfeiffer's flights, `dwm1001dev_twr` 1.0 on TIERS's data and `dwm3000evb_twr` 0.6 on Santamaria-Pedrón et al.'s. `dws1000_twr` and `dwm1000_twr` measure none, and Eliko's changes sign between ground and flight, so `eliko_twr` keeps 0. APS011's curve saturates, so the linear form holds only over the fitted range (1-6.5 m).
 - **Obstacles have no delay term of their own.** A dielectric slows the signal to $`c/\sqrt{\varepsilon_r}`$, but on UTIL's NLOS data, where the obstacles are mostly-hollow objects represented as solid boxes, that excess delay over-predicted their shifts. Metal has no bias parameter either. Its 30 dB detour loss already produces a received-power bias, which on UTIL's static tests reproduces metal's shift (-27.9 cm simulated against -28.1 cm real).
 
 ## TWR measurement
@@ -218,42 +219,51 @@ d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \math
 
 ## Parameter reference
 
-| Parameter | Symbol or role | Default |
-| --- | --- | --- |
-| **Ranging mode and topics** | | |
-| `uwb_mode` | `twr` or `tdoa` | `twr` |
-| `tdoa_pairing` | TDOA anchor pairs: `reference` (all against the lowest id) or `consecutive` (each against the next, as LPS TDoA2) | `reference` |
-| `topic`, `ground_truth_topic` | TWR measurements, ground truth | `/uwb_gz_simulator/distances`, `/uwb_gz_simulator/distances_ground_truth` |
-| `update_rate_hz` | measurement rate, 1-75 Hz | `10.0` |
-| `tdoa_topic`, `tdoa_ground_truth_topic` | TDOA measurements, ground truth | `/uwb_gz_simulator/tdoa`, `/uwb_gz_simulator/tdoa_ground_truth` |
-| **Link budget** | | |
-| `path_loss_exponent` | $`n`$ | `2.0` |
-| **Noise** | | |
-| `min_noise_stddev_cm` | $`\sigma_{\min}`$ | `12.0` |
-| `snr_noise_loss_db` | $`L_s`$ (0 = flat in distance) | `0.0` |
-| `hard_nlos_loss_db`, `nlos_noise_doubling_db` | $`L_h`$, $`L_2`$ (0 = flat) | `4.0`, `29.0` |
-| `outlier_probability`, `outlier_mean_cm` | $`p_o`$, $`m_o`$ | `0.0`, `30.0` |
-| `noise_field_share`, `noise_field_length_m` | $`f`$ (0-1), $`\ell_g`$ ([Noise field](#noise-field)) | `0.0`, `0.5` |
-| **Dropout** | | |
-| `max_link_loss_db` | $`L_{\max}`$ | `37.5` |
-| `min_dropout_probability` | $`p_{\min}`$ | `0.02` |
-| `dropout_center_loss_db`, `dropout_width_db` | $`L_c`$, $`w`$ | `35.5`, `1.4` |
-| `enable_nlos_dropout` | dropout reads $`L_d + L_{\text{obs}}`$ instead of $`L_d`$ | `false` |
-| **Obstacles** | | |
-| `nlos_endpoint_margin_m` | ignored length at each segment end | `0.02` |
-| `late_lock_probability_per_db`, `late_lock_mean_cm` | $`k_l`$, $`m_l`$ ([Late lock](#late-lock)) | `0.0`, `0.0` |
-| **Materials** | | |
-| `enable_material_attenuation` | material tags on/off | `false` |
-| `carrier_frequency_ghz` | $`f`$ (DW1000 channel 2) | `4.0` |
-| `material_<name>_permittivity` | $`\varepsilon_{r,m}`$ of a [custom material](#custom-materials) (required) | -- |
-| `material_<name>_loss_tangent` | $`\tan\delta_m`$ of a [custom material](#custom-materials) (required); $`\alpha_m`$ is computed from it at $`f`$ | -- |
-| `material_metal_detour_loss_db` | $`L_{\text{metal}}`$ | `30.0` |
-| **Persistent bias** | | |
-| `apply_pair_bias` | random persistent bias on/off (offsets set in the layout always apply) | `false` |
-| `bias_min_cm`, `bias_max_cm` | $`b_{\min}`$, $`b_{\max}`$ | `-27.0`, `20.0` |
-| `power_bias_cm_per_db`, `power_bias_ref_loss_db` | $`k_P`$, $`L_P`$ | `0.0`, `0.0` |
-| `random_seed` | noise/bias seed; `0` = fixed default seed | `0` |
-| `noise_field_seed` | the [noise field](#noise-field)'s seed (the room); `0` = `random_seed` | `0` |
+*Kind* says what a parameter describes, and so what to refit for your own system:
+- **Radio**: the hardware and firmware (module, antenna, channel, ranging scheme). Keep the value from the preset for your hardware.
+- **Environment**: the room and the installation (layout, multipath, obstacles). Refit it from your own data.
+- **Mixed**: both, in one value.
+- **Setup**: your choice, not a property of the system.
+
+Each preset comes from one system in one environment, so the split is the physics' expectation, not something the data separate (see [Calibration](validation.md#calibration)).
+
+| Parameter | Symbol or role | Kind | Default |
+| --- | --- | --- | --- |
+| **Ranging mode and topics** | | | |
+| `uwb_mode` | `twr` or `tdoa` | Setup | `twr` |
+| `tdoa_pairing` | TDOA anchor pairs: `reference` (all against the lowest id) or `consecutive` (each against the next, as LPS TDoA2) | Setup | `reference` |
+| `topic`, `ground_truth_topic` | TWR measurements, ground truth | Setup | `/uwb_gz_simulator/distances`, `/uwb_gz_simulator/distances_ground_truth` |
+| `update_rate_hz` | measurement rate, 1-75 Hz | Setup | `10.0` |
+| `tdoa_topic`, `tdoa_ground_truth_topic` | TDOA measurements, ground truth | Setup | `/uwb_gz_simulator/tdoa`, `/uwb_gz_simulator/tdoa_ground_truth` |
+| **Link budget** | | | |
+| `path_loss_exponent` | $`n`$: how fast the signal weakens with distance in the room (2 in free space; below 2 in a corridor that guides it) | Environment | `2.0` |
+| **Noise** | | | |
+| `min_noise_stddev_cm` | $`\sigma_{\min}`$; with a noise field, its white part $`\sigma_{\min}\sqrt{1-f}`$ is the radio's and the rest the room's | Mixed | `12.0` |
+| `snr_noise_loss_db` | $`L_s`$ (0 = flat in distance) | Radio | `0.0` |
+| `hard_nlos_loss_db`, `nlos_noise_doubling_db` | $`L_h`$, $`L_2`$ (0 = flat): how the receiver's first-path detection degrades behind obstacles | Radio | `4.0`, `29.0` |
+| `outlier_probability`, `outlier_mean_cm` | $`p_o`$, $`m_o`$ | Environment | `0.0`, `30.0` |
+| `noise_field_share`, `noise_field_length_m` | $`f`$ (0-1), $`\ell_g`$ ([Noise field](#noise-field)) | Mixed, Environment | `0.0`, `0.5` |
+| **Dropout** | | | |
+| `max_link_loss_db` | $`L_{\max}`$ | Radio | `37.5` |
+| `min_dropout_probability` | $`p_{\min}`$ | Radio | `0.02` |
+| `dropout_center_loss_db`, `dropout_width_db` | $`L_c`$, $`w`$ | Radio | `35.5`, `1.4` |
+| `enable_nlos_dropout` | dropout reads $`L_d + L_{\text{obs}}`$ instead of $`L_d`$ | Environment | `false` |
+| **Obstacles** | | | |
+| `nlos_endpoint_margin_m` | ignored length at each segment end | Setup | `0.02` |
+| `late_lock_probability_per_db`, `late_lock_mean_cm` | $`k_l`$, $`m_l`$ ([Late lock](#late-lock)): the receiver, the airframe and the metal around it | Mixed | `0.0`, `0.0` |
+| **Materials** | | | |
+| `enable_material_attenuation` | material tags on/off | Setup | `false` |
+| `carrier_frequency_ghz` | $`f`$ (DW1000 channel 2) | Radio | `4.0` |
+| `material_<name>_permittivity` | $`\varepsilon_{r,m}`$ of a [custom material](#custom-materials) (required) | Environment | -- |
+| `material_<name>_loss_tangent` | $`\tan\delta_m`$ of a [custom material](#custom-materials) (required); $`\alpha_m`$ is computed from it at $`f`$ | Environment | -- |
+| `material_metal_detour_loss_db` | $`L_{\text{metal}}`$ | Environment | `30.0` |
+| **Persistent bias** | | | |
+| `apply_pair_bias` | random persistent bias on/off (offsets set in the layout always apply) | Setup | `false` |
+| `bias_min_cm`, `bias_max_cm` | $`b_{\min}`$, $`b_{\max}`$: the spread of antenna delays between units | Radio | `-27.0`, `20.0` |
+| `power_bias_cm_per_db` | $`k_P`$ | Radio | `0.0` |
+| `power_bias_ref_loss_db` | $`L_P`$: the loss at which the offsets were measured (zero power bias) | Radio | `0.0` |
+| `random_seed` | noise/bias seed; `0` = fixed default seed | Setup | `0` |
+| `noise_field_seed` | the [noise field](#noise-field)'s seed (the room); `0` = `random_seed` | Setup | `0` |
 
 Custom materials aren't shown in the setup GUI; add them to a preset by hand. The built-in materials' values are fixed (see the [Material table](#material-table)).
 

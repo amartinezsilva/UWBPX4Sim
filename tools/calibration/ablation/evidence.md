@@ -28,7 +28,7 @@ Datasets:
 | Dropout curve ($`p_{\min}`$, $`L_c`$, $`w`$, $`L_{\max}`$) | **+** reception against $`L`$ measured on both radios; $`L_{\max}`$ from the weakest exchange | ~ floor 2 % to 10 m; the curve is borrowed from DWS1000 | ~ floor not identifiable | · no dropout logged | · not logged | ~ datasheet; driver gaps | Measured only by Santamaria, borrowed elsewhere. Reception against $`L`$ (#15) is testable on Santamaria and TIERS only. |
 | Received-power bias $`k_P`$ | **+** DWM3000EVB 0.6; **−** DWS1000 0.04 [0] | **+** 0.94-1.10 [1.0] | **+** 0.99 | **+** 0.98 static, 0.82-0.95 flights | **−** clear links 0.01 [0]; confounded with first-path power | **−** sign flips ground/flight [0] | Supported by 4 systems, absent in 3. APS011 gives the physics. Test: `no_power_bias`. |
 | $`k_P`$ on obstacle loss (not only $`L_d`$) | · | · | · | ~ measured SNR drops only 0-4 dB behind obstacles, yet the preset gets the shifts through 9-19 dB × $`k_P`$; blocked legs keep the slope when the bias is fitted per trial | ~ obstacle runs too light | · | Kept (Phase 3): with folding gone it carries the whole static metal shift with the 30 dB detour (−27.9 against −28.1 cm). In flight the real slope behind obstacles disappears (+0.16 cm/dB): a known limit. |
-| Reference loss $`L_P`$ | ~ 6 dB (2 m, where offsets were measured) | ~ 6 | ~ 16.6 (mean loss) | · cancels in TDOA [0] | · [0] | · [0] | A convention: with $`k_P`$ it only sets which distance has zero bias, and the mean is removed in validation. Candidate: one fixed convention. |
+| Reference loss $`L_P`$ | ~ 6 dB (2 m, where offsets were measured) | ~ 6 | ~ 16.6 (mean loss) | · cancels in TDOA [0] | · [0] | · [0] | With $`k_P`$ it sets which loss has zero bias: the loss at which each system's offsets were measured. **Kept** (Phase 3): it differs between systems (0 to 16.6 dB), so users fitting their own offsets need it. |
 
 ## NLOS
 
@@ -80,3 +80,18 @@ The plugin produces no CIR, so these are evidence, not metrics.
 - **Hard-NLOS noise:** variant `flat_nlos_noise` ($`\sigma`$ stays at $`\sigma_{\min}`$ behind obstacles), on `lps_tdoa` only.
 - **Dielectric delay, noise mean:** unused, so there was nothing to ablate. Dropped on the evidence above (Phase 3).
 - **Coupled terms** (the metal detour and the hard-NLOS noise; the field and $`\sigma_{\min}`$; the zones and the field): ablated without a refit for significance. A drop or merge candidate is judged again with its coupled parameter refitted (Phase 3).
+
+## Final ablation (Phase 4, commit f1a4a1a)
+
+Each term switched off alone against the baseline, three replicates each (`run.py`, then `summarize.py <variant>`; outputs in `build/<variant>/`). *Worse* and *better* mean the off value lies outside the baseline's 5-95 % band, farther from (or closer to) the real value. Every term passes the significance rule.
+
+| Term | Variant | Worse | Better | Worse in | Reading |
+| --- | --- | --- | --- | --- | --- |
+| Noise field | `no_noise_field` | 132 | 64 | Santa. (both radios), Pfeif., UTIL static and flights, MILUV (both presets) | **Keep.** Static noise W1 0.3-1.1 → 1.7-3.5 cm and short-term noise up about 70 % without it. The 64 better are correlation at short lag (41) and the flights' spread between positions and noise W1 (23): in flight the field's share is too high (a known limit, see the field length row). Lowering it (variance kept) was tried on the flight presets and rejected: `dwm1000_twr` 0.918 → 0.75 / 0.60 lowers the correlation but worsens the clear links it was fitted on (robust sd 4.75 → 5.26 / 5.59 cm, real 4.60); `lps_tdoa` 0.66 → 0.58 / 0.50 loses UTIL's static noise (W1 0.28 → 0.41 / 0.70 cm) and the LOS flights' robust sd. The real flight correlation falls at the same rate as the model's but starts lower, as if part of the flight noise decorrelated within 0.1 m: a second, short scale the single field doesn't have. |
+| Outlier zones | `no_outlier_zones` | 84 | 11 | Pfeif., UTIL flights, MILUV (both presets) | **Keep.** Without it the flight tails vanish (Pfeiffer 2.9 → 0.01 %, real 3.7). The 9 better on UTIL are constellation 1, whose real tails are 0.08 %: zones are installation-dependent. |
+| Late lock | `no_late_lock` | 47 | 0 | UTIL flights, MILUV | **Keep.** MILUV p95 58.6 → 30.0 cm (real 74.6), tails 3.1 → 0.5 % (real 6.9). |
+| Power bias $`k_P`$ | `no_power_bias` | 26 | 8 | Santa. DWM3000EVB, TIERS, Pfeif., UTIL, MILUV `lps_twr` | **Keep.** Off, the error-against-$`L`$ slope goes to about 0 in five datasets whose real slope is 0.33-1.49 cm/dB; TIERS total W1 2.2 → 9.0 cm. The better ones: MILUV clear links and UTIL NLOS flights, whose real slope is about 0 (known limit), and Santamaria DWM3000EVB total W1 (13.1 → 7.7 cm), where the slope is right but the offsets' centring isn't. |
+| Pair offsets | `no_pair_offsets` | 23 | 1 | Santa. DWS1000, TIERS, UTIL flights, MILUV, Eliko | **Keep.** Eliko flight spread between positions 8.5 → 3.3 cm (real 20.1). |
+| Materials | `no_materials` | 22 | 3 | UTIL static and flights | **Keep.** One dataset. The 3 better: the wooden shelf and cabinet, whose shifts the ITU wood rate doesn't reach. |
+| Metal detour | `no_metal_detour` | 7 | 0 | UTIL static and flights | **Keep.** One dataset, one cabinet. |
+| Hard-NLOS noise | `flat_nlos_noise` | 10 | 2 | UTIL static and flights | **Keep.** One dataset. The 2 better are on the wooden shelf. |

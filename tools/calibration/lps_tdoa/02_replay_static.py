@@ -20,7 +20,7 @@ tests share one field too.
 
 Labels are "<group>-<test>|<replicate>" (group: dist, angle, los, nlos).
 Output in build/replay_static/ (gitignored): setups, worlds, jobs.txt,
-offsets.txt and sim.txt (docs/validation.md#the-replay-harness). Runs inside
+offsets.txt and sim.txt (tools/calibration/plugin_replay/README.md). Runs inside
 the container.
 
 Usage: python3 02_replay_static.py [path/to/util/dataset]

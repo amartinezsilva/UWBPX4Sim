@@ -31,7 +31,7 @@ Each preset is calibrated from a real UWB dataset (details and validation in [Me
 | `dws1000_twr` | Santamaria-Pedrón et al. CIR dataset [4] | Qorvo DWS1000 (DW1000, channel 5) | TWR | Static, LOS only |
 | `dwm1001dev_twr` | Morón et al. TIERS dataset [5] | Qorvo DWM1001-DEV (DW1000, channel 5) | TWR | Static and slow ground motion, LOS only |
 | `dwm1000_twr` | MILUV [6] | Custom DWM1000 boards (DW1000, channel not stated) | TWR | Flight, three drones, LOS |
-| `dwm3000evb_twr` | Santamaria-Pedrón et al. CIR dataset [4] | Qorvo DWM3000EVB (DW3000, channel 5) | TWR | Static, LOS only |
+| `dwm3000evb_twr` | Santamaria-Pedrón et al. CIR dataset [4] | Qorvo DWM3000EVB (DW3000, channel 5) | TWR | Static, LOS only; preliminary |
 
 Pfeiffer et al.'s TDoA flights [3] were also used to test the Loco Positioning TDOA preset on a second installation.
 

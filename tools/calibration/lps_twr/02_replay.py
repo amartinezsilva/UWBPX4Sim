@@ -13,7 +13,7 @@ and seeds come from one generator with a fixed master seed.
 
 Labels are "<fit|heldout>-<flight>|<replicate>". Output in build/replay/
 (gitignored): tracks, setups, jobs and sim.txt (see
-docs/validation.md#the-replay-harness). Runs inside the container.
+tools/calibration/plugin_replay/README.md). Runs inside the container.
 
 Usage: python3 02_replay.py [path/to/uwb_dataset.zip]
 """
