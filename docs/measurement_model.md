@@ -123,7 +123,7 @@ Part of a real link's noise isn't new at every measurement: it's a pattern fixed
 
 ```math
 n = \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qquad w \sim \mathcal{N}(0, 1), \qquad
-\operatorname{corr}\left(g_{jt}(\mathbf{x}), g_{jt}(\mathbf{x}')\right) = e^{-|\mathbf{x} - \mathbf{x}'| / \ell_g}
+\mathrm{corr}\left(g_{jt}(\mathbf{x}), g_{jt}(\mathbf{x}')\right) = e^{-|\mathbf{x} - \mathbf{x}'| / \ell_g}
 ```
 
 - $`g_{jt}`$ is a unit-variance random field, one per link (anchor $`j`$, tag $`t`$), over $`\mathbf{x}`$, the tag's and the anchor's positions stacked. With a fixed anchor it varies with the tag's position only. $`\ell_g`$ = `noise_field_length_m`.
