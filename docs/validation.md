@@ -27,7 +27,7 @@ Every preset is checked the same way. The dataset's geometry is replayed through
 - **Offsets:** presets centre the offsets on zero, so the real data's mean offset is removed first.
 - **Corrupted exchanges** are excluded by a rule stated per dataset; **quantised** data has the simulated ranges rounded to the same resolution.
 - **Weighting:** every link counts equally. Gross outliers (1 m or more; with obstacles, 3 m or more) are excluded from the distribution metrics and reported apart.
-- **Replicates:** 20, each with its own seed, offsets and noise field. Simulated values are the median [5-95 % range].
+- **Replicates:** 20, each with its own seed, offsets and multipath error. Simulated values are the median [5-95 % range].
 - **In-sample or held-out:** each preset says whether the data shown was used to fit it.
 
 ### Metrics
@@ -41,11 +41,11 @@ Noise is each link's error with its median removed; the total error keeps the of
 | 95th percentile | Of the absolute total error | Tails |
 | Noise robust sd | 1.4826 x median absolute deviation | $`\sigma`$ |
 | Short-term noise | Robust sd of consecutive differences / $`\sqrt{2}`$ | The white part of the noise |
-| Tails, still / moving | Share beyond 5 x the real robust sd, with both ends still or either moving | Outlier zones, late lock |
+| Tails, still / moving | Share beyond 5 x the real robust sd, with both ends still or either moving | Undetected direct path |
 | Gross errors | Share 1 m or more from the link's median | Failures (not modelled) |
-| Asymmetry | $`(p_{95} + p_5 - 2p_{50})/(p_{95} - p_5)`$ of the noise: positive when long errors outweigh short ones [12, 13] | Outliers, late lock |
-| Correlation at 0.1 / 0.3 / 1 m | Of a link's error between ranges that far apart along the path [14] | Noise field |
-| Spread between positions | Robust sd of the link medians within an anchor | Noise field, offsets |
+| Asymmetry | $`(p_{95} + p_5 - 2p_{50})/(p_{95} - p_5)`$ of the noise: positive when long errors outweigh short ones [12, 13] | Undetected direct path |
+| Correlation at 0.1 / 0.3 / 1 m | Of a link's error between ranges that far apart along the path [14] | Multipath error |
+| Spread between positions | Robust sd of the link medians within an anchor | Multipath error, offsets |
 | Error against $`L`$ | Slope of the link median error against $`L = 20\log_{10} d`$ within an anchor, cm/dB [6, 15] | Power bias |
 | Packet reception | Share of attempts that give a range, per bin of loss [16] | Dropout curve |
 | NLOS shift, spread change | Per obstacle: change of the median and of the robust sd against the same geometry in LOS | Materials, hard NLOS |
@@ -78,7 +78,7 @@ In every preset's table, values marked *Assumption* aren't measured on that syst
 | `min_noise_stddev_cm` | 12 | Eliko's range errors [7]: sd 9-12.6 cm per pair |
 | `bias_min_cm`, `bias_max_cm` | -21, 21 | Pair offsets, sd 12.2 cm, one per anchor and one per tag; mean removed |
 | `update_rate_hz` | 10 | Eliko's documentation [3] (this run: 2-3.5 Hz per pair) |
-| Noise field, outliers, late lock, power bias | off | No evidence on this data (below) |
+| Multipath error, undetected direct path, power bias | off | No evidence on this data (below) |
 
 Replayed with both robots along their recorded paths, 20 replicates:
 
@@ -99,9 +99,9 @@ Flight: shared ground-truth error removed.
 *Figure 1: Eliko's run, ground and flight, as recorded. The noise matches; the real total error is wider, from the ground truth's own drift in flight, which also tilts the real power-bias slope (-2.9 cm/dB). The spike at zero in the noise panel, real and simulated alike, comes from links with few ranges, whose median is one of them.*
 
 - **Reproduced:** the noise distribution (noise W1 1.1-1.5 cm), with the 12 cm floor from Eliko's own characterisation.
-- **Limits:** the total error is wider in reality (95th percentile 44 against 33 cm) and so are the real tails; the real error is correlated in time (0.53 at 0.1 m in flight) and the simulated one isn't. A noise field reproduces the correlation, but every setting tried lost noise W1, and the correlation is clearest in flight, where the LiDAR ground truth's error is slow too: the data can't tell the radio's from the ground truth's, so the field stays off.
+- **Limits:** the total error is wider in reality (95th percentile 44 against 33 cm) and so are the real tails; the real error is correlated in time (0.53 at 0.1 m in flight) and the simulated one isn't. The multipath error reproduces the correlation, but every setting tried lost noise W1, and the correlation is clearest in flight, where the LiDAR ground truth's error is slow too: the data can't tell the radio's from the ground truth's, so the field stays off.
 - **No power bias:** the slope changes sign between ground and flight (+1.6 against -1.7 cm/dB).
-- **No late lock:** the tags hang under the M210 and their lines to the anchors point down, away from the body.
+- **No shadowing:** the tags hang under the M210 and their lines to the anchors point down, away from the body.
 
 ### Loco Positioning TDOA preset (`lps_tdoa`)
 
@@ -120,7 +120,7 @@ Flight: shared ground-truth error removed.
 
 #### Static data
 
-Each test replayed with its obstacle as a box from UTIL's markers, 20 replicates; each replicate is one room (one noise field) for all tests, as UTIL's radios stayed in place.
+Each test replayed with its obstacle as a box from UTIL's markers, 20 replicates; each replicate is one room (one multipath error field) for all tests, as UTIL's radios stayed in place.
 
 | LOS | Real | Simulated |
 | --- | ---: | ---: |
@@ -181,13 +181,13 @@ Each flight replayed along its Vicon path, the boxes fitted to UTIL's surveyed c
 
 ![UTIL NLOS flights: error CDF, noise, error against L](images/lps_tdoa_flights_nlos.png)
 
-*Figure 5: UTIL's NLOS flights, trials 2-4 pooled. Behind metal the real error jumps by 1-2 m in runs; the late lock reproduces most of these tails.*
+*Figure 5: UTIL's NLOS flights, trials 2-4 pooled. Behind metal the real error jumps by 1-2 m in runs; shadowing reproduces most of these tails.*
 
 - **Reproduced:** static and flight noise, the persistent error per position (static), the power bias in LOS, the metal and plastic shifts and metal's wider spread, the flight tails pooled, still and moving, and behind metal (7.6 against 7.7 %). Blocked links keep measuring (78-99 % of their rate), as the model assumes.
 - **Limits:**
   - Wood as a solid box: the hollow cabinet's shift is over-predicted (-9.9 against -4.5 cm), the shelf's under-predicted (-6.5 against -11.2 cm).
   - Noise level and outlier rate belong to the installation: one preset gives the quiet constellations 1 and 2 too much noise and too many tails, and constellation 3 too few.
-  - In flight the correlation starts too high and the spread between positions overshoots (see [Noise field](measurement_model.md#noise-field)).
+  - In flight the correlation starts too high and the spread between positions overshoots (see [Multipath error](measurement_model.md#multipath-error)).
   - Static short-term noise is too high (4.6 against 3.0 cm): real values 25 ms apart share part of their error.
   - Behind obstacles in flight the real power bias vanishes (0.18 cm/dB behind metal against 1.55 simulated), and gross errors behind metal are under-produced (2.6 against 4.4 %).
 
@@ -267,7 +267,7 @@ Same geometry replayed, 20 replicates, each anchor keeping one offset:
 
 *Figure 7: DW3000 static data, lab and corridor. The persistent error per position and the power bias match; the corridor carries the signal farther than free space, so reception stays at 20-70 % out to 60 m.*
 
-- **Reproduced:** the error per position (from the noise field: without it, 2.0 and 4.3 cm), the power bias, reception up to about 24 dB (16 m).
+- **Reproduced:** the error per position (from the multipath error: without it, 2.0 and 4.3 cm), the power bias, reception up to about 24 dB (16 m).
 - **Limits:** the noise core is too wide (2.9 against 2.1 cm); the real tails (2.5 %) aren't produced; the total error is off by more than its range (W1 13.1 cm), and is closer without the power bias, a sign the offsets aren't centred right. The corridor guides the signal ($`n \approx`$ 1.5), so reception is over-predicted at 24-33 dB and under-predicted beyond: the preset describes free space.
 
 ### DWS1000 TWR preset (`dws1000_twr`)
@@ -364,7 +364,7 @@ Each tag replayed along its Vicon path and attitude, riding on the body box, 20 
 | Tails (%) | 4.2 | 4.7 [3.8, 5.8] | 6.9 | 3.1 [2.8, 3.5] |
 | Gross errors, 1 m or more (%) | 0.16 | 0.04 | 1.22 | 0.50 |
 
-Share of flying ranges more than 30 cm long, lines crossing the drone's body (the late lock's target):
+Share of flying ranges more than 30 cm long, lines crossing the drone's body (where shadowing applies):
 
 | Distance | 1-2 m | 2-3 m | 3-4 m | 4-5 m | 5-6 m | 6-9 m |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -373,12 +373,12 @@ Share of flying ranges more than 30 cm long, lines crossing the drone's body (th
 
 ![DWM1000 TWR flights: error CDF, noise, error against L](images/dwm1000_twr_flights.png)
 
-*Figure 10: MILUV's flights, all links. The clear links match; with the drone on the line the real error has a long tail of late readings, which the late lock reproduces only where the line crosses the body box.*
+*Figure 10: MILUV's flights, all links. The clear links match; with the drone on the line the real error has a long tail of late readings, which shadowing reproduces only where the line crosses the body box.*
 
-- **Reproduced:** the clear links (noise, tails), and the late lock's growth with distance on lines through the body, within the replicates' range in every distance bin.
+- **Reproduced:** the clear links (noise, tails), and the growth of shadowing with distance on lines through the body, within the replicates' range in every distance bin.
 - **Limits:**
   - The real effect is wider than the body: drone-side lines that miss the box read long 26 % of the time, against 4.6 % simulated, and steep lines through it are over-predicted. So all links together are too narrow (robust sd 7.5 against 10.7 cm, tails 3.1 against 6.9 %).
-  - In flight the correlation starts too high (see [Noise field](measurement_model.md#noise-field)).
+  - In flight the correlation starts too high (see [Multipath error](measurement_model.md#multipath-error)).
   - Drone-to-drone links weren't checked.
 - **Out of sample:** `lps_twr` run on these flights gives noise W1 8.2 cm on all links (this preset 4.6), and no late readings (tails 0.5 %).
 
@@ -388,9 +388,9 @@ What the simulator gets wrong or leaves out, from [Calibration](#calibration). T
 
 **Approximate:**
 - **Noise level and outlier rate belong to the installation.** One preset fits one pool: UTIL's anchor layouts range from 0.1 to 5.5 % tails in the same room, and Pfeiffer et al.'s TDoA arena is three times noisier than UTIL's with the same hardware.
-- **The noise field is a statistical room**, not the dataset's map: each seed is a new room. In flight its correlation starts too high and the spread between positions overshoots (UTIL, MILUV).
+- **The multipath error is a statistical room**, not the dataset's map: each seed is a new room. In flight its correlation starts too high and the spread between positions overshoots (UTIL, MILUV).
 - **Obstacles:** the right links and signs, but wood as a solid box is off both ways, the real power bias vanishes behind obstacles in flight, and metal's 1-3 m gross errors are under-produced. The plastic, cardboard, foam and metal detour values are assumptions, tested only on UTIL's objects.
-- **Late lock** applies only where the line crosses a vehicle's body box or metal. On MILUV the real effect is wider (drone-side lines that miss the body read long too), so about half of it is reproduced.
+- **Shadowing** applies only where the line crosses a vehicle's body box or metal. On MILUV the real effect is wider (drone-side lines that miss the body read long too), so about half of it is reproduced.
 - **Tails in static data** (1-3.6 % beyond 5 sd on Santamaria-Pedrón et al.'s and TIERS's data) aren't produced, nor are short outliers (a first path detected early).
 - **Each run draws new offsets and a new room**, which can move results by about 4 cm: average over seeds, or set measured offsets with `bias_cm` in the layout.
 

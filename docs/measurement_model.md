@@ -15,8 +15,7 @@ Parameters are introduced below as `code` next to the symbol they set; all of th
   - [Link budget](#link-budget)
 - [Noise, dropout and bias](#noise-dropout-and-bias)
   - [Noise standard deviation and dropout probability](#noise-standard-deviation-and-dropout-probability)
-  - [Noise field](#noise-field)
-  - [Outliers](#outliers): [outlier zones](#outlier-zones), [late lock](#late-lock)
+  - [Multipath](#multipath): [multipath error](#multipath-error), [undetected direct path](#undetected-direct-path)
   - [Deterministic bias](#deterministic-bias)
 - [TWR measurement](#twr-measurement)
 - [TDOA measurement](#tdoa-measurement)
@@ -55,7 +54,7 @@ For a tag at $`\mathbf{p}_t`$ and an anchor at $`\mathbf{a}`$, the true range is
 A mesh can model a hollow object by its actual walls and shelves, but with the current presets, a solid shape is the better model for furniture: the presets were calibrated on solid boxes (see [Static data](validation.md#static-data)). Chord lengths are merged per material, so overlapping collisions or links of one wall aren't counted twice:
 
 - $`\ell_m`$ -- chord length through obstacles of material $`m`$. Untagged obstacles are the `generic` material. With `enable_material_attenuation: true`, an obstacle's material comes from a `<uwb:material>` element inside one of its `<collision>`s or its `<model>`, or else from a `__material_<name>` suffix on its link or model name, e.g. `wall_1__material_concrete`. The most specific one wins: collision, link name, model, then model name. `<uwb:material>` is a custom SDF element, so declare its prefix on the root, `<sdf version="1.9" xmlns:uwb="https://github.com/amartinezsilva/UWBPX4Sim">` (SDF's own `<material>` only describes appearance). Names are case-insensitive. The built-in materials are in the [Material table](#material-table). You can add your own, see [Custom materials](#custom-materials). Any other name logs a warning once and counts as `generic`.
-- $`\ell_{\text{body}}`$ -- chord length through the vehicles' `base_link`s (the carrier's own included). It adds no loss; it decides, with metal, where the [late lock](#late-lock) applies.
+- $`\ell_{\text{body}}`$ -- chord length through the vehicles' `base_link`s (the carrier's own included). It adds no loss; it decides, with metal, where [shadowing](#undetected-direct-path) applies.
 
 ### Link budget
 
@@ -70,7 +69,7 @@ Each material contributes $`A_m(\ell_m)`$, from the length $`\ell_m`$ the line c
 - $`L_d`$ is free-space path loss relative to 1 m, with path-loss exponent $`n`$ = `path_loss_exponent` (2 in free space).
 - $`\alpha_m`$ is material $`m`$'s attenuation rate in dB/m at the carrier frequency $`f`$ = `carrier_frequency_ghz`. For ITU-R P.2040 [4] building materials (concrete, plasterboard, wood, glass), with relative permittivity $`\varepsilon_r = a`$ and conductivity $`\sigma_c = c\, f^{d}`$ S/m from that recommendation's Table 3, $`\alpha = 1636\, \sigma_c / \sqrt{\varepsilon_r}`$; for the other dielectrics, $`\alpha = 90.96\, f\, \sqrt{\varepsilon_r}\, \tan\delta`$ from their loss tangent. The resulting rates are in the [Material table](#material-table). For what these parameters mean and how the rate grows with carrier frequency, see [UWB basics: Signals through obstacles](uwb_basics.md#signals-through-obstacles). Built-in materials can't be changed; to use other values, define a [custom material](#custom-materials) under a new name.
 - Metal isn't penetrated (see [UWB basics](uwb_basics.md#signals-through-obstacles)): the first path detours around it, costing $`L_{\text{metal}}`$ = `material_metal_detour_loss_db` (30 dB, see the [Material table](#material-table)) once per link, however many metal obstacles it crosses.
-- The vehicles' own bodies add no loss, so they never make a link NLOS: what they do is modelled by the [late lock](#late-lock).
+- The vehicles' own bodies add no loss, so they never make a link NLOS: what they do is modelled as [shadowing](#undetected-direct-path).
 
 A link is **LOS** if its line crosses no obstacle ($`L_{\text{obs}} = 0`$) and **NLOS** otherwise. The NLOS regime depends on the obstacle alone, not on distance:
 
@@ -78,7 +77,7 @@ A link is **LOS** if its line crosses no obstacle ($`L_{\text{obs}} = 0`$) and *
 | --- | --- | --- |
 | LOS | $`L_{\text{obs}} = 0`$ | distance only |
 | Soft NLOS | $`0 < L_{\text{obs}} < L_h`$ | power bias only; $`\sigma`$, $`p`$ unchanged |
-| Hard NLOS | $`L_{\text{obs}} \ge L_h`$ | power bias; $`\sigma`$ doubles every $`L_2`$ dB above $`L_h`$; behind metal, [late lock](#late-lock) while moving; $`p`$ unchanged |
+| Hard NLOS | $`L_{\text{obs}} \ge L_h`$ | power bias; $`\sigma`$ doubles every $`L_2`$ dB above $`L_h`$; behind metal, [shadowing](#undetected-direct-path) while moving; $`p`$ unchanged |
 
 With $`L_h`$ = 4 dB, soft NLOS covers light obstacles (cardboard, foam, up to about 13 cm of plasterboard); furniture, walls and metal are hard. By default obstacles add noise and bias but never drop a measurement (see [the option](#noise-standard-deviation-and-dropout-probability) to change it): dropout follows distance alone, and a link goes silent only when $`L_d \ge L_{\max}`$. In UTIL's flights, metal-blocked pairs keep 78-99 % of their sample rate. A 1.2 m generic wall (37 dB) still measures, with $`\sigma`$ 2.2 times its LOS value. The [Material table](#material-table) lists more examples by material.
 
@@ -117,9 +116,21 @@ Figure 1 shows both curves.
 
 *Figure 1: Noise standard deviation against the obstacle loss, and dropout probability against the distance loss, with the `eliko_twr` values.*
 
-### Noise field
+### Multipath
 
-Part of a real link's noise isn't new at every measurement: it's a pattern fixed in space. A tag passing the same spot twice gets almost the same error, and the error changes as the tag moves about half a metre. This is consistent with multipath: reflections that arrive within the radio's resolution (about $`c/B`$ = 0.6 m for a 500 MHz channel) shift the detected first path, by an amount set by the tag's and the anchor's positions in the room. With `noise_field_share` $`f > 0`$, the Gaussian noise of each link is split into this field and a white part, keeping its variance:
+Indoors the signal arrives along many paths, and the receiver times whichever it detects first. Its ranging errors split into two parts [10]:
+
+| Part | What happens | Size | Parameters |
+| --- | --- | --- | --- |
+| [Multipath error](#multipath-error) | Reflections arriving within the radio's resolution blur the direct path's pulse and shift where it's detected | cm, at every position | `noise_field_share`, `noise_field_length_m` |
+| [Undetected direct path](#undetected-direct-path), in line of sight | The direct path is missed with nothing in the way, and a later path is taken for it | tens of cm, at fixed places | `outlier_probability`, `outlier_mean_cm` |
+| [Undetected direct path](#undetected-direct-path), shadowing | A body or metal on the line weakens the direct path, and a later, stronger path is detected | tens of cm to 2 m | `late_lock_probability_per_db`, `late_lock_mean_cm` |
+
+The multipath error is part of the noise $`n`$; the undetected direct path gives the outliers $`o = o_m + o_l`$, which read long only. All are fixed in space: a tag passing the same spot gets the same error again.
+
+#### Multipath error
+
+Reflections that arrive within the radio's resolution (about $`c/B`$ = 0.6 m for a 500 MHz channel) shift where the receiver detects the direct path, by an amount set by the tag's and the anchor's positions in the room. So part of a real link's noise isn't new at every measurement: a tag passing the same spot twice gets almost the same error, which changes as the tag moves about half a metre. The plugin models it statistically, as a Gaussian field fixed in space (a noise field): with `noise_field_share` $`f > 0`$, the Gaussian noise of each link is split into this field and a white part, keeping its variance:
 
 ```math
 n = \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qquad w \sim \mathcal{N}(0, 1), \qquad
@@ -132,14 +143,9 @@ n = \sigma\left(\sqrt{f}\, g_{jt}(\mathbf{x}) + \sqrt{1-f}\, w\right), \qquad w 
 - **Evidence:** persistent errors per position on Santamaria-Pedrón et al.'s still tags (both radios, following the CIR's first path against its peak), and errors fixed in space on UTIL's, Pfeiffer et al.'s, TIERS's and MILUV's moving tags.
 - *Limit:* in flight (UTIL, MILUV) the real correlation starts lower than the field's, as if part of the noise decorrelated within 0.1 m; one length can't give that.
 
-### Outliers
+#### Undetected direct path
 
-Some readings are much longer than the noise allows, typically because the receiver timed a later path than the direct one. Two terms produce them, and they add up, $`o = o_m + o_l`$:
-
-- **Outlier zones** ($`o_m`$): long readings at places fixed in the room, on any link.
-- **Late lock** ($`o_l`$): long readings on links blocked by a conductor (metal, or a vehicle's body) while an end moves.
-
-Both use the same zones. A link reads long wherever a unit-variance random field $`h_{jt}(\mathbf{x})`$ (built like the [noise field](#noise-field): same length $`\ell_g`$, same room seed, independent of it) exceeds its $`1 - p`$ quantile, by an excess of mean $`m`$:
+When the direct path falls below the receiver's detection threshold, the receiver takes a later path for it and the range reads long. The plugin places these readings in zones fixed in space: a link reads long wherever a second unit-variance field $`h_{jt}(\mathbf{x})`$ (built like the multipath error's: same length $`\ell_g`$, same room seed, independent of it) exceeds its $`1 - p`$ quantile, by an excess of mean $`m`$:
 
 ```math
 Z(h;\, p, m) = m\,\frac{\left(h - z\right)_+}{\varphi(z)/p - z}, \qquad z = \Phi^{-1}(1 - p)
@@ -147,7 +153,7 @@ Z(h;\, p, m) = m\,\frac{\left(h - z\right)_+}{\varphi(z)/p - z}, \qquad z = \Phi
 
 with $`\Phi`$, $`\varphi`$ the standard normal distribution and density. A share $`p`$ of positions reads long, more so towards a zone's centre; the excess averages $`m`$ and is close to exponential. A tag passing through a zone gets a run of long readings, and the same ones again when it comes back. A still tag inside a zone reads long all the time, which a static recording sees as that link's offset rather than as outliers.
 
-#### Outlier zones
+**In line of sight**, on every link:
 
 ```math
 o_m = Z\left(h_{jt}(\mathbf{x});\, p_o,\, m_o\right)
@@ -156,21 +162,19 @@ o_m = Z\left(h_{jt}(\mathbf{x});\, p_o,\, m_o\right)
 with $`p_o`$ = `outlier_probability` and $`m_o`$ = `outlier_mean_cm`. Off by default ($`p_o = 0`$).
 
 - **Evidence:** in UTIL's and Pfeiffer et al.'s flights, long readings come in runs (45-48 % in runs of 10 or more) and their rate at a place repeats between flights; UTIL's static tests show almost none, as the zones predict.
-- It's an empirical term: it reproduces the error distribution, but the physical cause isn't established. Real outliers also occur with nothing moving (TIERS, Santamaria-Pedrón et al.'s data), which it doesn't produce.
+- **Cause:** plausible, not established. The term reproduces the error distribution, and on MILUV's clear links the long readings report a stronger path than the direct one, as shadowed links do.
 
-#### Late lock
-
-On a link whose line crosses a conductor while an end moves (and 0 otherwise):
+**Shadowing**, on a link whose line crosses a conductor (a body or metal) while an end moves, and 0 otherwise:
 
 ```math
 o_l = Z\left(h^{l}_{jt}(\mathbf{x});\, p_l,\, m_l\right), \qquad p_l = \min\left(1,\ k_l L_d\right)
 ```
 
-with $`k_l`$ = `late_lock_probability_per_db`, $`m_l`$ = `late_lock_mean_cm` and $`h^{l}_{jt}`$ a third field, independent of the other two. Off by default ($`k_l = 0`$ or $`m_l = 0`$).
+with $`k_l`$ = `late_lock_probability_per_db`, $`m_l`$ = `late_lock_mean_cm` and $`h^{l}_{jt}`$ a field of its own, independent of $`g_{jt}`$ and $`h_{jt}`$. Off by default ($`k_l = 0`$ or $`m_l = 0`$).
 
 - **When it applies:** the segment crosses metal ($`\ell_{\text{metal}} > 0`$) or a vehicle's body (its `base_link` collisions, $`\ell_{\text{body}} > 0`$), and either end moves faster than 2 mm/s (fixed: a hovering SITL drone moves at 2-41 mm/s, a parked one at most 1 mm/s). It depends on whether the segment crosses, not on how much.
 - **Where it applies follows from geometry:** the vehicle model's collision shapes, where the tag is mounted, and the obstacles tagged `metal`. Vehicles are found as models carrying a UWB link, their body as the link named `base_link`. A tag on top of the body, ranging to anchors above it, is never blocked by it.
-- **Longer links lock late more often:** $`p_l`$ grows with the distance loss $`L_d`$.
+- **Longer links are shadowed more often:** $`p_l`$ grows with the distance loss $`L_d`$.
 - **A body is a conductor here but adds no loss** in the [link budget](#link-budget): the direct path through MILUV's drone is only 2-4.5 dB weaker, against 10.7-15.7 dB behind UTIL's metal cabinet, below $`L_h`$.
 - **Evidence:** two datasets, both in flight. On MILUV, links through the drone's own body read long 35-45 % of the time, by up to 1 m, in runs, growing with link length; on UTIL, the leg behind a metal cabinet reads long by 1.5-2.1 m on about 25 % of its samples in flight, and never in the static tests behind the same cabinet. `dwm1000_twr` sets 0.045 per dB and 40 cm, `lps_tdoa` 0.035 per dB and 100 cm. *Assumption:* the same values for other airframes, metal objects and radios.
 - **Limit:** on MILUV the real effect is wider than the body (drone-side lines that miss it read long too), so the term reproduces about half of it (see [DWM1000 TWR preset](validation.md#dwm1000-twr-preset-dwm1000_twr)).
@@ -197,8 +201,8 @@ For anchor $`j`$ and tag $`t`$, the ground truth $`d_{jt}`$ is always published.
 n \sim \mathcal{N}(0, \sigma^2)
 ```
 
-- With a [noise field](#noise-field), part of $`n`$ is fixed in space; its marginal distribution stays $`\mathcal{N}(0, \sigma^2)`$.
-- $`o = o_m + o_l`$: the [outliers](#outliers), outlier zones and late lock.
+- With the [multipath error](#multipath-error), part of $`n`$ is fixed in space; its marginal distribution stays $`\mathcal{N}(0, \sigma^2)`$.
+- $`o = o_m + o_l`$: the [undetected direct path](#undetected-direct-path), in line of sight and shadowed.
 - $`b_{jt}`$ is the pair's fixed offset. If the anchor or the tag has one set (`bias_cm` in the layout, see [Layout files](advanced_setup.md#layout-files)), $`b_{jt}`$ is the sum of the two, a missing one counting as 0, since a real TWR offset is both antenna delays together. Otherwise $`b_{jt} \sim \mathcal{U}(b_{\min}, b_{\max})`$, with $`b_{\min}, b_{\max}`$ = `bias_min_cm`, `bias_max_cm`, is drawn once per pair and kept for the whole run when `apply_pair_bias` is on (0 otherwise). Set offsets always apply. **Every preset centres $`b_{\min}, b_{\max}`$ on zero**: it models a system whose antenna delays have been calibrated, which takes one line-of-sight measurement at a known distance. What a preset keeps is the spread of offsets between units, which one common antenna delay can't remove. Each preset's measured mean is given in its [Calibration](validation.md#calibration) section; to simulate uncalibrated hardware, shift both bounds by it.
 
 ## TDOA measurement
@@ -214,7 +218,7 @@ Clock synchronisation isn't simulated. Each leg $`k`$ (tag to anchor $`k`$) is e
 e_k = n_k + o_k + \beta_k + b_k
 ```
 
-($`n_k`$ the leg's noise and $`o_k`$ its outlier and late-lock excess, as above; $`b_k`$ is anchor $`k`$'s offset if set in the layout, otherwise drawn once per anchor from $`\mathcal{U}(b_{\min}, b_{\max})`$ when `apply_pair_bias` is on. The tag's offset cancels in the difference.). For each pair $`(i, j)`$, the ground truth ([1], Eq. 1) and the measurement are
+($`n_k`$ the leg's noise and $`o_k`$ its outlier excess, as above; $`b_k`$ is anchor $`k`$'s offset if set in the layout, otherwise drawn once per anchor from $`\mathcal{U}(b_{\min}, b_{\max})`$ when `apply_pair_bias` is on. The tag's offset cancels in the difference.). For each pair $`(i, j)`$, the ground truth ([1], Eq. 1) and the measurement are
 
 ```math
 d_{ij} = \lVert \mathbf{p}_t - \mathbf{a}_j \rVert - \lVert \mathbf{p}_t - \mathbf{a}_i \rVert, \qquad
@@ -248,11 +252,11 @@ The shipped presets tag each key the same way (`# radio`, `# environment`, ...).
 | **Link budget** | | | |
 | `path_loss_exponent` | $`n`$: how fast the signal weakens with distance in the room (2 in free space; below 2 in a corridor that guides it) | Environment | `2.0` |
 | **Noise** | | | |
-| `min_noise_stddev_cm` | $`\sigma_{\min}`$; with a noise field, its white part $`\sigma_{\min}\sqrt{1-f}`$ is the radio's and the rest the room's | Mixed | `12.0` |
+| `min_noise_stddev_cm` | $`\sigma_{\min}`$; with the multipath error, its white part $`\sigma_{\min}\sqrt{1-f}`$ is the radio's and the rest the room's | Mixed | `12.0` |
 | `snr_noise_loss_db` | $`L_s`$ (0 = flat in distance) | Radio | `0.0` |
 | `hard_nlos_loss_db`, `nlos_noise_doubling_db` | $`L_h`$, $`L_2`$ (0 = flat): how the receiver's first-path detection degrades behind obstacles | Radio | `4.0`, `29.0` |
 | `outlier_probability`, `outlier_mean_cm` | $`p_o`$, $`m_o`$ | Environment | `0.0`, `30.0` |
-| `noise_field_share`, `noise_field_length_m` | $`f`$ (0-1), $`\ell_g`$ ([Noise field](#noise-field)) | Mixed, Environment | `0.0`, `0.5` |
+| `noise_field_share`, `noise_field_length_m` | $`f`$ (0-1), $`\ell_g`$ ([Multipath error](#multipath-error)) | Mixed, Environment | `0.0`, `0.5` |
 | **Dropout** | | | |
 | `max_link_loss_db` | $`L_{\max}`$ | Radio | `37.5` |
 | `min_dropout_probability` | $`p_{\min}`$ | Radio | `0.02` |
@@ -260,7 +264,7 @@ The shipped presets tag each key the same way (`# radio`, `# environment`, ...).
 | `enable_nlos_dropout` | dropout reads $`L_d + L_{\text{obs}}`$ instead of $`L_d`$ | Environment | `false` |
 | **Obstacles** | | | |
 | `nlos_endpoint_margin_m` | ignored length at each segment end | Setup | `0.02` |
-| `late_lock_probability_per_db`, `late_lock_mean_cm` | $`k_l`$, $`m_l`$ ([Late lock](#late-lock)): the receiver, the airframe and the metal around it | Mixed | `0.0`, `0.0` |
+| `late_lock_probability_per_db`, `late_lock_mean_cm` | $`k_l`$, $`m_l`$ ([Shadowing](#undetected-direct-path)): the receiver, the airframe and the metal around it | Mixed | `0.0`, `0.0` |
 | **Materials** | | | |
 | `enable_material_attenuation` | material tags on/off | Setup | `false` |
 | `carrier_frequency_ghz` | $`f`$ (DW1000 channel 2) | Radio | `4.0` |
@@ -273,7 +277,7 @@ The shipped presets tag each key the same way (`# radio`, `# environment`, ...).
 | `power_bias_cm_per_db` | $`k_P`$ | Radio | `0.0` |
 | `power_bias_ref_loss_db` | $`L_P`$: the loss at which the offsets were measured (zero power bias) | Radio | `0.0` |
 | `random_seed` | noise/bias seed; `0` = fixed default seed | Setup | `0` |
-| `noise_field_seed` | the [noise field](#noise-field)'s seed (the room); `0` = `random_seed` | Setup | `0` |
+| `noise_field_seed` | the [multipath error](#multipath-error)'s seed (the room); `0` = `random_seed` | Setup | `0` |
 
 Custom materials aren't shown in the setup GUI; add them to a preset by hand. The built-in materials' values are fixed (see the [Material table](#material-table)).
 
@@ -344,3 +348,4 @@ Things to know:
 7. S. Gezici, H. V. Poor, "Position Estimation via Ultra-Wide-Band Signals", *Proceedings of the IEEE*, vol. 97, no. 2, pp. 386-403, 2009. https://doi.org/10.1109/JPROC.2008.2008840 (preprint: https://arxiv.org/abs/0807.2730)
 8. A. Liu, S. Lin, J. Wang, X. Kong, "A Method for Non-line of Sight Identification and Delay Correction for UWB Indoor Positioning", *IEEE Conference on Industrial Electronics and Applications (ICIEA)*, 2022, pp. 9-14. https://opus.lib.uts.edu.au/handle/10453/165671
 9. D. Neirynck, M. O'Duinn, C. McElroy (DecaWave), *Characterisation of the NLOS Performance of an IEEE 802.15.4a Receiver*. https://qorvo.com/resources/d/characterisation-of-the-nlos-performance-of-an-ieee-802-15-4a-receiver
+10. B. Alavi, K. Pahlavan, "Modeling of the TOA-based distance measurement error using UWB indoor radio measurements", *IEEE Communications Letters*, vol. 10, no. 4, pp. 275-277, 2006.
