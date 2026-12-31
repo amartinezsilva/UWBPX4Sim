@@ -14,7 +14,7 @@ A ready-to-use Ultra-Wideband simulator for relative localization of multi-robot
 
 - **UWB measurement plugin** for Gazebo: two-way ranging (TWR) or time difference of arrival (TDOA), with noise, dropout and bias driven by distance. See [Measurement model](docs/measurement_model.md).
 - **LOS and NLOS links**: obstacles between a tag and an anchor are detected from the world geometry, and the loss through them puts each link in line of sight (LOS) or one of two non-line-of-sight (NLOS) regimes: soft NLOS (biased) or hard NLOS (biased and noisier). Obstacles never drop measurements; only distance does. Obstacles can be tagged with a material (concrete, plasterboard, wood, glass, plastic, cardboard, foam or metal), each with its own attenuation; see the [Material table](docs/measurement_model.md#material-table). You can also define [custom materials](docs/measurement_model.md#custom-materials) of your own (uncalibrated).
-- **Seven calibrated presets**, one per system and mode, each from a real dataset (see [Calibration datasets](#calibration-datasets) for which to start from). Tune one and save your own from the setup GUI.
+- **Seven calibrated presets**, one per system and mode, each from a real dataset (see [Calibration datasets](#calibration-datasets) for which to start from). Tune one and save your own from the setup GUI, or [get one from your own data](#a-preset-from-your-own-data).
 - **Multi-robot layouts** from one YAML file: UAVs and UGVs carrying any mix of tags and anchors, plus anchors fixed in the world. Vehicle models and the ROS 2 bridge are generated from it.
 - **Guided setup** with a browser GUI, a one-command **launcher**, and **RViz** showing the robots, transceivers and live UWB links for any layout.
 - **ROS 2 offboard nodes** that fly the UAVs and drive the UGVs along CSV trajectories.
@@ -35,7 +35,7 @@ Each preset is one system, calibrated on one real dataset (details and validatio
 
 **Which preset to start from:**
 
-1. **Your hardware is in the table:** use its preset, whatever your environment. The radio sets most of the behaviour (noise floor, power bias, offsets), and it differs between systems on the same chip. Then refit the environment parameters from your own data (the *Kind* column in the [parameter reference](docs/measurement_model.md#parameter-reference)).
+1. **Your hardware is in the table:** use its preset, whatever your environment. The radio sets most of the behaviour (noise floor, power bias, offsets), and it differs between systems on the same chip. Then refit the environment parameters [from your own data](#a-preset-from-your-own-data) (the *Kind* column in the [parameter reference](docs/measurement_model.md#parameter-reference)).
 2. **TDOA:** `lps_tdoa`, the only TDOA preset, and the only one with measured obstacles.
 3. **TWR, flying:** `lps_twr`; `dwm1000_twr` if the tags sit where the drone's own body blocks lines to the anchors.
 4. **TWR, static or ground robots:** `dwm1001dev_twr` or `dws1000_twr` (channel 5); `dws1000_twr` for long links (measured out to 60 m).
@@ -50,6 +50,16 @@ Pfeiffer et al.'s TDoA flights [3] were also used to test the Loco Positioning T
 4. J. C. Santamaria-Pedrón, R. Berkvens, C. Reaño, J. J. Pérez-Solano, J. Torres-Sospedra, "Performance Evaluation of UWB in Indoor Environments: CIR and Coverage Analysis", *IEEE SENSORS*, 2026 (to appear). [Data](https://doi.org/10.5281/zenodo.21099647).
 5. P. Torrico Morón, S. Salimpour, L. Fu, X. Yu, J. Peña Queralta, T. Westerlund, "Benchmarking UWB-Based Infrastructure-Free Positioning and Multi-Robot Relative Localization: Dataset and Characterization", *IEEE Sensors Applications Symposium (SAS)*, 2023. [Paper](https://ieeexplore.ieee.org/document/10254018/), [data](https://github.com/TIERS/uwb-relative-localization-dataset).
 6. M. A. Shalaby, S. S. Ahmed, N. Dahdah, C. C. Cossette, J. Le Ny, J. R. Forbes, "MILUV: A Multi-UAV Indoor Localization dataset with UWB and Vision", *IJRR*, vol. 45, no. 11, 2026. [Paper](https://journals.sagepub.com/doi/full/10.1177/02783649251405898), [website](https://www.decar.ca/miluv/), [data](https://doi.org/10.25452/figshare.plus.28386041.v1).
+
+### A preset from your own data
+
+The [auto-tuner](tools/autotune/README.md) turns a recording of UWB ranges with ground truth (two CSV files) into a preset for your system, and tests it on data left out of the fit. TWR in line of sight only, for now:
+
+```bash
+python3 tools/autotune/autotune.py my_recording --base lps_twr --name my_system
+```
+
+See its [instructions](tools/autotune/README.md#how-to-use-it) for what to record and how to run it in the container.
 
 ## Getting started
 
@@ -173,6 +183,7 @@ The Gazebo plugin also works without PX4 or ROS 2, in your own Gazebo Harmonic w
 - [UWB basics](docs/uwb_basics.md): a short introduction to UWB ranging, TWR and TDoA, and common setups, for readers new to UWB.
 - [Measurement model](docs/measurement_model.md): equations, materials and all plugin parameters.
 - [Preset calibration and validation](docs/validation.md): how each preset was calibrated, how it is evaluated, and its results.
+- [Auto-tuner](tools/autotune/README.md): how to get a preset from your own recording.
 - [Advanced setup](docs/advanced_setup.md): running without Docker, full layout reference, adding vehicle types, manual installation and ROS 2 interfaces.
 
 ## Cite this work
