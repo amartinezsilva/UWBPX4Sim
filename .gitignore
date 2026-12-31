@@ -18,3 +18,6 @@ ROS2/px4_sim_offboard/config/uwb_bridge.yaml
 
 # Third-party papers (not redistributable)
 docs/papers/
+
+# Auto-tuner tests (development only)
+tools/autotune/tests/

@@ -1,12 +1,12 @@
-# Auto-tuner
+# Auto-tuner (beta)
 
-Turns a recording of UWB ranges with ground truth into a preset, for TWR in line of sight. How it works and how well: [design](DESIGN.md).
+Turns a recording of UWB ranges (TWR) or TDOA values with ground truth into a preset, in line of sight. The preset is a **starting point**: check it against your data and fine-tune it for your system. How it works and how well: [design](DESIGN.md).
 
 ## How to use it
 
 You need the simulator's container running (see [Getting started](../../README.md#getting-started)). Run everything on the host, from the repository's root.
 
-**1. Prepare the recording.** Put `ranges.csv` and `poses.csv` in a folder inside the repository, here `my_recording/` (see [What it needs](#what-it-needs)). Let the container write in it:
+**1. Prepare the recording.** Put `ranges.csv` (or `tdoa.csv`) and `poses.csv` in a folder inside the repository, here `my_recording/` (see [What it needs](#what-it-needs)). Let the container write in it:
 
 ```bash
 chmod a+w my_recording
@@ -25,7 +25,7 @@ docker exec -w /home/jazzy/ros2_ws/src/UWBPX4Sim uwbpx4sim \
   python3 tools/autotune/autotune.py my_recording
 ```
 
-**4. Write the preset.** `--base` is the preset closest to your hardware ([which one](../../README.md#calibration-datasets)): it gives the values a recording can't show, such as obstacles and dropout. `--name` is yours to choose:
+**4. Write the preset.** `--base` is the preset closest to your hardware ([which one](../../README.md#calibration-datasets)): it gives the values a recording can't show, such as obstacles and dropout. For TDOA, that's `lps_tdoa`. `--name` is yours to choose:
 
 ```bash
 docker exec -w /home/jazzy/ros2_ws/src/UWBPX4Sim uwbpx4sim \
@@ -54,6 +54,12 @@ A folder with two CSV files, on the **same clock**, in seconds and metres:
 | --- | --- | --- | --- |
 | 12.310 | A1 | T1 | 4.52 |
 
+For TDOA, `tdoa.csv` instead: the distance to anchor B minus the distance to anchor A.
+
+| t | anchor_a | anchor_b | tag | tdoa |
+| --- | --- | --- | --- | --- |
+| 12.310 | A1 | A2 | T1 | -0.83 |
+
 `poses.csv`, the true position of each **antenna** (not of the robot's centre):
 
 | t | id | x | y | z |
@@ -64,6 +70,7 @@ A folder with two CSV files, on the **same clock**, in seconds and metres:
 - **Ids** are any text, the same in both files.
 - **Fixed devices** need one row; moving ones a track, with gaps of 0.5 s at most.
 - **Extra columns** are ignored.
+- **Fast recordings** are thinned to about 20 values per second and pair.
 - **Antenna position** from the robot's: `robot position + rotation x antenna's offset on the robot`.
 - **Rosbags** aren't read yet: export the ranges and poses to these files.
 
@@ -92,15 +99,6 @@ If a check fails, the tool stops; `--force` goes on.
 | `multipath_stddev_cm`, `multipath_length_m` | How much the error differs between two positions, against how far apart they are | 50 m travelled |
 | `undetected_path_probability`, `undetected_path_mean_cm` | The long tail of the error | 50 m travelled |
 | `power_bias_cm_per_db` | Slope of the error against distance loss, within each pair | Distances that change 2-fold |
-| `bias_min_cm`, `bias_max_cm` | Spread of the pairs' typical errors | 6 pairs |
+| `bias_min_cm`, `bias_max_cm` | Spread of the pairs' typical errors (in TDOA, of the anchors') | 6 pairs (in TDOA, 6 anchors) |
 
-A term that can't be told from zero is switched off. It assumes TWR in line of sight: leave out ranges taken through obstacles, **including the robot's own body** (on a drone, the anchors on the far side of it from the tag).
-
-## Tests
-
-In the container, about a minute each:
-
-- `tests/test_checks.py`: recordings simulated with the plugin, clean and with each flaw added.
-- `tests/test_estimate.py`: known values must come back from simulated recordings.
-- `tests/test_preset.py`: a preset tuned on a simulated recording must beat its base on held-out data.
-- `tests/test_real.py`: Pfeiffer et al.'s flights, MILUV's and the Eliko run (needs the [datasets](../calibration/)).
+A term that can't be told from zero is switched off, unless the fit gets clearly worse without it. It assumes line of sight: leave out ranges taken through obstacles, **including the robot's own body** (on a drone, the anchors on the far side of it from the tag).

@@ -1,4 +1,4 @@
-"""Step 2: estimates the noise, multipath, power bias and offsets of a TWR recording in line of sight.
+"""Step 2: estimates the noise, multipath, power bias and offsets of a TWR or TDOA recording in line of sight.
 
 Everything comes from the error, range minus true distance (docs/measurement_model.md):
 
@@ -10,8 +10,12 @@ Everything comes from the error, range minus true distance (docs/measurement_mod
 - Multipath error and undetected path: fitted together to the error's quantiles (how large it is) and
   its variogram (how much it differs between two positions, against how far apart they are).
 
+A TDOA value is the difference between two links with that error each, B's minus A's ("legs" below). So
+its noise and variogram are two links' worth, its tail goes both ways, and it has one offset per anchor.
+
 Intervals (90 %): the same fits on recordings put together from resampled links and stretches of time,
-widened for the few links. A term that can't be told from zero is switched off and the rest fitted again.
+widened for the few links. A term that can't be told from zero is switched off and the rest fitted again,
+unless the fit gets clearly worse without it.
 """
 
 from __future__ import annotations
@@ -53,15 +57,12 @@ class Estimate:
     note: str = ""
 
 
-def loss_db(rec):
-    return 20 * np.log10(np.maximum(np.linalg.norm(rec.line(), axis=1), 1.0))
-
-
 def still(rec, k):
-    """Whether both ends of a link stay where they are for 1 s around each of its ranges."""
+    """Whether all ends of a link stay where they are for 1 s around each of its ranges."""
     a, g = rec.anchor[k[0]], rec.tag[k[0]]
-    ends = [np.linalg.norm(rec.position(d, rec.t[k] + 0.5) - rec.position(d, rec.t[k] - 0.5), axis=1) for d in (a, g)]
-    return np.maximum(*ends) < STILL_M
+    ends = [a, g] + ([rec.anchor_a[k[0]]] if rec.tdoa else [])
+    moved = [np.linalg.norm(rec.position(d, rec.t[k] + 0.5) - rec.position(d, rec.t[k] - 0.5), axis=1) for d in ends]
+    return np.max(moved, axis=0) < STILL_M
 
 
 # --- the model's quantiles and variogram -------------------------------------------------
@@ -106,7 +107,19 @@ def _quantiles(sd, p, m, at):
     return np.interp(at, cdf, x)
 
 
-def model(x, dist, path):
+def _quantiles_tdoa(sd, p, m, at):
+    """The same for the difference of two links, whose noises together have this sd."""
+    z = norm.ppf(1 - p)
+    s, w = np.polynomial.legendre.leggauss(16)
+    s = 2.25 * (s + 1)                                   # the excess is 0, or one of 16 values with their shares
+    w = w * norm.pdf(z + s)
+    size, share = np.r_[0, m * s / (norm.pdf(z) / p - z)], np.r_[1 - p, p * w / w.sum()]
+    upper = np.concatenate([np.linspace(0, 5 * sd, 61), 5 * sd + np.geomspace(0.1, 12 * m + 1, 60)])
+    cdf = ndtr((upper[:, None] - np.subtract.outer(size, size).ravel()) / sd) @ np.outer(share, share).ravel()
+    return np.interp(at, np.r_[1 - cdf[:0:-1], cdf], np.r_[-upper[:0:-1], upper])
+
+
+def model(x, dist, path, legs=1):
     """(quantiles around the median, root of the variogram at the distances) for the SHAPE values x.
 
     Each pair's median was removed, and with it the multipath error its places have in common:
@@ -114,9 +127,9 @@ def model(x, dist, path):
     """
     sr, sm, length, p, m = x
     common = np.mean(np.exp(-path / length))
-    q = _quantiles(np.sqrt(sr ** 2 + sm ** 2 * (1 - common)), p, m, np.r_[QUANTILES, 0.5])
+    q = (_quantiles if legs == 1 else _quantiles_tdoa)(np.sqrt(legs * (sr ** 2 + sm ** 2 * (1 - common))), p, m, np.r_[QUANTILES, 0.5])
     rho = np.exp(-dist / length)
-    return q[:-1] - q[-1], np.sqrt(sr ** 2 + sm ** 2 * (1 - rho) + m ** 2 * _zone_change(p, rho))
+    return q[:-1] - q[-1], np.sqrt(legs * (sr ** 2 + sm ** 2 * (1 - rho) + m ** 2 * _zone_change(p, rho)))
 
 
 # --- sums per link and stretch of time, so that a resample is a weighted sum --------------
@@ -125,12 +138,14 @@ class Sums:
     """Everything the fits need, one row per unit (a link during one stretch)."""
 
     def __init__(self, rec):
-        e = 100 * (rec.range_m - np.linalg.norm(rec.line(), axis=1))
-        loss = loss_db(rec)
-        self.ref_db = float(np.median(loss))
+        e = 100 * (rec.range_m - rec.truth())
+        loss = rec.loss_db()
+        self.legs = 2 if rec.tdoa else 1
+        self.ref_db = 0.0 if rec.tdoa else float(np.median(loss))      # in TDOA it cancels
         stretch = np.unique(rec.t // STRETCH_S, return_inverse=True)[1]
         self.stretches = stretch.max() + 1
         self.links = [(a, g) for a, g, _ in rec.links()]
+        self.ends = [(rec.anchor[k[0]], rec.anchor_a[k[0]] if rec.tdoa else None) for _, _, k in rec.links()]
         n_links, S = len(self.links), self.stretches
         # Regression sums: n, loss, error, loss^2, loss x error, by link and stretch.
         # Errors are clipped, so long readings carry little weight; twice, the second time around the first slope.
@@ -156,7 +171,7 @@ class Sums:
             y = y - self.offset[i]
             np.add.at(self.hist[i], (s, np.clip(np.digitize(y, BINS_CM) - 1, 0, len(BINS_CM) - 2)), 1)
             t = rec.t[k]
-            place = np.hstack([rec.position(d, t) for d in self.links[i]])
+            place = np.hstack([rec.position(d, t) for d in (self.ends[i][0], self.links[i][1])])
             one, other = rng.integers(len(k), size=(2, 4000))
             path.append(np.linalg.norm(place[one] - place[other], axis=1))
             rate = 1 / max(np.median(np.diff(t)), 1e-3)
@@ -188,10 +203,11 @@ class Sums:
         return float(np.sum(r[:, 4] - r[:, 1] * r[:, 2] / n) / max(np.sum(r[:, 3] - r[:, 1] ** 2 / n), 1e-9))
 
     def receiver_noise(self, w):
-        return float(np.sqrt(np.sum(w * self.still_sq) / max(np.sum(w * self.still_n), 1)))
+        return float(np.sqrt(np.sum(w * self.still_sq) / max(np.sum(w * self.still_n), 1) / self.legs))
 
     def shape(self, w, fixed, starts):
-        """The SHAPE values that fit the quantiles and the variogram best; `fixed` holds the ones not fitted."""
+        """The SHAPE values that fit the quantiles and the variogram best, and how far off they are (rms, cm);
+        `fixed` holds the ones not fitted."""
         count = np.einsum("is,isb->b", w, self.hist)
         cdf = np.r_[0, np.cumsum(count)] / count.sum()
         q = np.interp(np.r_[QUANTILES, 0.5], cdf + 1e-12 * np.arange(len(cdf)), BINS_CM)
@@ -207,15 +223,16 @@ class Sums:
             return out
 
         def miss(x):
-            mq, mv = model(full(x), dist, self.path)
+            mq, mv = model(full(x), dist, self.path, self.legs)
             return np.r_[WEIGHTS * (mq - q), 2 * (mv - v)]
 
         if not free:
-            return full([])
+            return full([]), float(np.sqrt(np.mean(miss([]) ** 2)))
         low, high = LOW[free], HIGH[free]
         fits = [least_squares(miss, np.clip(s[free], low + 1e-3, high - 1e-3), bounds=(low, high), diff_step=1e-3,
                               x_scale=SCALE[free]) for s in starts]
-        return full(min(fits, key=lambda f: f.cost).x)
+        best = min(fits, key=lambda f: f.cost)
+        return full(best.x), float(np.sqrt(2 * best.cost / len(best.fun)))
 
 
 LOW, HIGH = np.array([.05, 0, .1, .001, 1]), np.array([30, 30, 2, .5, 150])
@@ -236,15 +253,20 @@ def _shape(sums, weights, still_ok) -> list[Estimate]:
     """Fits SHAPE; switches off what can't be told from zero and fits the rest again."""
     ones, links = np.ones_like(weights[0]), len(sums.links)
     off = {}
+
+    def fit(w, starts, off):
+        return sums.shape(w, {**off, **({NOISE: sums.receiver_noise(w)} if still_ok else {})}, starts)
+
     for _ in range(3):
-        def fit(w, starts):
-            return sums.shape(w, {**off, **({NOISE: sums.receiver_noise(w)} if still_ok else {})}, starts)
-        best = fit(ones, STARTS)
-        x = np.array([fit(w, (best,)) for w in weights])
-        if MULTIPATH not in off and _interval(best[1], x[:, 1], links)[0] < EFFECT_CM:
-            off[MULTIPATH] = 0.0
-        elif SHARE not in off and _interval(best[3] * best[4], x[:, 3] * x[:, 4], links)[0] < EFFECT_CM:
-            off.update({SHARE: 0.001, MEAN: 0.0})
+        best, miss = fit(ones, STARTS, off)
+        x = np.array([fit(w, (best,), off)[0] for w in weights])
+        # The undetected path first: if neither is clear, it would stand in for the multipath error.
+        for zero, effect, resampled in (({SHARE: 0.001, MEAN: 0.0}, best[3] * best[4], x[:, 3] * x[:, 4]),
+                                        ({MULTIPATH: 0.0}, best[1], x[:, 1])):
+            if not zero.keys() & off.keys() and _interval(effect, resampled, links)[0] < EFFECT_CM \
+                    and fit(ones, STARTS, {**off, **zero})[1] < miss + EFFECT_CM:
+                off.update(zero)
+                break
         else:
             break
         if MULTIPATH in off and SHARE in off:
@@ -263,29 +285,39 @@ def _shape(sums, weights, still_ok) -> list[Estimate]:
     return out
 
 
-def _offsets(sums, shape) -> tuple[Estimate, float]:
-    """Half the width of the uniform distribution the pairs' offsets come from, and their mean."""
+def _per_anchor(sums):
+    """TDOA: each anchor's offset, from those of the pairs (B's minus A's), and how many of them are free: a constant
+    shared by all the anchors that the pairs connect can't be seen."""
+    anchors = sorted({a for ends in sums.ends for a in ends})
+    x = np.array([[(a == b) - float(a == other) for a in anchors] for b, other in sums.ends])
+    return np.linalg.lstsq(x, sums.offset, rcond=None)[0], np.linalg.matrix_rank(x)
+
+
+def _offsets(sums, shape) -> tuple[Estimate, float | None]:
+    """Half the width of the uniform distribution the pairs' (in TDOA, the anchors') offsets come from, and their mean."""
     sr, sm, length, p, m = (e.value or 0.0 for e in shape)
-    mean, from_multipath = float(np.mean(sums.offset)), 0.0
+    tdoa = sums.legs == 2
+    offset, free = _per_anchor(sums) if tdoa else (sums.offset, len(sums.offset) - 1)
+    mean, from_multipath = float(np.mean(offset)), 0.0
     if length:
-        rho = np.exp(-sums.path / length)
-        from_multipath = sm ** 2 * np.mean(rho)          # what all places of a path have in common
+        # What all places of a path have in common. The undetected path hardly moves a median, so it isn't in it.
+        from_multipath = sm ** 2 * np.mean(np.exp(-sums.path / length))
         if p:
-            from_multipath += m ** 2 * np.mean(_zone_change(p, 0.0) - _zone_change(p, rho))
             mean -= float(_quantiles(np.hypot(sr, sm), p, m, 0.5))
-    n = len(sums.offset)
-    if n < MIN_PAIRS:
+    if tdoa:                   # each anchor's offset averages its links with all the tags, and the mean cancels
+        from_multipath, mean = from_multipath / len({g for _, g in sums.links}), None
+    if len(offset) < MIN_PAIRS:
         return Estimate("bias_max_cm", None), mean
-    total = np.var(sums.offset, ddof=1)
+    total = np.sum((offset - offset.mean()) ** 2) / free
     half, low, high = (float(np.sqrt(3 * max(v - from_multipath, 0)))
-                       for v in (total, total * (n - 1) / chi2.ppf(.95, n - 1), total * (n - 1) / chi2.ppf(.05, n - 1)))
+                       for v in (total, total * free / chi2.ppf(.95, free), total * free / chi2.ppf(.05, free)))
     if low == 0:
         return Estimate("bias_max_cm", 0.0, note=OFF), mean
     return Estimate("bias_max_cm", half, low, high, "bias_min_cm is the same, negative"), mean
 
 
 def run(rec, has: dict) -> tuple[list[Estimate], dict]:
-    """The estimates, and what isn't a preset value: the pairs' mean offset and the loss it holds at."""
+    """The estimates, and what isn't a preset value: the pairs' mean offset (None in TDOA) and the loss it holds at."""
     sums = Sums(rec)
     links, stretches = len(sums.links), sums.stretches
     ones, rng, weights = np.ones((links, stretches)), np.random.default_rng(0), []

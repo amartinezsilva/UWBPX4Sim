@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns a recording of UWB ranges with ground truth into a preset (see README.md).
+"""Turns a recording of UWB ranges or TDOA values with ground truth into a preset (see README.md).
 
 Checks the recording's ground truth and prints the estimates. With --base and --name it also writes
 the preset and a report next to the recording, fitted on its first 70 % and tested on the rest.
@@ -26,33 +26,40 @@ FIT_SHARE = 0.7
 NEEDS = {"pairs": estimate.MIN_PAIRS, "span_db": estimate.MIN_SPAN_DB, "still_s": estimate.MIN_STILL_S, "path_m": estimate.MIN_PATH_M}
 
 
+def anchors(rec) -> set:
+    return set(rec.anchor.tolist()) | set(rec.anchor_a.tolist() if rec.tdoa else [])
+
+
 def contents(rec) -> dict:
     """How much of what each parameter needs the recording has."""
     links = list(rec.links())
-    dist = np.linalg.norm(rec.line(), axis=1)
-    loss = 20 * np.log10(np.maximum(dist, 1.0))
+    dist = np.concatenate([np.linalg.norm(rec.line(0.0, a), axis=1) for a in ((rec.anchor, rec.anchor_a) if rec.tdoa else (rec.anchor,))])
+    loss = rec.loss_db()
     spans = [np.subtract(*np.percentile(loss[k], [95, 5])) for _, _, k in links]
     # Per second: how far the tag moved relative to the anchor, for the pair that moved most.
     still, path = 0.0, 0.0
-    for a, g, k in links:
+    for _, g, k in links:
+        a = rec.anchor[k[0]]
         s = np.arange(rec.t[k[0]], rec.t[k[-1]], 1.0)
         step = np.linalg.norm(np.diff(rec.position(g, s) - rec.position(a, s), axis=0), axis=1)
         step = step[np.isfinite(step)]
         still, path = max(still, float(np.sum(step < STILL_M))), max(path, float(step[step >= STILL_M].sum()))
+    if rec.tdoa:
+        links = anchors(rec)
     return {"pairs": len(links), "span_db": float(np.median(spans)), "still_s": still, "path_m": path,
             "seconds": len(np.unique(rec.t // 1)), "near": dist.min(), "far": dist.max(),
-            "rate": np.median([1 / max(np.median(np.diff(rec.t[k])), 1e-3) for _, _, k in links if len(k) > 1] or [0])}
+            "rate": rec.rate_hz}
 
 
 def report(rec, results) -> str:
     c = contents(rec)
-    out = [f"{len(rec.t)} ranges, {len(set(rec.anchor.tolist()))} anchors, {len(set(rec.tag.tolist()))} tags, {c['seconds']:.0f} s, "
+    out = [f"{len(rec.t)} {'TDOA values' if rec.tdoa else 'ranges'}, {len(anchors(rec))} anchors, {len(set(rec.tag.tolist()))} tags, {c['seconds']:.0f} s, "
            f"{c['rate']:.1f} Hz per pair, {c['near']:.1f} to {c['far']:.1f} m"]
     out += [f"  {n}" for n in rec.notes]
     out += ["", "What this recording can show:"]
     for name, key, has, need in (
-            ("Fixed offsets", "pairs", f"{c['pairs']} anchor-tag pairs", f"{NEEDS['pairs']}"),
-            ("Power bias", "span_db", f"distances change {10 ** (c['span_db'] / 20):.1f}-fold within a pair",
+            ("Fixed offsets", "pairs", f"{c['pairs']} {'anchors' if rec.tdoa else 'anchor-tag pairs'}", f"{NEEDS['pairs']}"),
+            ("Power bias", "span_db", f"{'the ratio of distances changes' if rec.tdoa else 'distances change'} {10 ** (c['span_db'] / 20):.1f}-fold within a pair",
              f"{10 ** (NEEDS['span_db'] / 20):.0f}-fold"),
             ("Receiver noise", "still_s", f"{c['still_s']:.0f} s standing still", f"{NEEDS['still_s']:.0f} s"),
             ("Multipath, undetected path", "path_m", f"{c['path_m']:.0f} m travelled", f"{NEEDS['path_m']:.0f} m")):
@@ -74,21 +81,22 @@ def table(found, extra) -> str:
         else:
             text = f"{e.value:7.2f}   {e.low:.2f} to {e.high:.2f}" + (f"   ({e.note})" if e.note else "")
         out.append(f"  {e.key:28s} {text}")
-    out.append(f"  Mean offset of the pairs: {extra['mean_offset_cm']:+.1f} cm at a distance loss of {extra['ref_db']:.1f} dB "
-               "(power_bias_ref_loss_db). Presets leave the mean out: calibrate it on your hardware.")
+    if extra["mean_offset_cm"] is not None:
+        out.append(f"  Mean offset of the pairs: {extra['mean_offset_cm']:+.1f} cm at a distance loss of {extra['ref_db']:.1f} dB "
+                   "(power_bias_ref_loss_db). Presets leave the mean out: calibrate it on your hardware.")
     return "\n".join(out)
 
 
 def split(rec):
     """The first FIT_SHARE of the ranges, and the rest."""
     first = np.arange(len(rec.t)) < FIT_SHARE * len(rec.t)
-    return [recording.Recording(rec.t[k], rec.anchor[k], rec.tag[k], rec.range_m[k], rec.tracks, []) for k in (first, ~first)]
+    return [rec.take(k) for k in (first, ~first)]
 
 
 def write_report(path, name, base_name, fit, params, source, scopes, tested_on, rows, failed) -> None:
     c = contents(fit)
-    out = [f"# Preset `{name}`", "", f"Fitted on {len(fit.t)} ranges: {c['seconds']} s, {len(set(fit.anchor.tolist()))} anchors, "
-           f"{len(set(fit.tag.tolist()))} tags, {c['near']:.1f} to {c['far']:.1f} m, TWR in line of sight.", ""]
+    out = [f"# Preset `{name}`", "", f"Fitted on {len(fit.t)} {'TDOA values' if fit.tdoa else 'ranges'}: {c['seconds']} s, {len(anchors(fit))} anchors, "
+           f"{len(set(fit.tag.tolist()))} tags, {c['near']:.1f} to {c['far']:.1f} m, {'TDOA' if fit.tdoa else 'TWR'} in line of sight.", ""]
     if failed:
         out += ["**The ground truth failed a check** (`--force`), so its errors are part of these values:", "",
                 *(f"- {r.name}: {r.text}" for r in failed), ""]
@@ -114,7 +122,7 @@ TUNABLE = (*estimate.SHAPE, "power_bias_cm_per_db", "bias_min_cm", "bias_max_cm"
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("recording", type=Path, help="folder with ranges.csv and poses.csv")
+    ap.add_argument("recording", type=Path, help="folder with ranges.csv (TWR) or tdoa.csv (TDOA), and poses.csv")
     ap.add_argument("--base", help="preset closest to your hardware: gives the values the recording can't")
     ap.add_argument("--name", help="name of the new preset")
     ap.add_argument("--test", type=Path, help="another recording to test the preset on, instead of the last 30 %% of this one")
@@ -127,6 +135,9 @@ def main() -> int:
             base, scopes = preset.load_base(args.base)
             preset.check_name(args.name, args.recording)
         recs = [recording.load(f) for f in (args.recording, args.test) if f]
+        if args.base:
+            for rec in recs:
+                preset.check_mode(base, args.base, rec)
     except (recording.RecordingError, preset.PresetError) as e:
         print(f"Can't go on: {e}", file=sys.stderr)
         return 1
@@ -153,7 +164,7 @@ def main() -> int:
     has = contents(fit)
     found, extra = estimate.run(fit, has)
     print(table(found, extra))
-    params, source = preset.merge(base, args.base, found, extra, len(fit.t) / has["pairs"] / has["seconds"])
+    params, source = preset.merge(base, args.base, found, extra, fit)
     rows = []
     if heldout.HARNESS.is_file():
         rows = heldout.compare(test, {args.name: params, f"{args.base} (base)": base}, extra["mean_offset_cm"])

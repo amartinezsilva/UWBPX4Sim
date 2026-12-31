@@ -48,8 +48,7 @@ def _centred(rec, e):
 
 
 def _error_cm(rec, shift_s=0.0):
-    d = np.linalg.norm(rec.line(shift_s), axis=1)
-    return 100 * (rec.range_m - d)
+    return 100 * (rec.range_m - rec.truth(shift_s))
 
 
 def _fails(size, sd, least=MIN_CM):
@@ -75,8 +74,8 @@ def _explained_cm(rec, e, columns, rows):
     and the power bias are fitted alongside.
     """
     y = e[rows]
-    loss = 20 * np.log10(np.maximum(np.linalg.norm(rec.line()[rows], axis=1), 1.0))
-    pairs = np.unique(rec.anchor[rows], return_inverse=True)[1]
+    loss = rec.loss_db()[rows]
+    pairs = np.unique(rec.pair[rows], return_inverse=True)[1]
     base = np.column_stack([np.eye(pairs.max() + 1)[pairs], loss])
     full = np.column_stack([base, columns])
     region, left = _regions(rec, rows), np.zeros(2)
@@ -92,11 +91,12 @@ def _explained_cm(rec, e, columns, rows):
 def clock(rec) -> tuple[Check, float]:
     """The shift of the poses that makes the error narrowest."""
     span = np.arange(-MAX_SHIFT_S, MAX_SHIFT_S + 1e-9, 0.02)
+    links = [k for _, _, k in rec.links()]
 
     def spread(s):
         e = _error_cm(rec, s)
         ok = np.isfinite(e)
-        parts = [e[k][ok[k]] for _, _, k in rec.links()]
+        parts = [e[k][ok[k]] for k in links]
         return robust_sd(np.concatenate([p - np.median(p) for p in parts if len(p)]))
 
     sds = np.array([spread(s) for s in span])
@@ -112,7 +112,7 @@ def clock(rec) -> tuple[Check, float]:
 
 def _without_power_bias(rec, e):
     """Pair medians and the slope with distance loss removed: near links short and far ones long would look like drift."""
-    loss = 20 * np.log10(np.maximum(np.linalg.norm(rec.line(), axis=1), 1.0))
+    loss = rec.loss_db()
     e = e.copy()
     for _, _, k in rec.links():
         loss[k] -= np.median(loss[k])
@@ -125,12 +125,11 @@ def _without_power_bias(rec, e):
 
 def antenna(rec, e) -> tuple[Check, np.ndarray]:
     """A tag's antenna not where its track says, by a constant: the error follows the direction of every link."""
-    line = rec.line()
-    unit = line / np.linalg.norm(line, axis=1, keepdims=True)
+    unit, pair = rec.direction(), rec.pair
     checked, found, largest, e = False, [], 0.0, e.copy()
     for tag in np.unique(rec.tag):
         rows = np.flatnonzero(rec.tag == tag)
-        if len(set(rec.anchor[rows].tolist())) < 3 or len(np.unique(rec.t[rows] // 1)) < MIN_ANTENNA_S:
+        if len(set(pair[rows].tolist())) < 3 or len(np.unique(rec.t[rows] // 1)) < MIN_ANTENNA_S:
             continue
         checked = True
         size, delta = _explained_cm(rec, e, unit[rows], rows)
@@ -148,22 +147,26 @@ def antenna(rec, e) -> tuple[Check, np.ndarray]:
 
 def drift(rec, e) -> Check:
     """Errors in a tag's position move all its links together, each by its direction; UWB errors don't."""
-    line = rec.line()
-    unit = line / np.linalg.norm(line, axis=1, keepdims=True)
+    unit, pair = rec.direction(), rec.pair
     num, den = [], []
     window = ((rec.t - rec.t[0]) // WINDOW_S).astype(int)
     for tag in np.unique(rec.tag):
         for w in np.unique(window[rec.tag == tag]):
             k = np.flatnonzero((rec.tag == tag) & (window == w))
-            links = [k[rec.anchor[k] == a] for a in np.unique(rec.anchor[k])]
+            links = [k[pair[k] == a] for a in np.unique(pair[k])]
             if len(links) < 3:
                 continue
             m = np.array([e[i].mean() for i in links])
             u = np.array([unit[i].mean(0) for i in links])
             c = np.triu(u @ u.T, 1)
+            if rec.tdoa:                   # pairs with a common anchor share its error
+                ends = [{rec.anchor[i[0]], rec.anchor_a[i[0]]} for i in links]
+                c *= [[not a & b for b in ends] for a in ends]
+                if not c.any():
+                    continue
             num.append((w, np.sum(c * np.outer(m, m)))); den.append(np.sum(c ** 2))
     if len(num) < 8:
-        return Check("Drifting ground truth", False, 0.0, "not checked: needs 20 s or more with 3 links per tag", False)
+        return Check("Drifting ground truth", False, 0.0, "not checked: needs 20 s or more with 3 links per tag" + (", some without a common anchor" if rec.tdoa else ""), False)
     w, num, den = np.array([n[0] for n in num]), np.array([n[1] for n in num]), np.array(den)
     size = float(np.sqrt(max(num.sum() / den.sum(), 0)))
     # Resampled 20 s stretches: is it above zero?
@@ -183,8 +186,7 @@ def run(rec) -> list[Check]:
     if first.failed:
         # Go on as if it were fixed: the poses moved, ranges left without one dropped.
         fixed = {k: (v if len(v) == 1 else v - [shift, 0, 0, 0]) for k, v in rec.tracks.items()}
-        rec = type(rec)(rec.t, rec.anchor, rec.tag, rec.range_m, fixed, [])
-        ok = np.isfinite(rec.line()).all(1)
-        rec = type(rec)(rec.t[ok], rec.anchor[ok], rec.tag[ok], rec.range_m[ok], fixed, [])
+        rec = rec.take(slice(None), fixed)
+        rec = rec.take(np.isfinite(rec.truth()))
     second, e = antenna(rec, _without_power_bias(rec, _centred(rec, _error_cm(rec))))
     return [first, second, drift(rec, _without_power_bias(rec, e))]

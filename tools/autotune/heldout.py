@@ -1,7 +1,8 @@
 """Step 3: replays data left out of the fit through the real plugin and compares the errors.
 
 Each device follows its own track; every real range is compared with the simulated one of the same
-pair at the same moment. The metrics are those of docs/validation.md (plugin_replay/protocol.py).
+pair at the same moment. In TDOA every anchor is simulated against the first one: any pair is the
+difference of two of those, since the plugin gives an anchor's arrival one error in every pair. The metrics are those of docs/validation.md (plugin_replay/protocol.py).
 """
 
 from __future__ import annotations
@@ -45,10 +46,15 @@ def _compress(t):
 
 def _links(rec, mean_cm):
     """The real links, as protocol.py wants them, with the pairs' mean offset removed."""
-    line, before, after = rec.line(), rec.line(-0.05), rec.line(0.05)
-    err = 100 * (rec.range_m - np.linalg.norm(line, axis=1)) - mean_cm
+    before, after = rec.line(-0.05), rec.line(0.05)
+    err = 100 * (rec.range_m - rec.truth()) - (mean_cm or 0.0)
     speed = np.nan_to_num(np.linalg.norm(after - before, axis=1) / 0.1)
-    return {(a, g): {"err": err[k], "t_s": rec.t[k], "speed": speed[k]} for a, g, k in rec.links() if len(k) >= 5}
+    out = {}
+    for a, g, k in rec.links():
+        if len(k) >= 5:
+            out[(a, g)] = {"err": err[k], "t_s": rec.t[k], "speed": speed[k],
+                           "ends": (rec.anchor_a[k[0]] if rec.tdoa else None, rec.anchor[k[0]])}
+    return out
 
 
 def _simulate(rec, params, real, clock, stretches):
@@ -58,21 +64,22 @@ def _simulate(rec, params, real, clock, stretches):
     grid = np.concatenate([np.append(np.arange(a, b, 0.02), b) for a, b in stretches])
     seconds = clock(np.array([stretches[-1][1]]))[0]
     text = {True: "true", False: "false"}
-    names = {a: i for i, a in enumerate(sorted(set(rec.anchor.tolist())))}
+    names = {a: i for i, a in enumerate(sorted({a for v in real.values() for a in v["ends"] if a is not None}))}
+    params = {**params, "update_rate_hz": rate, **({"tdoa_pairing": "reference"} if rec.tdoa else {})}
 
     def one(job):
         index, tag, batch = job
         with tempfile.TemporaryDirectory() as tmp:
             tmp, lines = Path(tmp), []
             mine = {a: v for (a, g), v in real.items() if g == tag}
-            for kind, i, device in [("anchor", names[a], a) for a in mine] + [("tag", 0, tag)]:
+            for kind, i, device in [("anchor", names[a], a) for a in (names if rec.tdoa else mine)] + [("tag", 0, tag)]:
                 p = rec.position(device, grid)
                 ok = np.isfinite(p).all(1)
                 np.savetxt(tmp / f"{kind}{i}.txt", np.c_[clock(grid[ok]), p[ok]], fmt="%.5f")
                 lines.append(f"{kind} {i} track {tmp}/{kind}{i}.txt\n")
             (tmp / "setup.txt").write_text("".join(lines))
             (tmp / "params.txt").write_text("".join(
-                f"<{k}>{text[v] if isinstance(v, bool) else v}</{k}>" for k, v in {**params, "update_rate_hz": rate}.items()))
+                f"<{k}>{text[v] if isinstance(v, bool) else v}</{k}>" for k, v in params.items()))
             (tmp / "jobs.txt").write_text("".join(f"{tmp}/setup.txt {1000 * index + r + 1} {r}\n" for r in batch))
             out = subprocess.run([HARNESS, tmp / "params.txt", tmp / "jobs.txt", f"{seconds + 0.5:.2f}"], capture_output=True,
                                  text=True, check=True, env={"PATH": "/usr/bin:/bin",
@@ -81,12 +88,25 @@ def _simulate(rec, params, real, clock, stretches):
         for line in out.splitlines():
             if line.startswith("M "):
                 _, r, a, t, truth, value = line.split()
-                rows.setdefault((int(r), int(a)), []).append((float(t), float(value) - float(truth)))
+                rows.setdefault((int(r), int(a.split("a")[-1])), []).append((float(t), float(value) - float(truth)))
+        rows = {k: np.array(v) for k, v in rows.items()}
+
+        def errors(r, first, anchor):
+            """Rows (time, error) of an anchor's ranges, or of a TDOA pair."""
+            none = np.empty((0, 2))
+            b = rows.get((r, names[anchor]), none)
+            if first is None or names[first] == 0:
+                return b
+            a = rows.get((r, names[first]), none)
+            if names[anchor] == 0:
+                return a * (1, -1)
+            t, i, j = np.intersect1d(b[:, 0], a[:, 0], return_indices=True)
+            return np.c_[t, b[i, 1] - a[j, 1]]
         sets = {r: {} for r in batch}
         for a, link in mine.items():
             want = clock(link["t_s"])
             for r in batch:
-                got = np.array(rows.get((r, names[a]), np.empty((0, 2))))
+                got = errors(r, *link["ends"])
                 if len(got) < 2:
                     continue
                 i = np.clip(np.searchsorted(got[:, 0], want), 1, len(got) - 1)
@@ -103,7 +123,7 @@ def _simulate(rec, params, real, clock, stretches):
     return [{k: v for part in parts for k, v in part.get(r, {}).items()} for r in range(REPLICATES)]
 
 
-def compare(rec, presets: dict, mean_cm: float) -> list[dict]:
+def compare(rec, presets: dict, mean_cm: float | None) -> list[dict]:
     """One row per metric: its name, the real value, and (median, 5 %, 95 %) over replicates for each preset."""
     real = _links(rec, mean_cm)
     clock, stretches = _compress(np.concatenate([v["t_s"] for v in real.values()]))
