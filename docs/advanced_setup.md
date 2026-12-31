@@ -194,7 +194,7 @@ Any tag or anchor, including static ones, can also take an optional `bias_cm`: i
         bias_cm: -9.7
 ```
 
-In TWR, a pair's offset is the anchor's plus the tag's (a missing one counts as 0); in TDOA, only the anchors' matter, since the tag's cancels. A pair or anchor with no `bias_cm` keeps the preset's random draw. Set offsets apply even with `apply_pair_bias: false`, which only turns the random draw on or off. The setup GUI has a "bias cm" field for each transceiver; leave it empty for the random draw. See [Measurement model: TWR measurement](measurement_model.md#twr-measurement).
+In TWR, a pair's offset is the anchor's plus the tag's (a missing one counts as 0); in TDOA, only the anchors' matter, since the tag's cancels. A pair or anchor with no `bias_cm` keeps the preset's random draw. Set offsets apply even with `apply_pair_bias: false`, which only turns the random draw on or off. The setup GUI has a "bias cm" field for each transceiver; leave it empty for the random draw. See [Measurement model: Fixed offset](measurement_model.md#fixed-offset).
 
 Anchors can also be fixed in the world instead of mounted on a robot, with the top-level `static_anchors` list:
 
@@ -386,7 +386,7 @@ The parameter values inside the block come from the selected preset under `uwb_g
   <path_loss_exponent>2.0</path_loss_exponent>
   <max_link_loss_db>37.5</max_link_loss_db>
 
-  <min_noise_stddev_cm>12.0</min_noise_stddev_cm>
+  <receiver_noise_stddev_cm>12.0</receiver_noise_stddev_cm>
   <snr_noise_loss_db>0.0</snr_noise_loss_db>
 
   <min_dropout_probability>0.02</min_dropout_probability>

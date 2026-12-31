@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Step 7: shadowing's two values on the drone body, k_l and m_l, from the real flights.
 
-The plugin's term (docs/measurement_model.md, Undetected direct path): a link whose
+The plugin's term (docs/measurement_model.md, Direct path not
+detected; there u_sh, k_sh and m_sh are o_l, k_l and m_l here): a link whose
 line crosses its carrier's body (or metal), with a moving end, reads long by
 o_l = m_l (h - z)+ / (phi(z)/p - z), z = Phi^-1(1 - p), p = min(1, k_l L_d),
 h a unit Gaussian field. Over many positions and rooms, h at a sample is

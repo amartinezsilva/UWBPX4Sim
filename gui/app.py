@@ -17,6 +17,7 @@ image as little as possible.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
 import threading
@@ -201,8 +202,8 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             ("path_loss_exponent", 2.0),
             ("max_link_loss_db", 37.5),
         ]),
-        ("Noise standard deviation (flat in LOS unless snr_noise_loss_db > 0).", [
-            ("min_noise_stddev_cm", 12.0),
+        ("Receiver noise (flat in LOS unless snr_noise_loss_db > 0).", [
+            ("receiver_noise_stddev_cm", 12.0),
             ("snr_noise_loss_db", 0.0),
         ]),
         ("Dropout vs. loss.", [
@@ -226,7 +227,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
         ("Multipath, undetected direct path and persistent bias.", [
             ("undetected_path_probability", 0.0),
             ("undetected_path_mean_cm", 30.0),
-            ("multipath_share", 0.0),
+            ("multipath_stddev_cm", 0.0),
             ("multipath_length_m", 0.5),
             ("apply_pair_bias", False),
             ("bias_min_cm", -27.0),
@@ -243,7 +244,6 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
     # reads the old names; the GUI moves them to the new ones on load, so a
     # saved preset doesn't carry both (the plugin would ignore the old value).
     RENAMED_KEYS = {
-        "noise_field_share": "multipath_share",
         "noise_field_length_m": "multipath_length_m",
         "noise_field_seed": "room_seed",
         "outlier_probability": "undetected_path_probability",
@@ -256,6 +256,14 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
         """A preset file over the defaults, old key names moved to the new ones."""
         with open(path) as f:
             loaded = yaml.safe_load(f) or {}
+        # Older presets give the total noise and the share of its variance
+        # that is multipath; split them as the plugin does.
+        old = {k: loaded.pop(k) for k in ("min_noise_stddev_cm", "noise_field_share", "multipath_share") if k in loaded}
+        if old and "receiver_noise_stddev_cm" not in loaded and "multipath_stddev_cm" not in loaded:
+            total = old.get("min_noise_stddev_cm", PARAM_DEFAULTS["receiver_noise_stddev_cm"])
+            share = min(max(old.get("multipath_share", old.get("noise_field_share", 0.0)), 0.0), 1.0)
+            loaded["receiver_noise_stddev_cm"] = round(total * math.sqrt(1.0 - share), 2)
+            loaded["multipath_stddev_cm"] = round(total * math.sqrt(share), 2)
         values = dict(PARAM_DEFAULTS)
         for key, value in loaded.items():
             new = RENAMED_KEYS.get(key)

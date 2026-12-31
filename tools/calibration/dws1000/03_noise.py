@@ -2,7 +2,7 @@
 """Step 3: noise against link loss.
 
 The plugin draws each line-of-sight range's noise with a flat standard
-deviation, min_noise_stddev_cm, at any distance. Here:
+deviation, receiver_noise_stddev_cm, at any distance. Here:
 
 - Each link's noise is the robust spread (1.4826 x MAD) of its ranges around
   its own median, so the antenna-delay offset and the persistent error of
@@ -94,7 +94,7 @@ def main() -> None:
     floor = np.median([r["sd_cm"] for r in typical if r["loss_db"] < 22])
     top = np.median([r["sd_cm"] for r in typical if r["loss_db"] >= 30])
     print("\nPreset values (without anchor 2):")
-    print(f"  min_noise_stddev_cm: {floor:.1f}  (median below 22 dB)")
+    print(f"  receiver_noise_stddev_cm: {floor:.1f}  (median below 22 dB)")
     print(f"  (median beyond 30 dB: {top:.1f}, {sum(r['loss_db'] >= 30 for r in typical)} links; not used)")
 
 

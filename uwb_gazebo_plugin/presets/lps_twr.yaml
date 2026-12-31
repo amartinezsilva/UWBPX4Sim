@@ -29,11 +29,10 @@ max_link_loss_db: 37.5        # radio
 dropout_center_loss_db: 35.5  # radio
 dropout_width_db: 1.4         # radio
 
-# Noise floor: 7.5 cm per link, 88 % of it a field fixed in space (below), so
-# the white part is 7.5 sqrt(0.12) = 2.6 cm, the flights' short-term noise
-# (TIERS's DWM1001-DEV: 2.4-2.5 cm). No consistent trend with
-# distance within anchors, so it stays flat.
-min_noise_stddev_cm: 7.5  # mixed
+# Receiver noise: the flights' short-term noise (TIERS's DWM1001-DEV:
+# 2.4-2.5 cm). No consistent trend with distance within anchors, so it stays
+# flat.
+receiver_noise_stddev_cm: 2.60  # radio
 
 # Dropout floor. ASSUMPTION: from lps_tdoa (the logs hold the last range
 # between updates, so failed attempts can't be counted).
@@ -45,8 +44,8 @@ hard_nlos_loss_db: 4.0               # radio
 nlos_noise_doubling_db: 29.0         # radio
 # Shadowing (behind a conductor, metal or a vehicle's body, in flight): off,
 # not measured on this system.
-shadowing_probability_per_db: 0.0    # mixed
-shadowing_mean_cm: 0.0               # mixed
+shadowing_probability_per_db: 0.0    # radio and environment
+shadowing_mean_cm: 0.0               # radio and environment
 enable_material_attenuation: true    # setup
 carrier_frequency_ghz: 4.0           # radio
 material_metal_detour_loss_db: 30.0  # environment
@@ -59,11 +58,11 @@ material_metal_detour_loss_db: 30.0  # environment
 undetected_path_probability: 0.2  # environment
 undetected_path_mean_cm: 20.0     # environment
 
-# Multipath error: 88 % of the noise variance is fixed in space per
-# link, correlation length 0.65 m (exponential fit to the correlation of cell
-# means between flights: 0.58-0.75 m; TIERS 0.62-0.75 m).
-multipath_share: 0.88     # mixed
-multipath_length_m: 0.65  # environment
+# Multipath error: 7.04 cm, 7.5 cm in total with the receiver noise.
+# Correlation length from an exponential fit to the correlation of cell means
+# between flights (0.58-0.75 m; TIERS 0.62-0.75 m).
+multipath_stddev_cm: 7.04  # environment
+multipath_length_m: 0.65   # environment
 
 # Received-power bias: 0.99 cm/dB (UTIL, same radio: 0.98), relative to
 # 16.6 dB (6.8 m), the flights' mean loss.

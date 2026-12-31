@@ -38,19 +38,17 @@ max_link_loss_db: 37.5        # radio
 dropout_center_loss_db: 35.5  # radio
 dropout_width_db: 1.4         # radio
 
-# Noise floor: 5.5 cm per leg, 66 % of it a field fixed in space (below).
-# The white part, 5.5 sqrt(0.34) = 3.2 cm, is UTIL's static noise (a robust
-# fit over all 25 LOS recordings: 3.2 cm); the full 5.5 cm is what a moving
-# tag sees (flights' LOS noise: model 7.06 cm TDOA, real 7.10). No distance
-# trend. The real errors' heavier-than-Gaussian tails remain unmodelled.
-min_noise_stddev_cm: 5.5  # mixed
+# Receiver noise per leg: UTIL's static noise (a robust fit over all 25 LOS
+# recordings: 3.2 cm). No distance trend. The real errors'
+# heavier-than-Gaussian tails remain unmodelled.
+receiver_noise_stddev_cm: 3.21  # radio
 
 # Dropout floor: not recalibrated -- would need a timestamp-gap analysis of
 # the raw data (sample counts alone don't reveal dropped readings).
 min_dropout_probability: 0.02  # radio
 # Undetected path, line of sight: each leg reads long in zones fixed in
-# space covering 5 % of
-# positions, by an excess of mean 25 cm (UTIL's long readings come in runs,
+# space covering 5 % of positions, by an excess of mean 25 cm (UTIL's long
+# readings come in runs,
 # 48 % in runs of 10 or more, and their rate per cell repeats between flights,
 # +0.55). A still tag in a zone reads long all the time, which a static test
 # sees as its link's offset, not as outliers: UTIL's static tests show about
@@ -58,12 +56,12 @@ min_dropout_probability: 0.02  # radio
 undetected_path_probability: 0.05  # environment
 undetected_path_mean_cm: 25.0      # environment
 
-# Multipath error: 66 % of the noise variance is fixed in space per
-# link, correlation length 0.65 m (as lps_twr's, from Pfeiffer's and TIERS's
-# flights), so a still tag sees 5.5 sqrt(0.34) = 3.2 cm per leg around a
-# constant (UTIL's static noise) and a moving tag the full 5.5 cm.
-multipath_share: 0.66     # mixed
-multipath_length_m: 0.65  # environment
+# Multipath error per leg: 4.47 cm, so a moving tag sees 5.5 cm in total
+# (flights' LOS noise: model 7.06 cm TDOA, real 7.10) and a still one only the
+# receiver noise, around a constant. Correlation length as lps_twr's, from
+# Pfeiffer's and TIERS's flights.
+multipath_stddev_cm: 4.47  # environment
+multipath_length_m: 0.65   # environment
 
 # Obstacles: carried over.
 nlos_endpoint_margin_m: 0.02         # setup
@@ -82,8 +80,8 @@ nlos_noise_doubling_db: 29.0         # radio
 # metal flights' noise W1 (8.6 -> 2.7 cm; tails beyond 5 sd 7.6 % against 7.7 %
 # real, beyond 1 m 2.6 % against 4.4 %). The real jumps cluster at +1.7 m,
 # which the zones' spread-out excess doesn't.
-shadowing_probability_per_db: 0.035  # mixed
-shadowing_mean_cm: 100.0             # mixed
+shadowing_probability_per_db: 0.035  # radio and environment
+shadowing_mean_cm: 100.0             # radio and environment
 
 # Materials: on, at DW1000 channel 2 (~4 GHz), Bitcraze LPS's default --
 # verify against the dataset's setup if exact rates matter.

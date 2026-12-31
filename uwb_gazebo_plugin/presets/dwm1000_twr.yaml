@@ -30,12 +30,9 @@ max_link_loss_db: 37.5        # radio
 dropout_center_loss_db: 35.5  # radio
 dropout_width_db: 1.4         # radio
 
-# Noise floor: 7.0 cm per link, 92 % of it a field fixed in space (below), so
-# the white part is 7.0 sqrt(0.082) = 2.0 cm, a still tag's short-term noise
-# (ground segments: 1.9-2.2 cm). Chosen on the clear links (the drone behind
-# the tag) from sigma 5, 6, 7 cm and length 0.4, 0.65 m, by the noise
-# distribution (W1 0.82 cm, KS 0.026); robust sd 4.75 against 4.60 cm.
-min_noise_stddev_cm: 7.0  # mixed
+# Receiver noise: a still tag's short-term noise (ground segments:
+# 1.9-2.2 cm).
+receiver_noise_stddev_cm: 2.00  # radio
 
 # Dropout floor. ASSUMPTION: from lps_tdoa (MILUV logs successful ranges
 # only, so failed attempts can't be counted).
@@ -55,8 +52,8 @@ nlos_noise_doubling_db: 29.0         # radio
 # drone's side that miss it also read long (26 % beyond 30 cm, against 7 %
 # with the drone behind the tag), and the model doesn't reproduce them.
 # ASSUMPTION: the same values behind metal (MILUV has none).
-shadowing_probability_per_db: 0.045  # mixed
-shadowing_mean_cm: 40.0              # mixed
+shadowing_probability_per_db: 0.045  # radio and environment
+shadowing_mean_cm: 40.0              # radio and environment
 # Only while an end moves (MILUV: 1.7 % long on the ground against 37 % in
 # flight, lines through the drone).
 enable_material_attenuation: true    # setup
@@ -70,11 +67,14 @@ material_metal_detour_loss_db: 30.0  # environment
 undetected_path_probability: 0.2  # environment
 undetected_path_mean_cm: 20.0     # environment
 
-# Multipath error: 92 % of the noise variance, correlation length
-# 0.65 m, as lps_twr's (0.4 m matches the autocorrelation at 0.3 s, 0.38, but
-# not at 1 s, 0.32: the real one has two scales).
-multipath_share: 0.918    # mixed
-multipath_length_m: 0.65  # environment
+# Multipath error: 6.71 cm, 7.0 cm in total with the receiver noise. Chosen
+# on the clear links (the drone behind the tag) from totals of 5, 6, 7 cm and
+# lengths of 0.4, 0.65 m, by the noise distribution (W1 0.82 cm, KS 0.026);
+# robust sd 4.75 against 4.60 cm. Length as lps_twr's (0.4 m matches the
+# autocorrelation at 0.3 s, 0.38, but not at 1 s, 0.32: the real one has two
+# scales).
+multipath_stddev_cm: 6.71  # environment
+multipath_length_m: 0.65   # environment
 
 # Received-power bias: none measured. Within tag-anchor pairs on the clear
 # links, the error doesn't grow with distance (+0.01 cm/dB).

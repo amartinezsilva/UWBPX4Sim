@@ -59,12 +59,15 @@ private:
   /// \return Obstacle loss, in dB.
   double ObstacleLossDb(const std::unordered_map<std::string, double> &materialLengthM) const;
 
-  /// \brief Noise stddev for a distance and an obstacle loss: sigma_min in
-  /// LOS and soft NLOS (up to hard_nlos_loss_db), doubling every
-  /// nlos_noise_doubling_db above it (hard NLOS); optionally widened with
-  /// distance loss beyond snr_noise_loss_db.
-  /// \return Noise standard deviation in centimeters.
-  double ComputeNoiseStddevCm(double pathLossDb, double obstacleLossDb) const;
+  /// \brief Receiver noise: receiver_noise_stddev_cm, optionally growing
+  /// with distance loss (snr_noise_loss_db).
+  /// \return Standard deviation in centimeters.
+  double ReceiverNoiseStddevCm(double pathLossDb) const;
+
+  /// \brief Factor on the receiver noise and the multipath error behind
+  /// obstacles: 1 up to hard_nlos_loss_db, doubling every
+  /// nlos_noise_doubling_db above it.
+  double NlosNoiseFactor(double obstacleLossDb) const;
 
   /// \brief Dropout probability for a total excess loss: a floor of
   /// min_dropout_probability combined with a logistic link-failure curve
@@ -100,18 +103,18 @@ private:
   // this and the link's name, independently of the noise stream. 0 uses
   // random_seed, so a new seed is a new room; set it to keep one room
   // across runs with fresh noise.
-  unsigned int noiseFieldSeed_{0};
+  unsigned int roomSeed_{0};
 
   std::unordered_map<std::string, double> pairBiasCm_;
   // Random Fourier features of each link's spatial field, drawn on first use
-  // (only when multipath_share > 0). Per feature: omega (6, over the
+  // (only when multipath_stddev_cm > 0). Per feature: omega (6, over the
   // stacked tag and anchor positions) and phase.
-  struct NoiseFieldFeature
+  struct SpatialFieldFeature
   {
     std::array<double, 6> omega{};
     double phase{0.0};
   };
-  std::unordered_map<std::string, std::vector<NoiseFieldFeature>> noiseField_;
+  std::unordered_map<std::string, std::vector<SpatialFieldFeature>> spatialFields_;
   // Fixed offset set on a tag or anchor link with <uwb:bias_cm>, read once
   // per link (empty when the link has none, so the random draw applies).
   std::unordered_map<gz::sim::Entity, std::optional<double>> configuredBiasCm_;
@@ -128,7 +131,8 @@ private:
   // n = 2, 37.5 dB is 75 m of free space.
   double pathLossExponent_{2.0};
   double maxLinkLossDb_{37.5};
-  double minNoiseStddevCm_{12.0};
+  // Receiver noise, new at every measurement: what a still tag shows.
+  double receiverNoiseStddevCm_{12.0};
   // Optional SNR-limited noise: beyond this distance loss the noise grows,
   // doubling every 6 dB (the time-of-arrival Cramer-Rao bound). 0 keeps it
   // flat, as in every dataset so far.
@@ -145,29 +149,29 @@ private:
   // 78-99 % of their rate.
   bool enableNlosDropout_{false};
 
-  // Outlier zones: each leg reads long over this share of positions, by an
-  // excess of this mean (close to exponential). 0 disables it.
-  double outlierProbability_{0.0};
-  double outlierMeanCm_{30.0};
-  // The outliers' zones: where a link's second unit field exceeds this level
-  // (its 1 - p_o quantile), and the mean excursion above it there, so that
+  // Direct path not detected, in line of sight (undetected_path_*): each link
+  // reads long over this share of positions, by an excess of this mean (close
+  // to exponential). 0 disables it.
+  double undetectedPathProbability_{0.0};
+  double undetectedPathMeanCm_{30.0};
+  // Its zones: where a link's second unit field exceeds this level
+  // (its 1 - p_los quantile), and the mean excursion above it there, so that
   // the excess has mean undetected_path_mean_cm. Set in validation.
-  double outlierZoneLevel_{0.0};
-  double outlierZoneMeanExcursion_{1.0};
-  // Share of the noise variance that is a spatial field per link (multipath:
-  // fixed in space, redrawn per seed) instead of white. 0 disables it and
-  // keeps the noise draw unchanged. Field correlation exp(-|dx|/length).
-  double noiseFieldShare_{0.0};
-  double noiseFieldLengthM_{0.5};
+  double undetectedPathZoneLevel_{0.0};
+  double undetectedPathZoneMeanExcursion_{1.0};
+  // Multipath error: a spatial field per link, fixed in space and redrawn
+  // per room seed. 0 disables it. Correlation exp(-|dx|/length).
+  double multipathStddevCm_{0.0};
+  double multipathLengthM_{0.5};
   // Ignore intersections too close to endpoints to avoid self-hit artifacts.
   double nlosEndpointMarginM_{0.02};
-  // Late lock: a link whose line crosses a conductor (metal, or a vehicle's
-  // body: a UWB model's base_link), with a moving end, reads long in zones
-  // fixed in space, as the outliers' zones, with probability k_l L_d (k_l per
-  // dB of distance loss, capped at 1) and mean excess m_l. Either 0 disables
-  // it.
-  double lateLockProbabilityPerDb_{0.0};
-  double lateLockMeanCm_{0.0};
+  // Direct path not detected, by shadowing (shadowing_*): a link whose line
+  // crosses a conductor (metal, or a vehicle's body: a UWB model's base_link),
+  // with a moving end, reads long in zones fixed in space, as above, with
+  // probability k_sh L_d (k_sh per dB of distance loss, capped at 1) and mean
+  // excess m_sh. Either 0 disables it.
+  double shadowingProbabilityPerDb_{0.0};
+  double shadowingMeanCm_{0.0};
   // Received-power ranging bias: a weaker first path is detected later, so
   // each link reads long by k (L - L0) cm. In TDOA only k is observable
   // (L0 cancels between the two legs). 0 disables it.

@@ -40,7 +40,7 @@ Noise is each link's error with its median removed; the total error keeps the of
 | KS | Kolmogorov-Smirnov statistic, scale-free | Shape |
 | 95th percentile | Of the absolute total error | Tails |
 | Noise robust sd | 1.4826 x median absolute deviation | $`\sigma`$ |
-| Short-term noise | Robust sd of consecutive differences / $`\sqrt{2}`$ | The white part of the noise |
+| Short-term noise | Robust sd of consecutive differences / $`\sqrt{2}`$ | Receiver noise |
 | Tails, still / moving | Share beyond 5 x the real robust sd, with both ends still or either moving | Undetected direct path |
 | Gross errors | Share 1 m or more from the link's median | Failures (not modelled) |
 | Asymmetry | $`(p_{95} + p_5 - 2p_{50})/(p_{95} - p_5)`$ of the noise: positive when long errors outweigh short ones [12, 13] | Undetected direct path |
@@ -54,8 +54,8 @@ Noise is each link's error with its median removed; the total error keeps the of
 
 Per preset and experiment: one table (real value, simulated median and its 5-95 % range) and one figure, real in blue, simulated in orange, from the same code for every preset ([`plugin_replay/compare.py`](../tools/calibration/plugin_replay/compare.py)). How to read the figure's panels:
 
-- **Error CDF:** the share of measurements with an error below each value. Offsets, noise and outliers all show here; the closer the curves, the more the simulated errors look like the real ones overall.
-- **Noise:** each link's typical error (its median) removed, so only the scatter around it remains. The width is the noise level, the wings the outliers.
+- **Error CDF:** the share of measurements with an error below each value. Offsets, noise and undetected-path excesses all show here; the closer the curves, the more the simulated errors look like the real ones overall.
+- **Noise:** each link's typical error (its median) removed, so only the scatter around it remains. The width is the noise level, the wings mostly the ranges where the direct path wasn't detected.
 - **Error against L:** each dot is the typical error of a group of links against their loss, both relative to their anchor's mean. The slope is the received-power bias: weaker signals read longer.
 - **Packet reception** (only where the real reception drops): the share of attempts that give a range, against the distance loss. It shows where links start to fail.
 
@@ -75,7 +75,7 @@ In every preset's table, values marked *Assumption* aren't measured on that syst
 
 | Parameter | Value | From |
 | --- | --- | --- |
-| `min_noise_stddev_cm` | 12 | Eliko's range errors [7]: sd 9-12.6 cm per pair |
+| `receiver_noise_stddev_cm` | 12 | Eliko's range errors [7]: sd 9-12.6 cm per pair. The total: this data doesn't separate the multipath error |
 | `bias_min_cm`, `bias_max_cm` | -21, 21 | Pair offsets, sd 12.2 cm, one per anchor and one per tag; mean removed |
 | `update_rate_hz` | 10 | Eliko's documentation [3] (this run: 2-3.5 Hz per pair) |
 | Multipath error, undetected direct path, power bias | off | No evidence on this data (below) |
@@ -99,7 +99,7 @@ Flight: shared ground-truth error removed.
 *Figure 1: Eliko's run, ground and flight, as recorded. The noise matches; the real total error is wider, from the ground truth's own drift in flight, which also tilts the real power-bias slope (-2.9 cm/dB). The spike at zero in the noise panel, real and simulated alike, comes from links with few ranges, whose median is one of them.*
 
 - **Reproduced:** the noise distribution (noise W1 1.1-1.5 cm), with the 12 cm floor from Eliko's own characterisation.
-- **Limits:** the total error is wider in reality (95th percentile 44 against 33 cm) and so are the real tails; the real error is correlated in time (0.53 at 0.1 m in flight) and the simulated one isn't. The multipath error reproduces the correlation, but every setting tried lost noise W1, and the correlation is clearest in flight, where the LiDAR ground truth's error is slow too: the data can't tell the radio's from the ground truth's, so the field stays off.
+- **Limits:** the total error is wider in reality (95th percentile 44 against 33 cm) and so are the real tails; the real error is correlated in time (0.53 at 0.1 m in flight) and the simulated one isn't. The multipath error reproduces the correlation, but every setting tried lost noise W1, and the correlation is clearest in flight, where the LiDAR ground truth's error is slow too: the data can't tell the radio's from the ground truth's, so the multipath error stays off.
 - **No power bias:** the slope changes sign between ground and flight (+1.6 against -1.7 cm/dB).
 - **No shadowing:** the tags hang under the M210 and their lines to the anchors point down, away from the body.
 
@@ -109,7 +109,7 @@ Flight: shared ground-truth error removed.
 
 | Parameter | Value | From |
 | --- | --- | --- |
-| `min_noise_stddev_cm`, `multipath_share`, `multipath_length_m` | 5.5, 0.66, 0.65 | Static noise (white part 3.2 cm per leg) and flight noise (total); length as `lps_twr` |
+| `receiver_noise_stddev_cm`, `multipath_stddev_cm`, `multipath_length_m` | 3.21, 4.47, 0.65 | Per leg: static noise, and flight noise (5.5 cm in total); length as `lps_twr` |
 | `power_bias_cm_per_db` | 0.98 | LOS distance test |
 | `bias_min_cm`, `bias_max_cm` | -3.6, 3.6 | Offsets of the distance test |
 | `undetected_path_probability`, `undetected_path_mean_cm` | 0.05, 25 | Flight tails |
@@ -187,7 +187,7 @@ Each flight replayed along its Vicon path, the boxes fitted to UTIL's surveyed c
 - **Limits:**
   - Wood as a solid box: the hollow cabinet's shift is over-predicted (-9.9 against -4.5 cm), the shelf's under-predicted (-6.5 against -11.2 cm).
   - Noise level and outlier rate belong to the installation: one preset gives the quiet constellations 1 and 2 too much noise and too many tails, and constellation 3 too few.
-  - In flight the correlation starts too high and the spread between positions overshoots (see [Multipath error](measurement_model.md#multipath-error)).
+  - In flight the correlation starts too high and the spread between positions overshoots (see [Multipath error](measurement_model.md#direct-path-detected-multipath-error)).
   - Static short-term noise is too high (4.6 against 3.0 cm): real values 25 ms apart share part of their error.
   - Behind obstacles in flight the real power bias vanishes (0.18 cm/dB behind metal against 1.55 simulated), and gross errors behind metal are under-produced (2.6 against 4.4 %).
 
@@ -197,7 +197,7 @@ Pfeiffer et al.'s TDoA flights [2] (same hardware, another arena) are about thre
 
 | Parameter | Value |
 | --- | --- |
-| `min_noise_stddev_cm` | 8.9 |
+| `receiver_noise_stddev_cm`, `multipath_stddev_cm` | 5.19, 7.23 |
 | `undetected_path_probability`, `undetected_path_mean_cm` | 0.45, 22.7 |
 | `power_bias_cm_per_db` | 1.27 |
 | `bias_min_cm`, `bias_max_cm` | -14.0, 14.0 |
@@ -209,7 +209,7 @@ Pfeiffer et al.'s TDoA flights [2] (same hardware, another arena) are about thre
 
 | Parameter | Value | From |
 | --- | --- | --- |
-| `min_noise_stddev_cm`, `multipath_share`, `multipath_length_m` | 7.5, 0.88, 0.65 | Noise against speed; white part 2.6 cm |
+| `receiver_noise_stddev_cm`, `multipath_stddev_cm`, `multipath_length_m` | 2.60, 7.04, 0.65 | Short-term noise; noise against speed (7.5 cm in total) |
 | `undetected_path_probability`, `undetected_path_mean_cm` | 0.2, 20 | Tails; long readings come in runs and repeat in place |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.99, 16.6 | Error against $`L`$ within each anchor; $`L_P`$ the flights' mean loss |
 | `bias_min_cm`, `bias_max_cm` | -12, 12 | Anchor offsets, sd 6.9 cm; mean -22.5 cm removed |
@@ -246,7 +246,7 @@ Held-out flights replayed along their OptiTrack paths, 20 replicates. Scripts: [
 | Parameter | Value | From |
 | --- | --- | --- |
 | `carrier_frequency_ghz`, `path_loss_exponent` | 6.5, 2.0 | Channel 5; received power falls with $`n`$ = 1.9-2.2 |
-| `min_noise_stddev_cm`, `multipath_share`, `multipath_length_m` | 9.5, 0.90, 0.65 | White part 3 cm (noise within a link); the field, 9 cm, is the error per position; *Assumption:* the length, as `lps_twr`'s |
+| `receiver_noise_stddev_cm`, `multipath_stddev_cm`, `multipath_length_m` | 3.00, 9.01, 0.65 | Noise within a link; error per position; *Assumption:* the length, as `lps_twr`'s |
 | `max_link_loss_db`, `dropout_center_loss_db`, `dropout_width_db`, `min_dropout_probability` | 35, 37.5, 4.33, 0.0041 | Success rate against $`L`$, lab and corridor |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.6, 6.0 | Slope within each environment; offsets measured at 2 m |
 | `bias_min_cm`, `bias_max_cm` | -5.4, 5.4 | Anchor offsets at 2 m, sd 3.1 cm; mean -1.2 cm removed |
@@ -277,7 +277,7 @@ Same geometry replayed, 20 replicates, each anchor keeping one offset:
 | Parameter | Value | From |
 | --- | --- | --- |
 | `carrier_frequency_ghz`, `path_loss_exponent` | 6.5, 2.0 | Channel 5; received power falls with $`n`$ = 1.9 |
-| `min_noise_stddev_cm`, `multipath_share`, `multipath_length_m` | 9.7, 0.958, 0.65 | White part 2 cm (noise within a link, three anchors); the field, 9.5 cm, is the error per position; *Assumption:* the length, as `lps_twr`'s |
+| `receiver_noise_stddev_cm`, `multipath_stddev_cm`, `multipath_length_m` | 1.99, 9.49, 0.65 | Noise within a link (three anchors); error per position; *Assumption:* the length, as `lps_twr`'s |
 | `max_link_loss_db`, `dropout_center_loss_db`, `dropout_width_db`, `min_dropout_probability` | 30.5, 25.2, 2.14, 0 | Success rate against $`L`$; the lab lost none of 3680 exchanges |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0, 6.0 | No slope within anchors (-0.15 lab, +0.02 corridor) |
 | `bias_min_cm`, `bias_max_cm` | -18.9, 18.9 | Anchor offsets at 2 m, sd 10.9 cm; mean +81 cm removed |
@@ -298,7 +298,7 @@ Same geometry replayed, 20 replicates, each anchor keeping one offset:
 
 *Figure 8: DWS1000 static data, lab and corridor. The noise of a typical unit and the error per position match; links start failing in the corridor beyond 20 dB (10 m), a little earlier in reality than in the simulation.*
 
-- **Reproduced:** the noise of a typical unit, the error per position (0.2-0.3 cm without the field), the absence of a power bias (unlike the DWM3000EVB and Loco on the same kind of data: the bias belongs to the system, not the chip), reception in the lab and its drop in the corridor.
+- **Reproduced:** the noise of a typical unit, the error per position (0.2-0.3 cm without the multipath error), the absence of a power bias (unlike the DWM3000EVB and Loco on the same kind of data: the bias belongs to the system, not the chip), reception in the lab and its drop in the corridor.
 - **Limits:**
   - The real tails (3.6 % beyond 5 sd) aren't produced.
   - The real noise grows mildly with distance (robust sd 1.6 cm below 3 dB, 2.3-2.6 cm beyond 12 dB); the preset keeps it flat.
@@ -312,7 +312,7 @@ Same geometry replayed, 20 replicates, each anchor keeping one offset:
 | Parameter | Value | From |
 | --- | --- | --- |
 | `carrier_frequency_ghz`, `path_loss_exponent` | 6.5, 2.0 | Channel 5 (firmware); *Assumption:* free space, no received power in the data |
-| `min_noise_stddev_cm` | 2.6 | Flat from 1 to 50 m, static and moving |
+| `receiver_noise_stddev_cm` | 2.6 | Flat from 1 to 50 m, static and moving |
 | `min_dropout_probability`, `max_link_loss_db` | 0.02, 35 | 1-3.5 % of rounds missed up to 10 m; ranges still arrive at 50 m |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 1.0, 6.0 | Case I +1.03, Case III +0.94 |
 | `bias_min_cm`, `bias_max_cm` | -13.9, 13.9 | Pair offsets, sd 8.0 cm; mean +29 cm removed |
@@ -344,7 +344,7 @@ Cases I and III replayed, 20 replicates, rounded to the data's resolution:
 
 | Parameter | Value | From |
 | --- | --- | --- |
-| `min_noise_stddev_cm`, `multipath_share`, `multipath_length_m` | 7.0, 0.918, 0.65 | Clear links (drone behind the tag); white part 2.0 cm, a still tag's noise; length as `lps_twr`'s |
+| `receiver_noise_stddev_cm`, `multipath_stddev_cm`, `multipath_length_m` | 2.00, 6.71, 0.65 | A still tag's noise; clear links (drone behind the tag; 7.0 cm in total); length as `lps_twr`'s |
 | `undetected_path_probability`, `undetected_path_mean_cm` | 0.2, 20 | As `lps_twr`'s; checked on the clear links' tails |
 | `shadowing_probability_per_db`, `shadowing_mean_cm` | 0.045, 40 | Flying links whose line crosses the drone's body; *Assumption:* the body is the x500's `base_link` box, as MILUV's airframe isn't documented |
 | `power_bias_cm_per_db` | 0 | No slope within pairs on the clear links (+0.01 cm/dB) |
@@ -378,7 +378,7 @@ Share of flying ranges more than 30 cm long, lines crossing the drone's body (wh
 - **Reproduced:** the clear links (noise, tails), and the growth of shadowing with distance on lines through the body, within the replicates' range in every distance bin.
 - **Limits:**
   - The real effect is wider than the body: drone-side lines that miss the box read long 26 % of the time, against 4.6 % simulated, and steep lines through it are over-predicted. So all links together are too narrow (robust sd 7.5 against 10.7 cm, tails 3.1 against 6.9 %).
-  - In flight the correlation starts too high (see [Multipath error](measurement_model.md#multipath-error)).
+  - In flight the correlation starts too high (see [Multipath error](measurement_model.md#direct-path-detected-multipath-error)).
   - Drone-to-drone links weren't checked.
 - **Out of sample:** `lps_twr` run on these flights gives noise W1 8.2 cm on all links (this preset 4.6), and no late readings (tails 0.5 %).
 

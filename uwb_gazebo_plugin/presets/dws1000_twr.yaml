@@ -44,12 +44,12 @@ max_link_loss_db: 30.5        # radio
 # Multipath error: each position has its own persistent error, link
 # medians spreading by 8.8 cm (lab) and 10.9 cm (corridor) around each
 # anchor's; it follows the CIR's first path against its peak, distance
-# partialled out (tools/calibration/santamaria_cir.py). A field of sd 9.5 cm
-# on top of the 2 cm above: sigma 9.7 cm, 95.8 % of its variance in the field.
+# partialled out (tools/calibration/santamaria_cir.py). 9.5 cm on top of the
+# 2 cm above: 9.7 cm in total.
 # ASSUMPTION: the length, as lps_twr's (static data can't measure it).
-min_noise_stddev_cm: 9.7  # mixed
-multipath_share: 0.958    # mixed
-multipath_length_m: 0.65  # environment
+receiver_noise_stddev_cm: 1.99  # radio
+multipath_stddev_cm: 9.49       # environment
+multipath_length_m: 0.65        # environment
 # Dropout (04_dropout.py): each link's success rate from the round counter,
 # against 20 log10(d), lab and corridor, by binomial maximum likelihood with
 # the blackout point fixed at max_link_loss_db. No floor: the lab lost none
@@ -64,8 +64,8 @@ hard_nlos_loss_db: 4.0               # radio
 nlos_noise_doubling_db: 29.0         # radio
 # Shadowing (behind a conductor, metal or a vehicle's body, in flight): off,
 # not measured on this system.
-shadowing_probability_per_db: 0.0  # mixed
-shadowing_mean_cm: 0.0             # mixed
+shadowing_probability_per_db: 0.0  # radio and environment
+shadowing_mean_cm: 0.0             # radio and environment
 # Materials. ASSUMPTION: from lps_tdoa, evaluated at channel 5 (6.5 GHz), where their
 # attenuation rates are 1.5-1.9 times channel 2's. Not validated.
 enable_material_attenuation: true    # setup

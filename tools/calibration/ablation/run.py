@@ -26,6 +26,7 @@ Environment: UWB_DATA_DIR, the datasets' folder (default /home/jazzy/datasets).
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -71,19 +72,21 @@ JOBS = [
 def variant_presets(variant: dict) -> dict:
     """{preset: (values, changed?)} for every preset, with the variant's
     overrides: `set` {key: value} on the presets in `presets` (default all
-    that have the key); a value "=other_key" copies that key's value."""
+    that have the key); a value "=key_a,key_b" is the root sum of squares of
+    those keys' original values (0 if missing)."""
     out = {}
     targets = variant.get("presets")
     for path in sorted(PRESETS.glob("*.yaml")):
         name = path.stem
-        params = yaml.safe_load(path.read_text())
+        original = yaml.safe_load(path.read_text())
+        params = dict(original)
         changed = False
         if targets is None or name in targets:
             for key, value in (variant.get("set") or {}).items():
                 if key not in params and targets is None:
                     continue
                 if isinstance(value, str) and value.startswith("="):
-                    value = params[value[1:]]
+                    value = math.hypot(*(original.get(k, 0.0) for k in value[1:].split(",")))
                 if params.get(key) != value:
                     params[key] = value
                     changed = True

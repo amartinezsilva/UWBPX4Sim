@@ -1,13 +1,14 @@
 # Preset variants for the ablation (run.py). Each: `set` {key: value} applied
 # to the presets listed in `presets` (default: every preset that has the key);
-# a value "=other_key" copies that key's value in the same preset. Neutral
-# values switch the term off; targets.yaml names what each should change.
+# a value "=key_a,key_b" is the root sum of squares of those keys' values in
+# the same preset ("=key" copies one). Neutral values switch the term off;
+# targets.yaml names what each should change.
 
 baseline: {}
 
-# Multipath error: field off, total variance kept (all white).
+# Multipath error off, total variance kept: all of it receiver noise.
 no_noise_field:
-  set: {multipath_share: 0.0}
+  set: {receiver_noise_stddev_cm: "=receiver_noise_stddev_cm,multipath_stddev_cm", multipath_stddev_cm: 0.0}
 
 # Undetected direct path: in line of sight, and shadowing.
 no_outlier_zones:

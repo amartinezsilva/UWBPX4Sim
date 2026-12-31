@@ -36,8 +36,9 @@ path_loss_exponent: 2.0  # environment
 max_link_loss_db: 37.5   # radio
 
 # Noise: 12 cm (measured, links up to 15 m), flat in distance as every
-# system's static data out to 63 m.
-min_noise_stddev_cm: 12.0  # mixed
+# system's static data out to 63 m. This is the total: the data doesn't
+# separate the multipath error from the receiver noise.
+receiver_noise_stddev_cm: 12.0  # radio and environment
 
 # Dropout: 2% floor; logistic link failure least-squares fitted to the
 # paper's LOS dropout curve over 10-70 m (rms error 0.04), then scaled by the
@@ -53,8 +54,8 @@ nlos_noise_doubling_db: 29.0       # radio
 # Shadowing (behind a conductor, metal or a vehicle's body, in flight): off.
 # No sign of it in experiment1_gt_v2 (tags under the M210, lines mostly
 # downward: tools/calibration/eliko/01_check.py).
-shadowing_probability_per_db: 0.0  # mixed
-shadowing_mean_cm: 0.0             # mixed
+shadowing_probability_per_db: 0.0  # radio and environment
+shadowing_mean_cm: 0.0             # radio and environment
 
 # Materials. ASSUMPTION: from lps_tdoa (no Eliko NLOS calibration). Tag
 # obstacles with <uwb:material> or a "__material_<name>" suffix; untagged ones
