@@ -113,6 +113,8 @@ def nlos_block(real, sim, figure: Path) -> None:
         m, lo, hi = P.summarise(shift_s); m2, lo2, hi2 = P.summarise(sd_s)
         print(f"  {kind:<16} {r[0] - ref_r[0]:>+10.1f} {m:>+9.1f} [{lo:+.1f}, {hi:+.1f}]"
               f" {r[1] - ref_r[1]:>+15.1f} {m2:>+9.1f} [{lo2:+.1f}, {hi2:+.1f}]")
+        compare.record(figure.stem, kind, "NLOS shift", r[0] - ref_r[0], (m, lo, hi))
+        compare.record(figure.stem, kind, "NLOS sd change", r[1] - ref_r[1], (m2, lo2, hi2))
         placements = [summary([v])[0] - ref_r[0] for k, v in real.items() if k[0] == kind]
         rows.append((kind, r[0] - ref_r[0], r[1], placements, m, float(np.median(sd_abs))))
     shift_figure(rows, figure)
@@ -139,6 +141,7 @@ def shift_figure(rows, figure: Path) -> None:
     ax.set_title("Obstacle on the anchor 1-tag line: shift from LOS, +-1 noise robust sd")
     ax.legend(loc="lower left")
     fig.tight_layout()
+    figure = compare.figure_path(figure)
     fig.savefig(figure, dpi=150)
     plt.close(fig)
     print(f"Figure saved to {figure}")

@@ -16,7 +16,7 @@ come from one generator with a fixed master seed.
 Labels are "<flight>|<replicate>" (e.g. "const4-trial2-tdoa2-traj1|3"), with
 times from the span's start. Output in build/replay_flights/ (gitignored):
 tracks, setups, worlds, jobs, offsets.txt, spans.txt and sim.txt
-(docs/validation.md#the-replay-harness). Runs inside the container.
+(tools/calibration/plugin_replay/README.md). Runs inside the container.
 
 Usage: python3 04_replay_flights.py [path/to/util/dataset]
 """

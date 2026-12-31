@@ -13,14 +13,14 @@ REPLICATES replicates: each draws one offset per anchor from the preset's
 [bias_min_cm, bias_max_cm] and uses it in every test (the same two radios
 served them all), as the anchor's fixed offset (<uwb:bias_cm>). Offsets and
 seeds come from one generator with a fixed master seed. Each replicate is
-also one room: its tests share one noise field seed (field_seed), drawn from
+also one room: its tests share one room seed (field_seed), drawn from
 a second generator so the offsets and seeds above don't change. In UTIL's
 obstacle tests only the obstacle moves between placements, so the real
 tests share one field too.
 
 Labels are "<group>-<test>|<replicate>" (group: dist, angle, los, nlos).
 Output in build/replay_static/ (gitignored): setups, worlds, jobs.txt,
-offsets.txt and sim.txt (docs/validation.md#the-replay-harness). Runs inside
+offsets.txt and sim.txt (tools/calibration/plugin_replay/README.md). Runs inside
 the container.
 
 Usage: python3 02_replay_static.py [path/to/util/dataset]

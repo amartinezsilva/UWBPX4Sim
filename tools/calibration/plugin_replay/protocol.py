@@ -12,9 +12,8 @@ Conventions (docs/validation.md, Data preparation and Metrics):
   1-3 m (UTIL's metal box), and the 1 m share is still counted;
 - every link counts equally: each range is weighted by 1 / its link's
   number of ranges;
-- JSD in bits, from histograms on a common grid of `bin_cm` bins;
 - on quantised data (a declared output resolution `dither_cm`), the robust
-  noise sd and the short-term noise are computed after adding uniform noise
+  noise sd, the short-term noise and the asymmetry are computed after adding uniform noise
   of +-half a step to every range (dithering, fixed seed), real and simulated
   alike: otherwise the median absolute deviation is a whole number of steps.
 """
@@ -22,18 +21,17 @@ Conventions (docs/validation.md, Data preparation and Metrics):
 from __future__ import annotations
 
 import numpy as np
-from scipy.spatial.distance import jensenshannon
 from scipy.stats import wasserstein_distance
 
 GROSS_CM = 100.0
 GROSS_FAR_CM = 300.0
 TAIL_SIGMAS = 5.0
-JSD_FLOOR = 1e-12
 DITHER_SEED = 0
-ACF_LAGS_S = (0.1, 0.3, 1.0, 3.0, 10.0)
-ACF_TOLERANCE = 0.25      # a pair counts for a lag if its time difference is within +-25 % of it
-ACF_MIN_PAIRS = 5
-SPEED_BANDS_MPS = (0.0, 0.1, 0.3, 0.6, 1.0, float("inf"))
+CORR_LAGS_M = (0.1, 0.3, 1.0)
+CORR_TOLERANCE = 0.25     # a pair counts for a lag if its path difference is within +-25 % of it
+CORR_MIN_PAIRS = 5
+CORR_MAX_GAP_S = 2.0      # the path isn't known across a longer gap between ranges
+MOVING_MPS = 0.1          # either end at least this fast: moving (metric 12)
 
 
 # ---------------------------------------------------------------- weighted statistics
@@ -51,12 +49,6 @@ def weighted_robust_sd(x, w) -> float:
     return 1.4826 * weighted_quantile(np.abs(np.asarray(x) - med), w, 0.5)
 
 
-def weighted_sd(x, w) -> float:
-    x, w = np.asarray(x, float), np.asarray(w, float)
-    mean = np.average(x, weights=w)
-    return float(np.sqrt(np.average((x - mean) ** 2, weights=w)))
-
-
 def weighted_ks(x, wx, y, wy) -> float:
     """Kolmogorov-Smirnov D between two weighted samples."""
     grid = np.sort(np.concatenate([x, y]))
@@ -67,21 +59,8 @@ def weighted_ks(x, wx, y, wy) -> float:
     return float(np.max(np.abs(cdf(x, wx) - cdf(y, wy))))
 
 
-def weighted_jsd(x, wx, y, wy, bin_cm: float) -> float:
-    """Jensen-Shannon divergence in bits (0-1), common grid of bin_cm bins."""
-    lo = np.floor(min(np.min(x), np.min(y)) / bin_cm) * bin_cm
-    hi = np.ceil(max(np.max(x), np.max(y)) / bin_cm) * bin_cm + bin_cm
-    edges = np.arange(lo, hi + bin_cm / 2, bin_cm)
-    p, _ = np.histogram(x, edges, weights=wx)
-    q, _ = np.histogram(y, edges, weights=wy)
-    p, q = p / p.sum() + JSD_FLOOR, q / q.sum() + JSD_FLOOR
-    return float(jensenshannon(p, q, base=2) ** 2)   # scipy returns the distance, sqrt(JSD)
-
-
-def distances(x, wx, y, wy, bin_cm: float) -> dict:
-    return {"W1": float(wasserstein_distance(x, y, wx, wy)),
-            "KS": weighted_ks(x, wx, y, wy),
-            "JSD": weighted_jsd(x, wx, y, wy, bin_cm)}
+def distances(x, wx, y, wy) -> dict:
+    return {"W1": float(wasserstein_distance(x, y, wx, wy)), "KS": weighted_ks(x, wx, y, wy)}
 
 
 # ---------------------------------------------------------------- per-link preparation
@@ -139,85 +118,105 @@ def _dithered(prepared, step_cm: float):
     return out
 
 
-def autocorrelation(prepared, lags_s=ACF_LAGS_S) -> dict:
-    """Autocorrelation of the error at fixed time lags: per link, each range is
-    paired with the range closest to lag seconds later (within +-ACF_TOLERANCE
-    of the lag), with the link's mean removed; links with at least
-    ACF_MIN_PAIRS pairs are averaged, each counting equally. NaN where no link
-    has such pairs (the data's timing can't show that lag). Also the
-    correlation time: where the correlation falls below 1/e, interpolated
-    linearly in log(lag) between the two lags either side (the first lag
-    itself, read "at most", if it's already below there), given only when every
-    shorter lag was measured (else NaN); infinite if it never falls below
-    within the lags."""
+def path_travelled(t, speed):
+    """Distance travelled (m) at each range, integrating the speed between
+    consecutive ranges (trapezoid), and each range's stretch id: a gap over
+    CORR_MAX_GAP_S, across which the path isn't known, starts a new stretch."""
+    dt = np.diff(t)
+    step = 0.5 * (speed[1:] + speed[:-1]) * dt
+    gap = dt > CORR_MAX_GAP_S
+    step[gap] = 0.0
+    return np.r_[0.0, np.cumsum(step)], np.r_[0, np.cumsum(gap)]
+
+
+def spatial_correlation(prepared, lags_m=CORR_LAGS_M) -> dict:
+    """Metric 10: correlation of the error between ranges of one link that
+    are lag metres apart along the path travelled relative to the anchor
+    (path_travelled; within +-CORR_TOLERANCE of the lag, within one
+    stretch), each range paired with the closest such range later on, the
+    link's mean removed; links with at least CORR_MIN_PAIRS pairs averaged,
+    each counting equally. Needs per-range times and speeds (moving
+    experiments); NaN otherwise. Also the correlation length: where the
+    correlation falls below 1/e, linear in log(lag) between the lags either
+    side ("at most" the first lag if already below there), infinite if it
+    never does within the lags, NaN if a shorter lag wasn't measured."""
     out = {}
-    for lag in lags_s:
+    for lag in lags_m:
         values = []
         for p in prepared:
-            t = p.get("t_kept")
-            if t is None or len(t) < ACF_MIN_PAIRS + 1:
+            t, v = p.get("t_kept"), p.get("speed_kept")
+            if t is None or v is None or len(t) < CORR_MIN_PAIRS + 1:
                 continue
             order = np.argsort(t)
-            t, x = t[order], p["kept"][order] - np.mean(p["kept"])
+            t, v, x = t[order], v[order], p["kept"][order] - np.mean(p["kept"])
             var = np.mean(x * x)
             if var <= 0:
                 continue
-            j = np.searchsorted(t, t + lag)
-            j = np.clip(j, 1, len(t) - 1)
-            closer = np.where(np.abs(t[j - 1] - (t + lag)) < np.abs(t[j] - (t + lag)), j - 1, j)
-            ok = (np.abs(t[closer] - t - lag) <= ACF_TOLERANCE * lag) & (closer > np.arange(len(t)))
-            if ok.sum() >= ACF_MIN_PAIRS:
-                values.append(np.mean(x[ok] * x[closer[ok]]) / var)
-        out[f"ACF {lag:g} s"] = float(np.mean(values)) if values else float("nan")
-    corr_time, previous = float("inf"), None
-    for lag in lags_s:
-        value = out[f"ACF {lag:g} s"]
-        if value != value:                 # a shorter lag not measured: can't tell
-            corr_time = float("nan")
+            s, stretch = path_travelled(t, v)
+            pairs_i, pairs_j = [], []
+            for sid in np.unique(stretch):
+                idx = np.flatnonzero(stretch == sid)
+                ss = s[idx]
+                if len(ss) < 2:
+                    continue
+                j = np.clip(np.searchsorted(ss, ss + lag), 1, len(ss) - 1)
+                closer = np.where(np.abs(ss[j - 1] - ss - lag) < np.abs(ss[j] - ss - lag), j - 1, j)
+                ok = (np.abs(ss[closer] - ss - lag) <= CORR_TOLERANCE * lag) & (closer > np.arange(len(ss)))
+                pairs_i.append(idx[ok]); pairs_j.append(idx[closer[ok]])
+            if pairs_i:
+                i, j = np.concatenate(pairs_i), np.concatenate(pairs_j)
+                if len(i) >= CORR_MIN_PAIRS:
+                    values.append(np.mean(x[i] * x[j]) / var)
+        out[f"corr {lag:g} m"] = float(np.mean(values)) if values else float("nan")
+    length, previous = float("inf"), None
+    for lag in lags_m:
+        value = out[f"corr {lag:g} m"]
+        if value != value:
+            length = float("nan")
             break
         if value < np.exp(-1):
-            if previous is None:           # already below at the first lag: at most that
-                corr_time = lag
-            else:                          # where it crosses 1/e, linear in log(lag)
+            if previous is None:
+                length = lag
+            else:
                 lag0, value0 = previous
                 f = (value0 - np.exp(-1)) / (value0 - value)
-                corr_time = float(np.exp(np.log(lag0) + f * (np.log(lag) - np.log(lag0))))
+                length = float(np.exp(np.log(lag0) + f * (np.log(lag) - np.log(lag0))))
             break
         previous = (lag, value)
-    out["correlation time s"] = corr_time
+    out["correlation length m"] = length
     return out
 
 
-def motion(prepared, tail_threshold_cm: float) -> dict:
-    """Experiments that move (links with a per-range speed, m/s): per speed
-    band, the share of ranges beyond the tail threshold and the noise robust sd
-    (link median removed), every link counting equally. Empty when no link has
-    speeds."""
+def moving_tails(prepared, tail_threshold_cm: float) -> dict:
+    """Metric 12: the tail share (metric 7's threshold) with either end
+    moving (speed at least MOVING_MPS) and with both still, every link
+    counting equally. NaN where no link has speeds, or fewer than 20 ranges."""
     if not prepared or any(p.get("speed_kept") is None for p in prepared):
-        return {}
+        return {"tail % moving": float("nan"), "tail % still": float("nan")}
     v = np.concatenate([p["speed_kept"] for p in prepared])
     x = np.concatenate([p["noise"] for p in prepared])
     w = np.concatenate([p["w"] for p in prepared])
     out = {}
-    for lo, hi in zip(SPEED_BANDS_MPS, SPEED_BANDS_MPS[1:]):
-        band = f"{lo:g}-{hi:g} m/s" if hi != float("inf") else f">{lo:g} m/s"
-        m = (v >= lo) & (v < hi)
-        if m.sum() < 20:
-            out[f"tail % {band}"] = out[f"noise robust sd {band}"] = float("nan")
-            continue
-        out[f"tail % {band}"] = 100 * float(np.sum(w[m][np.abs(x[m]) > tail_threshold_cm]) / np.sum(w[m]))
-        out[f"noise robust sd {band}"] = weighted_robust_sd(x[m], w[m])
+    for name, m in (("moving", v >= MOVING_MPS), ("still", v < MOVING_MPS)):
+        out[f"tail % {name}"] = (100 * float(np.sum(w[m][np.abs(x[m]) > tail_threshold_cm]) / np.sum(w[m]))
+                                 if m.sum() >= 20 else float("nan"))
     return out
+
+
+def asymmetry(noise, w) -> float:
+    """Metric 9: quantile skew of the noise, (p95 + p5 - 2 p50) / (p95 - p5)."""
+    p5, p50, p95 = (weighted_quantile(noise, w, q) for q in (0.05, 0.5, 0.95))
+    return (p95 + p5 - 2 * p50) / (p95 - p5) if p95 > p5 else float("nan")
 
 
 def statistics(prepared, tail_threshold_cm: float | None = None, dither_cm: float = 0.0,
                time_prepared=None) -> dict:
-    """The per-data-set numbers: percentiles of the absolute error, noise sd
-    (robust and plain), short-term noise, outlier shares. dither_cm: the
-    data's resolution, if the robust noise sd and short-term noise need
-    dithering (see the module docstring); 0 for none. time_prepared: the links
-    for the autocorrelation, if not these (moving experiments: whole time
-    series, while the other metrics use distance segments)."""
+    """The per-data-set metrics 4-10 and 12 (docs/validation.md, Metrics).
+    dither_cm: the data's resolution, if the robust noise sd and short-term
+    noise need dithering (see the module docstring); 0 for none.
+    time_prepared: the links for the spatial correlation, if not these
+    (moving experiments: whole time series, while the other metrics use
+    distance segments)."""
     total, wt = pool(prepared, "kept")
     noise, wn = pool(prepared, "noise")
     robust_src = _dithered(prepared, dither_cm) if dither_cm > 0 else prepared
@@ -227,27 +226,25 @@ def statistics(prepared, tail_threshold_cm: float | None = None, dither_cm: floa
     robust = weighted_robust_sd(rnoise, wrn)
     tail = tail_threshold_cm if tail_threshold_cm is not None else TAIL_SIGMAS * robust
     return {
-        "median |e|": weighted_quantile(np.abs(total), wt, 0.5),
-        "p90 |e|": weighted_quantile(np.abs(total), wt, 0.9),
         "p95 |e|": weighted_quantile(np.abs(total), wt, 0.95),
         "noise robust sd": robust,
-        "noise sd": weighted_sd(noise, wn),
         "short-term noise": weighted_robust_sd(diffs, wd) / np.sqrt(2) if len(diffs) else float("nan"),
         "tail %": 100 * float(np.sum(wn[np.abs(noise) > tail]) / np.sum(wn)),
         "gross % (>=1 m)": 100 * sum(p["gross"] for p in prepared) / n_all,
         "gross % (>=3 m)": 100 * sum(p["gross_far"] for p in prepared) / n_all,
+        "asymmetry": asymmetry(rnoise, wrn),
         "tail threshold": tail,
-        **autocorrelation(time_prepared if time_prepared is not None else prepared),
-        **motion(prepared, tail),
+        **spatial_correlation(time_prepared if time_prepared is not None else prepared),
+        **moving_tails(prepared, tail),
     }
 
 
-def compare_sets(real, sim, bin_cm: float) -> dict:
-    """Distances between two prepared data sets: total error and noise."""
+def compare_sets(real, sim) -> dict:
+    """Metrics 1-3: distances between two prepared data sets, total error and noise."""
     rt, wrt = pool(real, "kept"); st, wst = pool(sim, "kept")
     rn, wrn = pool(real, "noise"); sn, wsn = pool(sim, "noise")
-    total = distances(rt, wrt, st, wst, bin_cm)
-    noise = distances(rn, wrn, sn, wsn, bin_cm)
+    total = distances(rt, wrt, st, wst)
+    noise = distances(rn, wrn, sn, wsn)
     return {**{f"total {k}": v for k, v in total.items()}, **{f"noise {k}": v for k, v in noise.items()}}
 
 

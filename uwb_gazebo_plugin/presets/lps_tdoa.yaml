@@ -19,67 +19,69 @@
 # carried over from eliko_twr is called out below.
 
 # Ranging mode: TDOA, matching UTIL's own infrastructure (Bitcraze LPS).
-uwb_mode: tdoa
+uwb_mode: tdoa                                                # setup
 # Each anchor against the next in id order, the last against the first:
 # LPS TDoA2, as in UTIL's tdoa2 flights (pairs 0-1, 1-2, ..., 7-0).
-tdoa_pairing: consecutive
-topic: /uwb_gz_simulator/distances
-ground_truth_topic: /uwb_gz_simulator/distances_ground_truth
-tdoa_topic: /uwb_gz_simulator/tdoa
-tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth
+tdoa_pairing: consecutive                                     # setup
+topic: /uwb_gz_simulator/distances                            # setup
+ground_truth_topic: /uwb_gz_simulator/distances_ground_truth  # setup
+tdoa_topic: /uwb_gz_simulator/tdoa                            # setup
+tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth  # setup
 # Measurement rate, 1-75 Hz. The calibration used 10 Hz.
-update_rate_hz: 10.0
+update_rate_hz: 10.0                                          # setup
 
 # Link budget and its long-range shape: UTIL's identification dataset only
-# covers 0.5-6.5 m (L < 17 dB), well short of where noise growth or dropout
-# start. ASSUMPTION: carried over from eliko_twr; not contradicted, just
+# covers 0.5-6.5 m (L < 17 dB), well short of where dropout starts. ASSUMPTION: carried over from eliko_twr; not contradicted, just
 # not validated here.
-path_loss_exponent: 2.0
-max_link_loss_db: 37.5
-noise_start_loss_db: 23.5
-noise_end_loss_db: 37.5
-dropout_center_loss_db: 35.5
-dropout_width_db: 1.4
+path_loss_exponent: 2.0       # environment
+max_link_loss_db: 37.5        # radio
+dropout_center_loss_db: 35.5  # radio
+dropout_width_db: 1.4         # radio
 
-# Noise floor: 5.5 cm per leg, 66 % of it a field fixed in space (below).
-# The white part, 5.5 sqrt(0.34) = 3.2 cm, is UTIL's static noise (a robust
-# fit over all 25 LOS recordings: 3.2 cm); the full 5.5 cm is what a moving
-# tag sees (flights' LOS noise: model 7.06 cm TDOA, real 7.10). No distance
-# trend. The real errors' heavier-than-Gaussian tails remain unmodelled.
-# max_noise_stddev_cm carried over.
-min_noise_stddev_cm: 5.5
-max_noise_stddev_cm: 50.0
+# Receiver noise per leg: UTIL's static noise (a robust fit over all 25 LOS
+# recordings: 3.2 cm). No distance trend. The real errors'
+# heavier-than-Gaussian tails remain unmodelled.
+receiver_noise_stddev_cm: 3.21  # radio
 
 # Dropout floor: not recalibrated -- would need a timestamp-gap analysis of
 # the raw data (sample counts alone don't reveal dropped readings).
-min_dropout_probability: 0.02
-# Obstacles add noise and bias but don't drop measurements: in UTIL's flights
-# the metal-blocked pairs keep 78-99 % of the unblocked sample rate, while
-# obstacle dropout left 5-7 %. Static results unchanged.
-enable_nlos_dropout: false
-# Outliers, on links with a moving tag or anchor only: each leg reads long in
-# zones fixed in space covering 5 % of positions, by an excess of mean 25 cm
-# (UTIL's long readings come in runs, 48 % in runs of 10 or more, and their
-# rate per cell repeats between flights, +0.55). UTIL's flights have 1-16 %
-# outliers (more than 30 cm from the pair's median) where its static tests
-# have about 0 %, so a link with both ends still is never affected.
-moving_outlier_probability: 0.05
-moving_outlier_mean_cm: 25.0
+min_dropout_probability: 0.02  # radio
+# Undetected path, line of sight: each leg reads long in zones fixed in
+# space covering 5 % of positions, by an excess of mean 25 cm (UTIL's long
+# readings come in runs,
+# 48 % in runs of 10 or more, and their rate per cell repeats between flights,
+# +0.55). A still tag in a zone reads long all the time, which a static test
+# sees as its link's offset, not as outliers: UTIL's static tests show about
+# 0 % outliers, and its static results are the same with or without zones.
+undetected_path_probability: 0.05  # environment
+undetected_path_mean_cm: 25.0      # environment
 
-# Noise field (multipath): 66 % of the noise variance is fixed in space per
-# link, correlation length 0.65 m (as lps_twr's, from Pfeiffer's and TIERS's
-# flights), so a still tag sees 5.5 sqrt(0.34) = 3.2 cm per leg around a
-# constant (UTIL's static noise) and a moving tag the full 5.5 cm.
-noise_field_share: 0.66
-noise_field_length_m: 0.65
+# Multipath error per leg: 4.47 cm, so a moving tag sees 5.5 cm in total
+# (flights' LOS noise: model 7.06 cm TDOA, real 7.10) and a still one only the
+# receiver noise, around a constant. Correlation length as lps_twr's, from
+# Pfeiffer's and TIERS's flights.
+multipath_stddev_cm: 4.47  # environment
+multipath_length_m: 0.65   # environment
 
 # Obstacles: carried over.
-nlos_endpoint_margin_m: 0.02
-nlos_min_loss_db: 3.0
-# Carrier shadow (tags shadowed by their vehicle's body): off, not measured on
-# this system.
-body_shadow_probability_per_db: 0.0
-body_shadow_mean_cm: 0.0
+nlos_endpoint_margin_m: 0.02         # setup
+# Hard NLOS: above 4 dB of obstacle loss the noise doubles every 29 dB
+# (metal, about 34 dB: sigma x2.3). Fitted on UTIL's static anTag setups by
+# the per-object shift and spread change against real (metal: shift -27.9
+# against -28.1 cm, sd change +2.3 against +1.9 cm; summed shift error over
+# the six objects 13.2 cm). Soft NLOS (below 4 dB) only adds the power bias.
+hard_nlos_loss_db: 4.0               # radio
+nlos_noise_doubling_db: 29.0         # radio
+# Shadowing: in flight, the metal-blocked leg reads long by 1.5-2.1 m (median
+# +1.71 m) on about 25 % of its samples, in runs that repeat in place, hovering
+# included (tools/calibration/lps_tdoa/07_metal_leg.py); the static metal tests
+# have none. Zones covering 3.5 % of positions per dB of distance loss, mean
+# excess 100 cm, chosen from 0.02/0.035/0.05 per dB and 100/130/170 cm by the
+# metal flights' noise W1 (8.6 -> 2.7 cm; tails beyond 5 sd 7.6 % against 7.7 %
+# real, beyond 1 m 2.6 % against 4.4 %). The real jumps cluster at +1.7 m,
+# which the zones' spread-out excess doesn't.
+shadowing_probability_per_db: 0.035  # radio and environment
+shadowing_mean_cm: 100.0             # radio and environment
 
 # Materials: on, at DW1000 channel 2 (~4 GHz), Bitcraze LPS's default --
 # verify against the dataset's setup if exact rates matter.
@@ -99,26 +101,23 @@ body_shadow_mean_cm: 0.0
 # Tag obstacles with <uwb:material>wood</uwb:material> in the model or a
 # collision, or a "__material_<name>" name suffix (e.g. "shelf__material_wood").
 # Reproducing these 36 anTag setups showed the obstacle shifts are explained to 7.4 cm RMS per placement by
-# the power bias and NLOS folding alone (metal: -34.2 cm predicted vs -35.2
-# cm real), while the dielectric delay of objects treated as solid and a
-# separate metal bias on top over-predict them (27.8 cm RMS). So the delay is
-# off (enable_dielectric_delay false) and metal has no bias of its own. This
-# was selected on this data, so it still needs out-of-sample confirmation.
+# the power bias alone, with a 30 dB metal detour (see hard NLOS above),
+# while a dielectric delay of objects treated as solid and a separate metal
+# bias on top over-predict them. So the model has neither. This was selected on this data, so it still needs out-of-sample
+# confirmation.
 # TDOA error signs depend on which leg is blocked: NLOS on the reference
 # anchor's leg pulls d_ij negative, on the other anchor's leg positive.
-# ASSUMPTION: the 20 dB metal detour loss, and the built-in plastic, cardboard
+# ASSUMPTION: the 30 dB metal detour loss, and the built-in plastic, cardboard
 # and foam properties, aren't from a standard; tested only on UTIL's objects.
-enable_material_attenuation: true
-carrier_frequency_ghz: 4.0
-material_metal_detour_loss_db: 20.0
-enable_dielectric_delay: false
+enable_material_attenuation: true    # setup
+carrier_frequency_ghz: 4.0           # radio
+material_metal_detour_loss_db: 30.0  # environment
 
 # Mean, persistent and power-dependent bias -- fitted on the 12 LOS
 # distance-test setups (distT1-distT12: anchor 1 moved from 6.5 m to 1.0 m
 # from the tag) and validated on the 12 angle-test setups.
 # UTIL's dedicated LOS baseline trial (nlos/los-data, n=2723) measured a
-# mean error of +0.91cm -- negligible, left at 0.0.
-gaussian_noise_mean_cm: 0.0
+# mean error of +0.91cm -- negligible, so the noise has no mean of its own.
 # Received-power bias: the per-setup mean TDOA error follows
 # k_P (L_2 - L_1) with k_P = 0.98 +- 0.18 cm/dB (R^2 = 0.75) -- the DW1000
 # reads longer ranges as the received power drops (Decawave APS011, Sec. 3,
@@ -126,12 +125,12 @@ gaussian_noise_mean_cm: 0.0
 # this range for a net system gain of 0 to -8 dB). APS011's curve saturates, so this linear fit only holds
 # over the fitted 1-6.5 m. Only k_P is observable in TDOA; the reference
 # loss is left at 0 dB (an assumption that only matters in TWR).
-power_bias_cm_per_db: 0.98
-power_bias_ref_loss_db: 0.0
+power_bias_cm_per_db: 0.98   # radio
+power_bias_ref_loss_db: 0.0  # radio
 # Persistent per-anchor offsets: what's left of the per-setup mean error
 # after the power trend scatters by 2.96 cm between setups. The simulated
 # experiment redraws both anchors per setup, so each anchor gets
 # sigma = 2.96/sqrt(2) cm, i.e. uniform on +-3.6 cm.
-apply_pair_bias: true
-bias_min_cm: -3.6
-bias_max_cm: 3.6
+apply_pair_bias: true        # setup
+bias_min_cm: -3.6            # radio
+bias_max_cm: 3.6             # radio

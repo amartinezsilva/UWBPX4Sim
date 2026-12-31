@@ -7,7 +7,7 @@ values from other pairs (an anchor's packet lost, the next one used) are
 left out. As in every moving experiment, the metrics use 0.5 m segments
 (here of the true TDOA, compare.segment_by_distance), each with d set to the
 legs' distance ratio d_B / d_A (so 20 log10(d) = L_B - L_A), and the
-autocorrelation uses each pair's whole flight. Speeds from the Vicon path.
+spatial correlation uses each pair's whole flight. Speeds from the Vicon path.
 Reception isn't measured (the log holds received values only).
 
 - LOS: one experiment per constellation (1-3: trials 1-6; 4: trial 1, three
@@ -22,7 +22,7 @@ Reception isn't measured (the log holds received values only).
 Real-against-real reference: each flight's first half against its second
 half. Mean offset: the real data's mean of the LOS links' medians minus the
 simulated one, computed here and removed from the real errors. Resolution:
-one DW1000 tick. In-sample: the moving outliers were fitted on UTIL's
+one DW1000 tick. In-sample: the line-of-sight undetected-path zones were fitted on UTIL's
 flights (which ones wasn't recorded); the obstacles' materials on the static
 tests, so the NLOS flights test them out of sample.
 

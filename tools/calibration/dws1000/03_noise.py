@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Step 3: noise against link loss.
 
-The plugin draws each range's noise with a standard deviation that stays at
-min_noise_stddev_cm up to noise_start_loss_db, then rises linearly to
-max_noise_stddev_cm at noise_end_loss_db. Here:
+The plugin draws each line-of-sight range's noise with a flat standard
+deviation, receiver_noise_stddev_cm, at any distance. Here:
 
 - Each link's noise is the robust spread (1.4826 x MAD) of its ranges around
   its own median, so the antenna-delay offset and the persistent error of
@@ -88,15 +87,15 @@ def main() -> None:
     # Preset values, from the three typical anchors: anchor 2 is about 3x
     # noisier in every environment, with errors uncorrelated from one
     # exchange to the next (a noisier radio, not a drifting clock), so the
-    # preset describes a typical unit. The noise barely grows: the floor is
-    # the median below 22 dB, and it rises mildly to the median beyond 30 dB
-    # (2 links only) where the link closes (noise_end = max_link_loss_db).
+    # preset describes a typical unit. The noise grows only mildly with
+    # distance, which a flat sigma doesn't follow (a known limit): the preset
+    # takes the median below 22 dB, and the median beyond 30 dB is printed
+    # for comparison.
     floor = np.median([r["sd_cm"] for r in typical if r["loss_db"] < 22])
     top = np.median([r["sd_cm"] for r in typical if r["loss_db"] >= 30])
     print("\nPreset values (without anchor 2):")
-    print(f"  min_noise_stddev_cm: {floor:.1f}  (median below 22 dB)")
-    print(f"  max_noise_stddev_cm: {top:.1f}  (median beyond 30 dB, {sum(r['loss_db'] >= 30 for r in typical)} links)")
-    print("  noise_start_loss_db: 22, noise_end_loss_db: = max_link_loss_db")
+    print(f"  receiver_noise_stddev_cm: {floor:.1f}  (median below 22 dB)")
+    print(f"  (median beyond 30 dB: {top:.1f}, {sum(r['loss_db'] >= 30 for r in typical)} links; not used)")
 
 
 if __name__ == "__main__":

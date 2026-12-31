@@ -17,6 +17,7 @@ image as little as possible.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
 import threading
@@ -183,7 +184,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
     # (group label, [(key, default)]) -- defines both the canonical write
     # order/section comments for a rendered preset file and the ordered
     # param list the frontend renders. Keep in sync with the "Parameter
-    # reference" table in README.md if either changes. Custom materials
+    # reference" table in docs/measurement_model.md if either changes. Custom materials
     # (material_<name>_permittivity / _loss_tangent, see
     # docs/measurement_model.md#custom-materials) aren't listed, since their
     # names vary; add them to a preset by hand.
@@ -197,51 +198,80 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             ("tdoa_ground_truth_topic", "/uwb_gz_simulator/tdoa_ground_truth"),
             ("update_rate_hz", 10.0),
         ]),
-        ("Link budget (dB; with n = 2, 23.5 dB = 15 m and 37.5 dB = 75 m).", [
+        ("Link budget (dB; with n = 2, 37.5 dB = 75 m).", [
             ("path_loss_exponent", 2.0),
             ("max_link_loss_db", 37.5),
         ]),
-        ("Noise standard deviation vs. loss.", [
-            ("min_noise_stddev_cm", 12.0),
-            ("max_noise_stddev_cm", 50.0),
-            ("noise_start_loss_db", 23.5),
-            ("noise_end_loss_db", 37.5),
+        ("Receiver noise (flat in LOS unless snr_noise_loss_db > 0).", [
+            ("receiver_noise_stddev_cm", 12.0),
+            ("snr_noise_loss_db", 0.0),
         ]),
         ("Dropout vs. loss.", [
             ("min_dropout_probability", 0.02),
             ("dropout_center_loss_db", 35.5),
             ("dropout_width_db", 1.4),
-            ("enable_nlos_dropout", True),
+            ("enable_nlos_dropout", False),
         ]),
         ("Obstacles.", [
             ("nlos_endpoint_margin_m", 0.02),
-            ("nlos_min_loss_db", 3.0),
-            ("body_shadow_probability_per_db", 0.0),
-            ("body_shadow_mean_cm", 0.0),
+            ("hard_nlos_loss_db", 4.0),
+            ("nlos_noise_doubling_db", 29.0),
+            ("shadowing_probability_per_db", 0.0),
+            ("shadowing_mean_cm", 0.0),
         ]),
         ("Materials (obstacles tagged <uwb:material> or named *__material_<name>).", [
             ("enable_material_attenuation", False),
             ("carrier_frequency_ghz", 4.0),
-            ("material_metal_detour_loss_db", 20.0),
-            ("enable_dielectric_delay", False),
+            ("material_metal_detour_loss_db", 30.0),
         ]),
-        ("Additive noise mean and persistent bias.", [
-            ("gaussian_noise_mean_cm", 0.0),
-            ("moving_outlier_probability", 0.0),
-            ("moving_outlier_mean_cm", 30.0),
-            ("moving_outlier_min_speed_mps", 0.1),
-            ("noise_field_share", 0.0),
-            ("noise_field_length_m", 0.5),
+        ("Multipath, undetected direct path and persistent bias.", [
+            ("undetected_path_probability", 0.0),
+            ("undetected_path_mean_cm", 30.0),
+            ("multipath_stddev_cm", 0.0),
+            ("multipath_length_m", 0.5),
             ("apply_pair_bias", False),
             ("bias_min_cm", -27.0),
             ("bias_max_cm", 20.0),
             ("power_bias_cm_per_db", 0.0),
             ("power_bias_ref_loss_db", 0.0),
             ("random_seed", 0),
-            ("noise_field_seed", 0),
+            ("room_seed", 0),
         ]),
     ]
     PARAM_DEFAULTS = {k: v for _label, kv in PARAM_GROUPS for k, v in kv}
+
+    # Keys renamed to the literature's terms (old -> new). The plugin still
+    # reads the old names; the GUI moves them to the new ones on load, so a
+    # saved preset doesn't carry both (the plugin would ignore the old value).
+    RENAMED_KEYS = {
+        "noise_field_length_m": "multipath_length_m",
+        "noise_field_seed": "room_seed",
+        "outlier_probability": "undetected_path_probability",
+        "outlier_mean_cm": "undetected_path_mean_cm",
+        "late_lock_probability_per_db": "shadowing_probability_per_db",
+        "late_lock_mean_cm": "shadowing_mean_cm",
+    }
+
+    def read_preset_values(path: Path) -> dict[str, Any]:
+        """A preset file over the defaults, old key names moved to the new ones."""
+        with open(path) as f:
+            loaded = yaml.safe_load(f) or {}
+        # Older presets give the total noise and the share of its variance
+        # that is multipath; split them as the plugin does.
+        old = {k: loaded.pop(k) for k in ("min_noise_stddev_cm", "noise_field_share", "multipath_share") if k in loaded}
+        if old and "receiver_noise_stddev_cm" not in loaded and "multipath_stddev_cm" not in loaded:
+            total = old.get("min_noise_stddev_cm", PARAM_DEFAULTS["receiver_noise_stddev_cm"])
+            share = min(max(old.get("multipath_share", old.get("noise_field_share", 0.0)), 0.0), 1.0)
+            loaded["receiver_noise_stddev_cm"] = round(total * math.sqrt(1.0 - share), 2)
+            loaded["multipath_stddev_cm"] = round(total * math.sqrt(share), 2)
+        values = dict(PARAM_DEFAULTS)
+        for key, value in loaded.items():
+            new = RENAMED_KEYS.get(key)
+            if new is None:
+                values[key] = value
+            elif new not in loaded:
+                values[new] = value
+        return values
 
     def render_params_yaml(values: dict[str, Any]) -> str:
         lines = [
@@ -377,8 +407,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             if requested and not path.is_file():
                 return jsonify({"error": f"{requested} not found"}), 404
             if path.is_file():
-                with open(path) as f:
-                    values.update(yaml.safe_load(f) or {})
+                values = read_preset_values(path)
         return jsonify({"groups": [{"label": label, "keys": [k for k, _ in kv]} for label, kv in PARAM_GROUPS],
                         "values": values, "preset": preset_name})
 
@@ -405,10 +434,7 @@ def create_app(uwb_root: Path, selection_file: Path, progress_log: Path | None =
             return jsonify({"error": str(exc)}), 400
         if not path.is_file():
             return jsonify({"error": f"{name} not found"}), 404
-        with open(path) as f:
-            values = dict(PARAM_DEFAULTS)
-            values.update(yaml.safe_load(f) or {})
-        return jsonify(values)
+        return jsonify(read_preset_values(path))
 
     @app.post("/api/params/presets/<name>")
     def save_param_preset(name: str):

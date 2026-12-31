@@ -23,10 +23,10 @@
 //                   "carrier sx sy sz dx dy dz" mounts the tag on a vehicle
 //                   body: a box of size s (m) centred at d from the tag, in
 //                   the body frame, as the model's base_link (what the
-//                   plugin's body shadow tests).
+//                   plugin's shadowing tests).
 //                   "world <file.sdf>" adds the world file's models as
 //                   obstacles (links, collisions and their poses).
-//                   "field_seed <n>" sets the plugin's noise_field_seed
+//                   "field_seed <n>" sets the plugin's room_seed
 //                   (the room), so setups of one session share a field.
 // Environment: HARNESS_VERBOSITY (default 1, errors only).
 // Output: M <label> <anchor id> <t s> <true distance cm> <range cm>   (each published range)
@@ -380,7 +380,7 @@ int main(int argc, char **argv)
     const std::string xml = "<?xml version='1.0'?><sdf version='1.9'><world name='w'>"
                             "<plugin filename='x' name='custom::UWBGazeboSystem'>" + params.str() +
                             "<random_seed>" + std::to_string(seed) + "</random_seed>" +
-                            (fieldSeed.empty() ? "" : "<noise_field_seed>" + fieldSeed + "</noise_field_seed>") +
+                            (fieldSeed.empty() ? "" : "<room_seed>" + fieldSeed + "</room_seed>") +
                             "</plugin></world></sdf>";
     sdf::Root root;
     const auto errors = root.LoadSdfString(xml);

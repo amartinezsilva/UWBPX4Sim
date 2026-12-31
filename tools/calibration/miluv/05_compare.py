@@ -5,9 +5,9 @@ Real links: per experiment, tag and anchor, the tag-anchor ranges while the
 tag flies (above 04_replay.FLYING_Z_M) within its replayed span; error =
 range_raw - gt_range, with the real data's mean offset removed, since every
 preset centres offsets on zero: the mean of the links' median errors over
-their clear samples (below), where the carrier shadow doesn't reach, so the
+their clear samples (below), where shadowing doesn't reach, so the
 offset is the antenna delays' alone. Split into 0.5 m segments of true distance
-(compare.segment_by_distance); the autocorrelation uses each link's whole
+(compare.segment_by_distance); the spatial correlation uses each link's whole
 time series. Attempts aren't logged, so packet reception reads "not
 measured".
 
@@ -21,14 +21,14 @@ Simulated ranges are sampled at the real ones' times: for each real range,
 the first simulated range of the same link and replicate at or after its
 time (at most one update later: 33 ms at 30 Hz). The presets publish at 10-
 30 Hz and MILUV at 1.2-6 Hz per pair, so without this the short-term noise,
-autocorrelation and speed bins would compare different sampling; it also
+spatial correlation and tails moving/still would compare different sampling; it also
 keeps memory to the real data's size (sim.txt is streamed).
 
 Real-against-real reference: each real link's first half in time against
 its second half.
 
 Two evaluations, so that "all" pools each range once: the three
-environments, and "clear" alone. Then the carrier shadow's targets
+environments, and "clear" alone. Then shadowing's targets
 (shadow_tables): on the main environments' links, the long share (more
 than 30 cm over the link's clear median, real and per simulated replicate)
 where the line crosses the carrier box (04_replay.crosses_carrier), by
@@ -221,7 +221,7 @@ def shadow_tables(real, sim, exps, starts):
         print(f"  {label:<34} n {k.sum():7d}   real {np.mean(R[0][k]) * 100:5.1f} %   "
               f"sim {med:5.1f} [{lo:.1f}, {hi:.1f}] %")
 
-    print(f"\n=== Carrier shadow: long share (> {LONG_CM:.0f} cm over the link's clear median), "
+    print(f"\n=== Shadowing: long share (> {LONG_CM:.0f} cm over the link's clear median), "
           f"flying, every flight ===\n")
     print(f"Line crossing the carrier box {rp.CARRIER_SIZE_M} m, by distance:")
     for lo, hi in zip(D_BINS[:-1], D_BINS[1:]):

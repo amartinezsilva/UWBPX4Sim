@@ -16,32 +16,40 @@
 # Obstacles weren't part of the data: their parameters are lps_tdoa's,
 # evaluated at channel 5's frequency, and not validated here.
 #
+# PRELIMINARY: the only DW3000 data available, one campaign whose logged
+# ranges needed rebuilding (above). Kept as is, pending more conclusive data.
+#
 # Values marked ASSUMPTION aren't measured on this system's data.
 #
 # Load via the setup GUI's "Plugin Parameters" tab (Preset dropdown), or
 # ./setup_simulator.sh --params dwm3000evb_twr.
 
-uwb_mode: twr
-topic: /uwb_gz_simulator/distances
-ground_truth_topic: /uwb_gz_simulator/distances_ground_truth
-tdoa_topic: /uwb_gz_simulator/tdoa
-tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth
+uwb_mode: twr                                                 # setup
+topic: /uwb_gz_simulator/distances                            # setup
+ground_truth_topic: /uwb_gz_simulator/distances_ground_truth  # setup
+tdoa_topic: /uwb_gz_simulator/tdoa                            # setup
+tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth  # setup
 # ASSUMPTION: the default rate (logging was slowed by CIR capture).
-update_rate_hz: 10.0
+update_rate_hz: 10.0                                          # setup
 
 # Link budget. Received power falls with n = 1.9-2.2 in the lab, the first
 # 20 m of the corridor and face to face (the whole corridor gives 1.5: it
 # guides the signal). The weakest received exchange was -96 dBm, 35 dB below
 # the 1 m level (-61 dBm): about 56 m in free space.
-path_loss_exponent: 2.0
-max_link_loss_db: 35.0
-# Noise: the median within a link stays at 2-3 cm up to the 35 dB limit; its
-# 90th percentile rises from 3 to about 5 cm. Mild growth from 22 dB (where
-# links start dropping) to 6 cm at 35 dB.
-min_noise_stddev_cm: 3.0
-max_noise_stddev_cm: 6.0
-noise_start_loss_db: 22.0
-noise_end_loss_db: 35.0
+path_loss_exponent: 2.0          # environment
+max_link_loss_db: 35.0           # radio
+# Noise: the median within a link stays at 2-3 cm up to the 35 dB limit
+# (corridor robust sd 2.4-2.7 cm from 21 to 36 dB): flat.
+# Multipath error: each position has its own persistent error, link
+# medians spreading by 7.9 cm (lab) and 12.7 cm (corridor) around each
+# anchor's, against 2.0 and 4.3 cm from the power bias alone; it follows the
+# CIR's first path against its peak, distance partialled out
+# (tools/calibration/santamaria_cir.py). 9 cm on top of the 3 cm above:
+# 9.5 cm in total.
+# ASSUMPTION: the length, as lps_twr's (static data can't measure it).
+receiver_noise_stddev_cm: 3.00  # radio
+multipath_stddev_cm: 9.01       # environment
+multipath_length_m: 0.65        # environment
 # Dropout (tools/calibration/dwm3000evb/02_dropout.py): floor from the lab
 # (0.41 % of exchanges under 10 m failed); logistic fitted by binomial maximum
 # likelihood to every lab and corridor link's success rate against
@@ -49,41 +57,37 @@ noise_end_loss_db: 35.0
 # fixed at 35 dB. Coverage is near 100 % up to 20 m, then a plateau of about
 # 30 % to 60 m along the corridor (it guides the signal): the best compromise
 # puts the centre beyond the blackout point.
-min_dropout_probability: 0.0041
-dropout_center_loss_db: 37.5
-dropout_width_db: 4.33
+min_dropout_probability: 0.0041  # radio
+dropout_center_loss_db: 37.5     # radio
+dropout_width_db: 4.33           # radio
 
-# Obstacles. ASSUMPTION: from lps_tdoa (no NLOS in the data). NLOS dropout on, so
-# obstacles act through the same measured link budget.
-enable_nlos_dropout: true
-nlos_endpoint_margin_m: 0.02
-nlos_min_loss_db: 3.0
-# Carrier shadow (tags shadowed by their vehicle's body): off, not measured on
-# this system.
-body_shadow_probability_per_db: 0.0
-body_shadow_mean_cm: 0.0
+# Obstacles. ASSUMPTION: from lps_tdoa (no NLOS in the data).
+nlos_endpoint_margin_m: 0.02         # setup
+hard_nlos_loss_db: 4.0               # radio
+nlos_noise_doubling_db: 29.0         # radio
+# Shadowing (behind a conductor, metal or a vehicle's body, in flight): off,
+# not measured on this system.
+shadowing_probability_per_db: 0.0  # radio and environment
+shadowing_mean_cm: 0.0             # radio and environment
 # Materials. ASSUMPTION: from lps_tdoa, evaluated at channel 5 (6.5 GHz), where their
 # attenuation rates are 1.5-1.9 times channel 2's. Not validated.
-enable_material_attenuation: true
-carrier_frequency_ghz: 6.5
-material_metal_detour_loss_db: 20.0
-enable_dielectric_delay: false
+enable_material_attenuation: true    # setup
+carrier_frequency_ghz: 6.5           # radio
+material_metal_detour_loss_db: 30.0  # environment
 
-# ASSUMPTION: none (static data only: no moving outliers measured).
-moving_outlier_probability: 0.0
-moving_outlier_mean_cm: 25.0
-moving_outlier_min_speed_mps: 0.1
+# ASSUMPTION: none (static data only: undetected path not measured).
+undetected_path_probability: 0.0  # environment
+undetected_path_mean_cm: 25.0     # environment
 
 # Received-power bias: 0.6 cm/dB, the weighted mean of the slopes within each
 # environment (corridor +0.81, lab +0.44, face to face -0.46 cm/dB), relative
 # to 6 dB (2 m), where the anchor offsets were measured.
-power_bias_cm_per_db: 0.6
-power_bias_ref_loss_db: 6.0
+power_bias_cm_per_db: 0.6    # radio
+power_bias_ref_loss_db: 6.0  # radio
 # Per-anchor offsets at 2 m: 3.1 cm sd across the 4 anchors. Drawn once per
 # pair from a uniform with the same sd, centred on zero like every preset (a
 # calibrated system). The measured mean is -1.2 cm (antenna delays already
 # calibrated); to reproduce it, use bias_min_cm -6.6 and bias_max_cm 4.2.
-gaussian_noise_mean_cm: 0.0
-apply_pair_bias: true
-bias_min_cm: -5.4
-bias_max_cm: 5.4
+apply_pair_bias: true        # setup
+bias_min_cm: -5.4            # radio
+bias_max_cm: 5.4             # radio

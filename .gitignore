@@ -4,6 +4,8 @@ models/custom_models/*
 
 # Dev-only record of modelling decisions
 docs/measurement_model_decisions.md
+# Dev-only model card (summary of terms, evidence and limits)
+docs/model_card.md
 
 # Editor settings
 .vscode/
@@ -16,3 +18,6 @@ ROS2/px4_sim_offboard/config/uwb_bridge.yaml
 
 # Third-party papers (not redistributable)
 docs/papers/
+
+# Auto-tuner tests (development only)
+tools/autotune/tests/
