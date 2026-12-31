@@ -245,7 +245,7 @@ Held-out flights replayed along their OptiTrack paths, 20 replicates. Scripts: [
 
 | Parameter | Value | From |
 | --- | --- | --- |
-| `carrier_frequency_ghz`, `path_loss_exponent` | 6.5, 2.0 | Channel 5; received power falls with $`n`$ = 1.9-2.2 |
+| `carrier_frequency_ghz`, `path_loss_exponent` | 6.5, 2.0 | Channel 5; received power falls with $`\gamma`$ = 1.9-2.2 |
 | `receiver_noise_stddev_cm`, `multipath_stddev_cm`, `multipath_length_m` | 3.00, 9.01, 0.65 | Noise within a link; error per position; *Assumption:* the length, as `lps_twr`'s |
 | `max_link_loss_db`, `dropout_center_loss_db`, `dropout_width_db`, `min_dropout_probability` | 35, 37.5, 4.33, 0.0041 | Success rate against $`L`$, lab and corridor |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0.6, 6.0 | Slope within each environment; offsets measured at 2 m |
@@ -276,7 +276,7 @@ Same geometry replayed, 20 replicates, each anchor keeping one offset:
 
 | Parameter | Value | From |
 | --- | --- | --- |
-| `carrier_frequency_ghz`, `path_loss_exponent` | 6.5, 2.0 | Channel 5; received power falls with $`n`$ = 1.9 |
+| `carrier_frequency_ghz`, `path_loss_exponent` | 6.5, 2.0 | Channel 5; received power falls with $`\gamma`$ = 1.9 |
 | `receiver_noise_stddev_cm`, `multipath_stddev_cm`, `multipath_length_m` | 1.99, 9.49, 0.65 | Noise within a link (three anchors); error per position; *Assumption:* the length, as `lps_twr`'s |
 | `max_link_loss_db`, `dropout_center_loss_db`, `dropout_width_db`, `min_dropout_probability` | 30.5, 25.2, 2.14, 0 | Success rate against $`L`$; the lab lost none of 3680 exchanges |
 | `power_bias_cm_per_db`, `power_bias_ref_loss_db` | 0, 6.0 | No slope within anchors (-0.15 lab, +0.02 corridor) |

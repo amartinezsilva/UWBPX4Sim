@@ -50,7 +50,7 @@ If a check fails, the tool stops and says why. `--force` continues, and the repo
 | Power bias, $`k_P`$ | Slope of the error against distance loss, within each pair | Too narrow a span of distances: from the base preset |
 | Receiver noise, $`\sigma_r`$ | Change between consecutive ranges, standing still | No still period: fitted with the next row, less precisely |
 | Multipath error, $`\sigma_{mp}`$, $`\ell_g`$ | How much the error differs between two positions, against how far apart they are | Hardly any movement: from the base preset |
-| Undetected path, $`p_{\text{los}}`$, $`m_{\text{los}}`$ | The long tail of the error, fitted together with the multipath error | As above |
+| Undetected path, $`q_{\text{los}}`$, $`m_{\text{los}}`$ | The long tail of the error, fitted together with the multipath error | As above |
 
 **In TDOA**, each value is the difference between two links with that same error, so the same parameters are fitted, with three changes:
 
@@ -71,7 +71,7 @@ Each value gets a 90 % interval, by repeating the fit on resampled stretches of 
 | $`\sigma_r`$ (cm) | 2.60 | 2.59 ± 0.04 | 4.00 | 3.99 ± 0.07 |
 | $`\sigma_{mp}`$ (cm) | 7.04 | 7.10 ± 0.29 | 4.00 | 4.04 ± 0.25 |
 | $`\ell_g`$ (m) | 0.65 | 0.62 ± 0.08 | 0.40 | 0.38 ± 0.05 |
-| $`p_{\text{los}}`$ | 0.20 | 0.20 ± 0.03 | 0.10 | 0.10 ± 0.01 |
+| $`q_{\text{los}}`$ | 0.20 | 0.20 ± 0.03 | 0.10 | 0.10 ± 0.01 |
 | $`m_{\text{los}}`$ (cm) | 20.0 | 19.5 ± 1.3 | 35.0 | 33.8 ± 1.7 |
 | $`k_P`$ (cm/dB) | 0.99 | 0.95 ± 0.31 | 0.50 | 0.49 ± 0.07 |
 
@@ -86,7 +86,7 @@ The offsets come back as ±11.8 ± 2.8 (true: ±12) and ±19.4 ± 3.9 cm (true: 
 | $`\sigma_r`$ (cm) | 3.21 | 3.22 ± 0.09 | 2.60 | 2.61 ± 0.07 |
 | $`\sigma_{mp}`$ (cm) | 4.47 | 4.69 ± 0.69 | 7.04 | 7.18 ± 0.45 |
 | $`\ell_g`$ (m) | 0.65 | 0.64 ± 0.20 | 0.65 | 0.65 ± 0.09 |
-| $`p_{\text{los}}`$ | 0.05 | 0.05 ± 0.02 | 0.20 | 0.20 ± 0.04 |
+| $`q_{\text{los}}`$ | 0.05 | 0.05 ± 0.02 | 0.20 | 0.20 ± 0.04 |
 | $`m_{\text{los}}`$ (cm) | 25.0 | 25.1 ± 2.3 | 20.0 | 19.8 ± 1.4 |
 | $`k_P`$ (cm/dB) | 0.98 | 0.95 ± 0.11 | 0.98 | 0.94 ± 0.26 |
 | Offsets (cm) | ±3.6 | ±3.4 ± 0.8 | ±12 | ±12.0 ± 1.9 |
@@ -102,7 +102,7 @@ Absent terms are switched off. This is the easy case: perfect ground truth, and 
 | $`\sigma_r`$ (cm) | 2.60 | 2.60 [2.36, 2.89] |
 | $`\sigma_{mp}`$ (cm) | 7.04 | 8.49 [6.87, 9.57] |
 | $`\ell_g`$ (m) | 0.65 | 0.51 [0.31, 0.80] |
-| $`p_{\text{los}}`$ | 0.20 | 0.28 [0.07, 0.50] |
+| $`q_{\text{los}}`$ | 0.20 | 0.28 [0.07, 0.50] |
 | $`m_{\text{los}}`$ (cm) | 20.0 | 16.4 [13.7, 19.6] |
 | $`k_P`$ (cm/dB) | 0.99 | 1.02 [0.35, 1.67] |
 | Offsets (cm) | ±12 | ±12.5 [8.4, 23.3] |
