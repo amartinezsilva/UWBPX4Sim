@@ -1,8 +1,8 @@
 # Reproduces one of UTIL's NLOS flights (constellation 4, trial 4, trajectory 1;
 # Zhao et al., IJRR 2024): the eight surveyed anchors of constellation 4, the
-# metal and wooden cabinets of worlds/util_nlos.sdf, and the tag's recorded
-# path flown by an x500 at the real flight's mean speed (like every UAV
-# trajectory, the file is relative to spawn_pose). Use it with the
+# metal and wooden boxes of worlds/util_nlos.sdf (as UTIL surveyed them), and
+# the tag's recorded path flown by an x500 at the real flight's mean speed
+# (like every UAV trajectory, the file is relative to spawn_pose). Use it with the
 # lps_tdoa preset: ./setup_simulator.sh --layout config/demo_util_nlos.yaml --params lps_tdoa
 world: util_nlos
 uavs:

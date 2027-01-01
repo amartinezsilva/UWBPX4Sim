@@ -194,7 +194,7 @@ Any tag or anchor, including static ones, can also take an optional `bias_cm`: i
         bias_cm: -9.7
 ```
 
-In TWR, a pair's offset is the anchor's plus the tag's (a missing one counts as 0); in TDOA, only the anchors' matter, since the tag's cancels. A pair or anchor with no `bias_cm` keeps the preset's random draw. Set offsets apply even with `apply_pair_bias: false`, which only turns the random draw on or off. The setup GUI has a "bias cm" field for each transceiver; leave it empty for the random draw. See [Measurement model: TWR measurement](measurement_model.md#twr-measurement).
+In TWR, a pair's offset is the anchor's plus the tag's (a missing one counts as 0); in TDOA, only the anchors' matter, since the tag's cancels. A pair or anchor with no `bias_cm` keeps the preset's random draw. Set offsets apply even with `apply_pair_bias: false`, which only turns the random draw on or off. The setup GUI has a "bias cm" field for each transceiver; leave it empty for the random draw. See [Measurement model: Fixed offset](measurement_model.md#fixed-offset).
 
 Anchors can also be fixed in the world instead of mounted on a robot, with the top-level `static_anchors` list:
 
@@ -319,14 +319,18 @@ These keys are accepted for both UAVs and UGVs.
 | `trajectory_csv_file` | CSV trajectory file name under `ROS2/px4_sim_offboard/trajectories/`. The controller loads this path and tracks it. | `trajectory_lemniscate_uav.csv` for UAVs, `trajectory_lemniscate_agv.csv` for UGVs |
 | `lookahead_distance` | Lookahead distance in meters used to pick a future target point on the trajectory. | `2.0` |
 | `cruise_speed` | Nominal tracking speed in m/s used by the offboard controller. | `0.5` for UAVs, `0.52` for UGVs |
-| `odom_error_position` | Synthetic odometry drift percentage applied to translational motion. `1.0` means about 1 m drift per 100 m traveled. | `0.0` |
-| `odom_error_angle` | Synthetic odometry drift percentage applied to heading increments. | `0.0` |
+| `odom_error_position` | Systematic odometry drift, in percent of the distance travelled. Each run draws a scale error of plus or minus this percentage (random sign) and applies it to every translation step, like a miscalibrated wheel encoder: `1.0` means about 1 m of error per 100 m travelled. The node logs every drawn value at startup. | `0.0` |
+| `odom_error_angle` | Systematic heading drift, in percent of the net rotation: a per-run scale error of plus or minus this percentage on every heading step, like a gyro scale factor. `1.0` means about 1° per 100° of net turning; turns in opposite directions cancel. | `0.0` |
+| `odom_noise_position` | Position random walk, in m per √m travelled: every step gets Gaussian noise with a standard deviation of this value times the square root of the step length, so the error grows with the square root of the distance whatever the update rate. `0.03` gives about 0.3 m (1σ, per axis) after 100 m. | `0.0` |
+| `odom_noise_angle` | Heading random walk, in degrees per √degree turned (wheel slip while turning). `0.3` gives about 3° after 100° of turning. | `0.0` |
+| `odom_gyro_bias` | Gyro bias, in °/s (random sign per run): a heading drift that grows with time, also while the robot stands still. | `0.0` |
 | `enabled` | `false` spawns the vehicle without an offboard node: PX4 is never armed. A UGV whose trajectory doesn't move (e.g. `trajectory_los_agv.csv`) is also never armed, but keeps its node, so it still publishes its pose and UWB topics. A UGV stops and disarms at the end of its path. | `true` |
 | `ros_odometry_topic` | ROS topic where the node publishes noisy odometry. | `/<frame_prefix>/odom` |
 | `ros_gt_topic` | ROS topic where the node publishes ground-truth pose. | `/<frame_prefix>/gt` |
 | `frame_prefix` | Prefix used for ROS TF frames and default ROS topic naming. | `uav_<id>` or `ugv_<id>` |
 | `marker_array_topic` | ROS topic for the ground-truth marker trail. | `/<frame_prefix>/gt_marker_array` |
 | `world_frame_id` | Name of the world/map frame used for GT pose and TF publishing. | `map` |
+| `wait_for_topic` | Ground-truth pose topic (`geometry_msgs/PoseStamped`) of the robot this one waits for at its [hold points](#hold-points). Required when the trajectory has hold points. | empty |
 
 ### Eliko aggregated measurements
 
@@ -382,28 +386,27 @@ The parameter values inside the block come from the selected preset under `uwb_g
   <path_loss_exponent>2.0</path_loss_exponent>
   <max_link_loss_db>37.5</max_link_loss_db>
 
-  <min_noise_stddev_cm>12.0</min_noise_stddev_cm>
-  <max_noise_stddev_cm>50.0</max_noise_stddev_cm>
-  <noise_start_loss_db>23.5</noise_start_loss_db>
-  <noise_end_loss_db>37.5</noise_end_loss_db>
+  <receiver_noise_stddev_cm>12.0</receiver_noise_stddev_cm>
+  <snr_noise_loss_db>0.0</snr_noise_loss_db>
 
   <min_dropout_probability>0.02</min_dropout_probability>
   <dropout_center_loss_db>35.5</dropout_center_loss_db>
   <dropout_width_db>1.4</dropout_width_db>
-  <enable_nlos_dropout>true</enable_nlos_dropout>
+  <enable_nlos_dropout>false</enable_nlos_dropout>
 
   <nlos_endpoint_margin_m>0.02</nlos_endpoint_margin_m>
-  <nlos_min_loss_db>3.0</nlos_min_loss_db>
-  <body_shadow_max_loss_db>10.0</body_shadow_max_loss_db>
+  <hard_nlos_loss_db>4.0</hard_nlos_loss_db>
+  <nlos_noise_doubling_db>29.0</nlos_noise_doubling_db>
+  <shadowing_probability_per_db>0.0</shadowing_probability_per_db>
+  <shadowing_mean_cm>0.0</shadowing_mean_cm>
 
   <enable_material_attenuation>false</enable_material_attenuation>
   <carrier_frequency_ghz>4.0</carrier_frequency_ghz>
-  <material_metal_detour_loss_db>20.0</material_metal_detour_loss_db>
-  <enable_dielectric_delay>false</enable_dielectric_delay>
-  <!-- Optional per-material overrides (defaults: see "Material table"), e.g.: -->
-  <!-- <material_concrete_attenuation_db_per_m>97.7</material_concrete_attenuation_db_per_m> -->
+  <material_metal_detour_loss_db>30.0</material_metal_detour_loss_db>
+  <!-- Optional custom materials (see "Custom materials" in the measurement model), e.g.: -->
+  <!-- <material_brick_permittivity>4.0</material_brick_permittivity> -->
+  <!-- <material_brick_loss_tangent>0.02</material_brick_loss_tangent> -->
 
-  <gaussian_noise_mean_cm>0.0</gaussian_noise_mean_cm>
   <apply_pair_bias>false</apply_pair_bias>
   <bias_min_cm>-27.0</bias_min_cm>
   <bias_max_cm>20.0</bias_max_cm>
@@ -440,6 +443,18 @@ x=0.5, y=-0.5, z=2.0
 ```
 
 then the robot flies to world point `(3.5, -0.5, 2.0)`. The spawn roll, pitch and yaw only set the initial attitude and don't rotate the trajectory, because PX4's local frame keeps the world axes.
+
+### Hold points
+
+A trajectory CSV starts with a header row naming its columns: `x,y,z,yaw` are required. Three optional columns, `wait_x,wait_y,wait_r`, make a row a hold point: the robot follows its path up to that row, stops there, and waits until the other robot (its ground truth on `wait_for_topic`) is within `wait_r` metres, horizontally, of `(wait_x, wait_y)`. Then it goes on along its path. `wait_x` and `wait_y` are offsets from this robot's spawn position, like `x` and `y`. Rows without a hold leave the three cells empty:
+
+```text
+x,y,z,yaw,wait_x,wait_y,wait_r
+15.300,-0.100,0.000,2.4981,16.000,6.700,1.50
+15.200,-0.050,0.000,2.4981,,,
+```
+
+A UAV hovers at a hold point, and a UGV stands still there. This keeps robots in step, for example one waiting for the other to reach a place, whatever their speeds. [`demo_hallway.yaml`](../config/demo_hallway.yaml) uses it in both directions.
 
 ## ROS 2 workspace
 

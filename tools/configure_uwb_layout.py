@@ -929,10 +929,16 @@ def generate_bridge_yaml(layout: UwbLayout) -> str:
         for tag_id in tag_ids:
             append_bridge(f"/uwb_gz_simulator/distances_ground_truth/a{anchor_id}t{tag_id}")
 
-    # TDOA topics are always bridged too: the mode comes from the plugin preset,
-    # which the layout doesn't know, and the unused set simply stays idle. The
-    # reference is the lowest anchor id, matching the plugin.
-    tdoa_pairs = [f"a{anchor_ids[0]}a{anchor_id}t{tag_id}" for anchor_id in anchor_ids[1:] for tag_id in tag_ids]
+    # TDOA topics are always bridged too: the mode and the pairing come from
+    # the plugin preset, which the layout doesn't know, and unused topics
+    # simply stay idle. Both pairings, as the plugin forms them: every anchor
+    # against the lowest id (reference), and each against the next in id
+    # order, the last against the first (consecutive).
+    anchor_pairs = [(anchor_ids[0], anchor_id) for anchor_id in anchor_ids[1:]]
+    if len(anchor_ids) > 2:
+        anchor_pairs += [(anchor_ids[i], anchor_ids[i + 1]) for i in range(1, len(anchor_ids) - 1)]
+        anchor_pairs.append((anchor_ids[-1], anchor_ids[0]))
+    tdoa_pairs = [f"a{a}a{b}t{tag_id}" for a, b in anchor_pairs for tag_id in tag_ids]
 
     lines.append("# UWB TDOA topic bridges (GZ_TO_ROS only)")
     lines.append("")
@@ -973,11 +979,15 @@ def _default_offboard_params(role: str, vehicle_id: int) -> dict[str, Any]:
             "cruise_speed": 0.5,
             "odom_error_position": 0.0,
             "odom_error_angle": 0.0,
+            "odom_noise_position": 0.0,
+            "odom_noise_angle": 0.0,
+            "odom_gyro_bias": 0.0,
             "ros_odometry_topic": f"/{frame_prefix}/odom",
             "ros_gt_topic": f"/{frame_prefix}/gt",
             "frame_prefix": frame_prefix,
             "marker_array_topic": f"/{frame_prefix}/gt_marker_array",
             "world_frame_id": "map",
+            "wait_for_topic": "",
         }
 
     return {
@@ -986,12 +996,16 @@ def _default_offboard_params(role: str, vehicle_id: int) -> dict[str, Any]:
         "cruise_speed": 0.52,
         "odom_error_position": 0.0,
         "odom_error_angle": 0.0,
+        "odom_noise_position": 0.0,
+        "odom_noise_angle": 0.0,
+        "odom_gyro_bias": 0.0,
         "ros_odometry_topic": f"/{frame_prefix}/odom",
         "ros_gt_topic": f"/{frame_prefix}/gt",
         "frame_prefix": frame_prefix,
         "marker_array_topic": f"/{frame_prefix}/gt_marker_array",
         "distances_list_topic": f"/{frame_prefix}/eliko/Distances",
         "world_frame_id": "map",
+        "wait_for_topic": "",
     }
 
 
@@ -1005,7 +1019,8 @@ def _default_offboard_params(role: str, vehicle_id: int) -> dict[str, Any]:
 # far enough to open the CSV). Coerced below regardless of where the value
 # came from, so this is fixed for existing layout files too, not just new
 # GUI saves.
-_FLOAT_OFFBOARD_KEYS = ("lookahead_distance", "cruise_speed", "odom_error_position", "odom_error_angle")
+_FLOAT_OFFBOARD_KEYS = ("lookahead_distance", "cruise_speed", "odom_error_position", "odom_error_angle",
+                        "odom_noise_position", "odom_noise_angle", "odom_gyro_bias")
 
 
 def resolve_offboard_params(
@@ -1059,11 +1074,15 @@ def build_uav_offboard_params(layout: UwbLayout, assignment: SpawnAssignment) ->
         "cruise_speed": params["cruise_speed"],
         "odom_error_position": params["odom_error_position"],
         "odom_error_angle": params["odom_error_angle"],
+        "odom_noise_position": params["odom_noise_position"],
+        "odom_noise_angle": params["odom_noise_angle"],
+        "odom_gyro_bias": params["odom_gyro_bias"],
         "uav_origin": _flow_vector([pose.x, pose.y, pose.z, pose.roll, pose.pitch, pose.yaw]),
         "vehicle_target_system": assignment.target_system,
         "frame_prefix": params["frame_prefix"],
         "marker_array_topic": params["marker_array_topic"],
         "world_frame_id": params["world_frame_id"],
+        "wait_for_topic": str(params["wait_for_topic"]),
     }
 
     ros_params.update(_mounted_sensor_params(vehicle))
@@ -1089,12 +1108,16 @@ def build_ugv_offboard_params(layout: UwbLayout, assignment: SpawnAssignment) ->
         "cruise_speed": params["cruise_speed"],
         "odom_error_position": params["odom_error_position"],
         "odom_error_angle": params["odom_error_angle"],
+        "odom_noise_position": params["odom_noise_position"],
+        "odom_noise_angle": params["odom_noise_angle"],
+        "odom_gyro_bias": params["odom_gyro_bias"],
         "agv_origin": _flow_vector([pose.x, pose.y, pose.z, pose.roll, pose.pitch, pose.yaw]),
         "vehicle_target_system": assignment.target_system,
         "frame_prefix": params["frame_prefix"],
         "marker_array_topic": params["marker_array_topic"],
         "distances_list_topic": params["distances_list_topic"],
         "world_frame_id": params["world_frame_id"],
+        "wait_for_topic": str(params["wait_for_topic"]),
         "tags": {"ids": [str(sensor.id) for sensor in layout.all_tags]},
     }
 

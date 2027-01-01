@@ -3,6 +3,7 @@
 #include <px4_msgs/msg/vehicle_command.hpp>
 #include <px4_msgs/msg/vehicle_odometry.hpp>
 #include <px4_msgs/msg/vehicle_local_position.hpp>
+#include <px4_msgs/msg/vehicle_status.hpp>
 
 #include <px4_ros_com/frame_transforms.h>
 
@@ -37,6 +38,7 @@
 #include <random> 
 
 #include "ament_index_cpp/get_package_share_directory.hpp"
+#include "trajectory_csv.hpp"
 
 #include <tf2_ros/transform_broadcaster.h>
 #include <geometry_msgs/msg/transform_stamped.hpp>
@@ -52,6 +54,15 @@ static inline double wrapPi(double a) {
     while (a >  M_PI) a -= 2.0*M_PI;
     while (a < -M_PI) a += 2.0*M_PI;
     return a;
+}
+
+// Yaw, pitch, roll (ZYX) of a rotation matrix, yaw in (-pi, pi]. Not Eigen's
+// eulerAngles(2, 1, 0): it returns the first angle in [0, pi], so a negative yaw
+// comes back as yaw + pi (with roll and pitch flipped by pi to compensate).
+static inline Eigen::Vector3d yawPitchRoll(const Eigen::Matrix3d &R) {
+    return Eigen::Vector3d(std::atan2(R(1, 0), R(0, 0)),
+                           std::asin(std::clamp(-R(2, 0), -1.0, 1.0)),
+                           std::atan2(R(2, 1), R(2, 2)));
 }
 
 static std::vector<std::string> sensorKeysFromIds(
@@ -127,7 +138,7 @@ private:
 
 	static inline double yaw_from_quat_enu(const Eigen::Quaterniond &q)
 	{
-		Eigen::Vector3d eul = q.toRotationMatrix().eulerAngles(2, 1, 0);
+		Eigen::Vector3d eul = yawPitchRoll(q.toRotationMatrix());
 		return eul[0];
 	}
 
@@ -176,6 +187,12 @@ private:
     // scale biases (percent -> unitless scale)
     double pos_scale_err_{0.0};  // = odom_error_position_ / 100.0
     double yaw_scale_err_{0.0};  // = odom_error_angle_   / 100.0
+    double pos_bias_{0.0};  // per-run translation scale error (+-pos_scale_err_)
+    double yaw_bias_{0.0};  // per-run heading scale error (+-yaw_scale_err_)
+    double pos_noise_density_{0.0};  // odom_noise_position: m per sqrt(m) of distance
+    double yaw_noise_density_{0.0};  // odom_noise_angle, in rad per sqrt(rad) turned
+    double gyro_bias_{0.0};          // odom_gyro_bias, rad/s (per-run sign)
+    uint64_t last_odom_stamp_us_{0};
 
     // Add near other private members:
     std::mt19937 rng_;
@@ -210,6 +227,9 @@ private:
 
     rclcpp::Subscription<VehicleOdometry>::SharedPtr vehicle_odometry_subscriber_;
 	rclcpp::Subscription<px4_msgs::msg::VehicleLocalPosition>::SharedPtr vehicle_local_position_subscriber_;
+	rclcpp::Subscription<px4_msgs::msg::VehicleStatus>::SharedPtr vehicle_status_subscriber_;
+	bool have_status_ = false;  // a vehicle_status message has been received
+	bool engaged_ = false;      // PX4 has reported armed + offboard (latched)
 
 
     std::unordered_map<std::string, double> uwb_distances_;
@@ -228,6 +248,16 @@ private:
     bool stationary_ = false;
     // Set once the rover reaches the end of its path and is disarmed.
     bool finished_ = false;
+
+    // Hold points (trajectory_csv.hpp): index -> wait condition, in world ENU.
+    std::map<size_t, px4_sim_offboard::WaitCondition> waits_;
+    std::string wait_for_topic_;
+    rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr wait_for_subscriber_;
+    std::mutex other_mutex_;
+    bool have_other_{false};
+    Eigen::Vector2d other_xy_{0.0, 0.0};
+    bool holding_{false};
+    bool waitSatisfied(const px4_sim_offboard::WaitCondition &w);
 
     // In class AGVOffboardControl private:
     int    last_heading_reset_counter_{-1};
@@ -251,6 +281,16 @@ AGVOffboardControl::AGVOffboardControl()
     this->get_parameter("offboard_control_mode_topic", offboard_control_mode_topic_);
     this->get_parameter("trajectory_setpoint_topic", trajectory_setpoint_topic_);
     this->get_parameter("vehicle_command_topic", vehicle_command_topic_);
+    // Derived from the command topic unless set (generated configs don't set it).
+    std::string vehicle_status_topic = vehicle_command_topic_;
+    {
+        const std::string cmd_suffix = "/in/vehicle_command";
+        if (vehicle_status_topic.size() >= cmd_suffix.size() &&
+            vehicle_status_topic.compare(vehicle_status_topic.size() - cmd_suffix.size(), cmd_suffix.size(), cmd_suffix) == 0) {
+            vehicle_status_topic.replace(vehicle_status_topic.size() - cmd_suffix.size(), cmd_suffix.size(), "/out/vehicle_status_v1");
+        }
+    }
+    this->get_parameter("vehicle_status_topic", vehicle_status_topic);
     this->get_parameter("vehicle_odometry_topic", vehicle_odometry_topic_);
     this->get_parameter("vehicle_local_position_topic", vehicle_local_position_topic_);
     this->get_parameter("trajectory_csv_file", traj_file_);
@@ -273,8 +313,31 @@ AGVOffboardControl::AGVOffboardControl()
     // Seed RNG for Gaussian noise
     rng_ = std::mt19937(std::random_device{}());
 
+    // Odometry error model, drawn once per run (random signs):
+    //  - scale errors of +-odom_error_position % on every translation step and
+    //    +-odom_error_angle % on every heading step (miscalibrated wheels / gyro scale);
+    //  - random walks: odom_noise_position m per sqrt(m) travelled, odom_noise_angle deg
+    //    per sqrt(deg) turned (slip), so their variance grows with distance / angle;
+    //  - a gyro bias of +-odom_gyro_bias deg/s, a heading drift that grows with time.
+    {
+        std::bernoulli_distribution coin(0.5);
+        pos_bias_ = (coin(rng_) ? 1.0 : -1.0) * pos_scale_err_;
+        yaw_bias_ = (coin(rng_) ? 1.0 : -1.0) * yaw_scale_err_;
+        double noise_position = 0.0, noise_angle_deg = 0.0, gyro_bias_deg_s = 0.0;
+        this->get_parameter("odom_noise_position", noise_position);
+        this->get_parameter("odom_noise_angle", noise_angle_deg);
+        this->get_parameter("odom_gyro_bias", gyro_bias_deg_s);
+        pos_noise_density_ = noise_position;
+        // deg per sqrt(deg) -> rad per sqrt(rad)
+        yaw_noise_density_ = noise_angle_deg * std::sqrt(M_PI / 180.0);
+        gyro_bias_ = (coin(rng_) ? 1.0 : -1.0) * gyro_bias_deg_s * M_PI / 180.0;
+        RCLCPP_INFO(this->get_logger(), "Odometry drift: translation scale %+.2f %%, heading scale %+.2f %%, position random walk %.3f m/sqrt(m), heading random walk %.2f deg/sqrt(deg), gyro bias %+.4f deg/s.",
+                    100.0 * pos_bias_, 100.0 * yaw_bias_, pos_noise_density_, noise_angle_deg, gyro_bias_ * 180.0 / M_PI);
+    }
+
     this->get_parameter("lookahead_distance", lookahead_distance_);
     this->get_parameter("cruise_speed", cruise_speed_);
+    this->get_parameter("wait_for_topic", wait_for_topic_);
 
 
     std::vector<double> agv_origin_vec;
@@ -322,6 +385,19 @@ AGVOffboardControl::AGVOffboardControl()
     if (trajectory_.empty()) {
         RCLCPP_FATAL(this->get_logger(), "No trajectory points were loaded from %s", full_csv_path.c_str());
         throw std::runtime_error("Missing AGV trajectory data.");
+    }
+    if (!waits_.empty()) {
+        if (wait_for_topic_.empty()) {
+            RCLCPP_FATAL(this->get_logger(), "The trajectory has hold points but wait_for_topic is not set.");
+            throw std::runtime_error("Missing wait_for_topic.");
+        }
+        wait_for_subscriber_ = this->create_subscription<geometry_msgs::msg::PoseStamped>(
+            wait_for_topic_, 10, [this](geometry_msgs::msg::PoseStamped::SharedPtr msg) {
+                std::lock_guard<std::mutex> lock(other_mutex_);
+                other_xy_ = Eigen::Vector2d(msg->pose.position.x, msg->pose.position.y);
+                have_other_ = true;
+            });
+        RCLCPP_INFO(this->get_logger(), "%zu hold points, waiting on %s.", waits_.size(), wait_for_topic_.c_str());
     }
 
     offboard_control_mode_publisher_ = this->create_publisher<OffboardControlMode>(offboard_control_mode_topic_, 10);
@@ -386,7 +462,7 @@ AGVOffboardControl::AGVOffboardControl()
         Eigen::Vector3d pos_enu = px4_ros_com::frame_transforms::ned_to_enu_local_frame(pos_ned);
 
         Eigen::Quaterniond q_ned_raw(msg->q[0], msg->q[1], msg->q[2], msg->q[3]);
-        const Eigen::Vector3d rpy_ned_raw = q_ned_raw.toRotationMatrix().eulerAngles(2, 1, 0);
+        const Eigen::Vector3d rpy_ned_raw = yawPitchRoll(q_ned_raw.toRotationMatrix());
         const double yaw_ned_cont = wrapPi(rpy_ned_raw[0] - heading_reset_accum_);
         Eigen::Quaterniond q_ned =
             Eigen::AngleAxisd(yaw_ned_cont, Eigen::Vector3d::UnitZ()) *
@@ -395,10 +471,15 @@ AGVOffboardControl::AGVOffboardControl()
         Eigen::Quaterniond q_enu = px4_ros_com::frame_transforms::px4_to_ros_orientation(q_ned);
 
         // True ENU yaw from quaternion
-        const Eigen::Vector3d rpy_true = q_enu.toRotationMatrix().eulerAngles(2, 1, 0); // ZYX
+        const Eigen::Vector3d rpy_true = yawPitchRoll(q_enu.toRotationMatrix()); // ZYX
         const double yaw_true = rpy_true[0];
         const double pitch_true = rpy_true[1];
         const double roll_true  = rpy_true[2];
+
+        // Time since the previous sample (PX4 timestamps, us), for the gyro bias.
+        const double dt_odom = (last_odom_stamp_us_ > 0 && msg->timestamp > last_odom_stamp_us_)
+            ? static_cast<double>(msg->timestamp - last_odom_stamp_us_) * 1e-6 : 0.0;
+        last_odom_stamp_us_ = msg->timestamp;
 
         if (last_odom_reset_counter_ < 0) {
             last_odom_reset_counter_ = msg->reset_counter;
@@ -430,18 +511,18 @@ AGVOffboardControl::AGVOffboardControl()
             Eigen::Vector3d dpos_true_body = R_last_true_enu.transpose() * dpos_true_enu;
 
             // 3) Add body-frame noise / scale (your per-axis % is fine here)
-            Eigen::Vector3d sigma_body(
-                pos_scale_err_ * std::abs(dpos_true_body.x()),
-                pos_scale_err_ * std::abs(dpos_true_body.y()),
-                pos_scale_err_ * std::abs(dpos_true_body.z()));
-            Eigen::Vector3d dpos_noisy_body = dpos_true_body + Eigen::Vector3d(
-                sigma_body.x() * odom_noise_(rng_),
-                sigma_body.y() * odom_noise_(rng_),
-                sigma_body.z() * odom_noise_(rng_));
+            // Per-run scale error, plus a random walk whose variance grows with the distance
+            // travelled (independent of the update rate: sigma per step = k * sqrt(step)).
+            const double sigma_step = pos_noise_density_ * std::sqrt(dpos_true_body.norm());
+            Eigen::Vector3d dpos_noisy_body = dpos_true_body * (1.0 + pos_bias_) + sigma_step * Eigen::Vector3d(
+                odom_noise_(rng_), odom_noise_(rng_), odom_noise_(rng_));
 
-            // Yaw increment (still Z-only if you want): 
+            // Heading: per-run scale error (gyro scale factor), random walk with the angle turned
+            // (slip), and gyro bias integrated over time.
             double dyaw_true = wrapPi(yaw_true - last_yaw_true_);
-            double dyaw_noisy = dyaw_true + (yaw_scale_err_ * std::abs(dyaw_true)) * odom_noise_(rng_);
+            double dyaw_noisy = dyaw_true * (1.0 + yaw_bias_)
+                                + yaw_noise_density_ * std::sqrt(std::abs(dyaw_true)) * odom_noise_(rng_)
+                                + gyro_bias_ * dt_odom;
 
             // 4) Update the *estimated* orientation first
             yaw_noisy_ = wrapPi(yaw_noisy_ + dyaw_noisy);
@@ -530,6 +611,18 @@ AGVOffboardControl::AGVOffboardControl()
 
         ros_odometry_publisher_->publish(odom_msg);
     });
+
+    vehicle_status_subscriber_ = this->create_subscription<px4_msgs::msg::VehicleStatus>(
+        vehicle_status_topic, rclcpp::SensorDataQoS(),
+        [this](const px4_msgs::msg::VehicleStatus::SharedPtr msg) {
+            have_status_ = true;
+            if (!engaged_ &&
+                msg->arming_state == px4_msgs::msg::VehicleStatus::ARMING_STATE_ARMED &&
+                msg->nav_state == px4_msgs::msg::VehicleStatus::NAVIGATION_STATE_OFFBOARD) {
+                engaged_ = true;
+                RCLCPP_INFO(this->get_logger(), "Armed in offboard mode.");
+            }
+        });
 
     vehicle_local_position_subscriber_ = this->create_subscription<px4_msgs::msg::VehicleLocalPosition>(
         vehicle_local_position_topic_, rclcpp::SensorDataQoS(),
@@ -731,16 +824,25 @@ void AGVOffboardControl::timer_callback()
 
     if (stationary_) return;
 
-    if (++offboard_counter_ == 10) {
+    // Offboard mode + arm after 10 setpoints. Commands sent before the DDS link to PX4
+    // has matched are dropped, so while vehicle_status doesn't confirm armed + offboard,
+    // resend every second (never once the rover has finished). Without vehicle_status,
+    // send once.
+    const auto now = this->get_clock()->now();
+    ++offboard_counter_;
+    const bool retry = have_status_ && !engaged_ && !finished_ &&
+                       offboard_counter_ > 10 && (now - start_time_).seconds() >= 1.0;
+    if (offboard_counter_ == 10 || retry) {
+        if (retry) {
+            RCLCPP_WARN(this->get_logger(), "Arm/offboard not confirmed by PX4 yet, resending.");
+        }
         publish_vehicle_command(VehicleCommand::VEHICLE_CMD_DO_SET_MODE, 1, 6);
         publish_vehicle_command(VehicleCommand::VEHICLE_CMD_COMPONENT_ARM_DISARM, 1);
-        
-        start_time_ = this->get_clock()->now();
+        start_time_ = now;
     }
 
-    if (!started_ && offboard_counter_ > 10){
-        //Wait a bit for the drone to take off
-        auto now = this->get_clock()->now();
+    if (!started_ && offboard_counter_ > 10 && (engaged_ || !have_status_)) {
+        // Give the rover a moment after arming.
         if ((now - start_time_).seconds() >= 5.0) {
             started_ = true;
         }
@@ -755,52 +857,27 @@ void AGVOffboardControl::timer_callback()
 
 void AGVOffboardControl::load_trajectory(const std::string &filename)
 {
-	std::ifstream file(filename);
-	if (!file.is_open()) {
-		RCLCPP_ERROR(this->get_logger(), "Failed to open trajectory file: %s", filename.c_str());
+	px4_sim_offboard::TrajectoryCsv csv;
+	std::string error;
+	std::vector<std::string> warnings;
+	const bool ok = px4_sim_offboard::loadTrajectoryCsv(filename, csv, error, warnings);
+	for (const auto &w : warnings) RCLCPP_WARN(this->get_logger(), "%s", w.c_str());
+	if (!ok) {
+		RCLCPP_ERROR(this->get_logger(), "Trajectory: %s", error.c_str());
 		return;
 	}
 
-	std::string line;
-	size_t line_num = 0;
-
-	// Skip the header row
-	std::getline(file, line);  // <- Skip line 1
-
-	while (std::getline(file, line)) {
-		line_num++;
-		std::stringstream ss(line);
-		std::string val;
-		std::array<double, 4> pose;
-		int i = 0;
-		while (std::getline(ss, val, ',')) {
-			try {
-				pose[i++] = std::stod(val);
-			} catch (const std::exception &e) {
-				RCLCPP_WARN(this->get_logger(), "Skipping invalid line %zu: %s", line_num + 1, line.c_str());
-				i = -1;
-				break;
-			}
-		}
-		if (i == 4) {
-			// Trajectories are spawn-relative ENU offsets (world axes).
-			// Shift them once into world ENU to match the tracked pose.
-			Eigen::Vector3d local_pos_enu(pose[0], pose[1], pose[2]);
-			Eigen::Vector3d world_pos_enu = local_pos_enu + origin_pos_enu_;
-
-			Eigen::Quaterniond q_local_enu(
-				Eigen::AngleAxisd(pose[3], Eigen::Vector3d::UnitZ()));
-			Eigen::Quaterniond q_world_enu = q_local_enu;
-			const double yaw_world_enu = wrapPi(yaw_from_quat_enu(q_world_enu));
-
-			trajectory_.push_back({
-				world_pos_enu.x(),
-				world_pos_enu.y(),
-				world_pos_enu.z(),
-				yaw_world_enu});
-		}
+	// Trajectories are spawn-relative ENU offsets (world axes).
+	// Shift them once into world ENU to match the tracked pose.
+	for (const auto &pose : csv.points) {
+		const Eigen::Vector3d world_pos_enu = Eigen::Vector3d(pose[0], pose[1], pose[2]) + origin_pos_enu_;
+		trajectory_.push_back({world_pos_enu.x(), world_pos_enu.y(), world_pos_enu.z(), wrapPi(pose[3])});
 	}
-	file.close();
+	for (auto [idx, w] : csv.waits) {
+		w.x += origin_pos_enu_.x();
+		w.y += origin_pos_enu_.y();
+		waits_[idx] = w;
+	}
 	RCLCPP_INFO(this->get_logger(), "Loaded %zu trajectory points.", trajectory_.size());
 
 	double path_length = 0.0;
@@ -811,6 +888,12 @@ void AGVOffboardControl::load_trajectory(const std::string &filename)
 	if (stationary_) {
 		RCLCPP_INFO(this->get_logger(), "Trajectory doesn't move: the rover stays disarmed at its spawn pose.");
 	}
+}
+
+bool AGVOffboardControl::waitSatisfied(const px4_sim_offboard::WaitCondition &w)
+{
+	std::lock_guard<std::mutex> lock(other_mutex_);
+	return have_other_ && std::hypot(other_xy_.x() - w.x, other_xy_.y() - w.y) <= w.r;
 }
 
 void AGVOffboardControl::publish_offboard_control_mode()
@@ -837,10 +920,14 @@ void AGVOffboardControl::publish_trajectory_setpoint()
 
     if(!started_ || finished_) return;
 
+    // ---- Next hold point: neither the search nor the lookahead goes past it ----
+    const auto hold = waits_.lower_bound(closest_idx_);
+    const size_t limit = hold != waits_.end() ? hold->first : trajectory_.size() - 1;
+
     // ---- Closest-point search in a forward window (like UAV) ----
     const size_t window_size = 50;
     const size_t search_start = closest_idx_;
-    const size_t search_end   = std::min(closest_idx_ + window_size, trajectory_.size() - 1);
+    const size_t search_end   = std::min(closest_idx_ + window_size, limit);
 
     double min_dist = std::numeric_limits<double>::max();
     size_t new_closest_idx = closest_idx_;
@@ -858,19 +945,17 @@ void AGVOffboardControl::publish_trajectory_setpoint()
     // ---- Arc-length lookahead from the closest index ----
     size_t new_target_idx = new_closest_idx;
     double accum = 0.0;
-    for (size_t i = new_closest_idx + 1; i < trajectory_.size(); ++i) {
+    for (size_t i = new_closest_idx + 1; i <= limit; ++i) {
         const double dx = trajectory_[i][0] - trajectory_[i-1][0];
         const double dy = trajectory_[i][1] - trajectory_[i-1][1];
         accum += std::sqrt(dx*dx + dy*dy);
-        if (accum >= lookahead_distance_) {
-            new_target_idx = i;
-            break;
-        }
+        new_target_idx = i;
+        if (accum >= lookahead_distance_) break;
     }
 
     // ensure target advances at least one sample (prevents zero-dist target)
     if (new_target_idx == new_closest_idx) {
-        new_target_idx = std::min(new_closest_idx + 1, trajectory_.size() - 1);
+        new_target_idx = std::min(new_closest_idx + 1, limit);
     }
 
     closest_idx_ = new_closest_idx;
@@ -883,9 +968,44 @@ void AGVOffboardControl::publish_trajectory_setpoint()
     double dy = target[1] - pose[1];
     double dist = std::sqrt(dx*dx + dy*dy);
 
-    // End-of-path stop (optional): if near the last waypoint, stop.
-    // If we're very near the end of the path, trigger LAND (once)
-	if ((closest_idx_ >= 0.8*trajectory_.size()) && dist < 0.4) {
+    // ---- Hold point: slow down towards it, then stop until its condition holds ----
+    double speed = cruise_speed_;
+    if (hold != waits_.end()) {
+        const auto &hp = trajectory_[hold->first];
+        const double dh = std::hypot(hp[0] - pose[0], hp[1] - pose[1]);
+        // Only once the path has been followed up to it (the target is the hold row):
+        // a path may pass the same spot earlier.
+        if (holding_ || (current_target_idx_ == hold->first && dh < 0.3)) {
+            const auto &w = hold->second;
+            if (!holding_) {
+                holding_ = true;
+                RCLCPP_INFO(this->get_logger(), "Holding at point %zu until %s is within %.1f m of (%.1f, %.1f).",
+                            hold->first, wait_for_topic_.c_str(), w.r, w.x, w.y);
+            }
+            if (waitSatisfied(w)) {
+                RCLCPP_INFO(this->get_logger(), "Hold at point %zu released.", hold->first);
+                holding_ = false;
+                closest_idx_ = hold->first;
+                waits_.erase(hold);
+            }
+            // Stand still, keeping the current heading.
+            Eigen::Quaterniond q_hold_enu(Eigen::AngleAxisd(pose[3], Eigen::Vector3d::UnitZ()));
+            Eigen::Quaterniond q_hold_ned = px4_ros_com::frame_transforms::ros_to_px4_orientation(q_hold_enu);
+            TrajectorySetpoint stop{};
+            const auto nan = std::numeric_limits<float>::quiet_NaN();
+            stop.position = {nan, nan, nan};
+            stop.velocity = {0.0f, 0.0f, 0.0f};
+            stop.yaw = static_cast<float>(wrapPi(
+                px4_ros_com::frame_transforms::utils::quaternion::quaternion_get_yaw(q_hold_ned)));
+            stop.timestamp = this->get_clock()->now().nanoseconds() / 1000;
+            trajectory_setpoint_publisher_->publish(stop);
+            return;
+        }
+        speed = std::min(cruise_speed_, std::max(0.15, 0.8 * dh));
+    }
+
+    // End-of-path stop: once the target is the last waypoint and it is close, stop.
+	if ((closest_idx_ >= 0.8*trajectory_.size()) && current_target_idx_ == trajectory_.size() - 1 && dist < 0.4) {
 		// Stop for good: PX4 would otherwise keep following the last
 		// setpoint and circle the end point.
 		TrajectorySetpoint stop{};
@@ -911,8 +1031,8 @@ void AGVOffboardControl::publish_trajectory_setpoint()
     const double yaw_world_enu = std::atan2(dy, dx);
 
     // // Velocity in WORLD ENU
-    const double vx_world_enu = cruise_speed_ * ux;
-    const double vy_world_enu = cruise_speed_ * uy;
+    const double vx_world_enu = speed * ux;
+    const double vy_world_enu = speed * uy;
     const double vz_world_enu = 0.0;
 
     // --- Convert command to PX4 LOCAL NED ---

@@ -240,10 +240,14 @@ class UwbViz(Node):
             for a in self.anchors:
                 self.create_subscription(Float64, f"/uwb_gz_simulator/distances/a{a}t{t}",
                                          lambda _m, a=a, t=t: self.mark(((a, t),)), 10)
-            ref = self.anchors[0]
-            for a in self.anchors[1:]:
-                self.create_subscription(Float64, f"/uwb_gz_simulator/tdoa/a{ref}a{a}t{t}",
-                                         lambda _m, a=a, t=t, r=ref: self.mark(((r, t), (a, t))), 10)
+            # TDOA pairs under either pairing the preset may set (see
+            # tools/configure_uwb_layout.py); unused topics stay idle.
+            pairs = [(self.anchors[0], a) for a in self.anchors[1:]]
+            if len(self.anchors) > 2:
+                pairs += list(zip(self.anchors[1:-1], self.anchors[2:])) + [(self.anchors[-1], self.anchors[0])]
+            for r, a in pairs:
+                self.create_subscription(Float64, f"/uwb_gz_simulator/tdoa/a{r}a{a}t{t}",
+                                         lambda _m, a=a, t=t, r=r: self.mark(((r, t), (a, t))), 10)
 
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)

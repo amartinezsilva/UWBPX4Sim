@@ -1,0 +1,91 @@
+# UWBGazeboSystem plugin parameters -- "dws1000_twr" preset.
+#
+# STATIC, LINE-OF-SIGHT CALIBRATION ONLY: every recording had the tag and the
+# anchors standing still, with no obstacle on the anchor-tag line. Nothing
+# here is calibrated for moving robots (outliers in motion) or for NLOS.
+#
+# Calibrated from Santamaria-Pedron et al.'s DW1000/DW3000 dataset (Universitat
+# de Valencia; https://doi.org/10.5281/zenodo.21099647, CC BY 4.0): Qorvo
+# DWS1000 shields (DW1000, integrated antenna) driven by an ESP32, on tripods
+# at 1.5 m, static, line of sight. Channel 5, 64 MHz PRF, 128-symbol preamble,
+# 6.8 Mbps, TX power at the EU maximum (0x85858585), dynamic power control
+# off. Data: face-to-face ranging at 0.5-5 m, an office lab (46 points, 4
+# anchors, up to 10 m) and a 60 m corridor (47 points). Ranges are the logged
+# DS-TWR timestamps (t1-t6). Scripts: tools/calibration/dws1000/.
+# Obstacles weren't part of the data: their parameters are lps_tdoa's,
+# evaluated at channel 5's frequency, and not validated here.
+#
+# Values marked ASSUMPTION aren't measured on this system's data.
+#
+# Load via the setup GUI's "Plugin Parameters" tab (System dropdown), or
+# ./setup_simulator.sh --params dws1000_twr.
+
+uwb_mode: twr                                                 # setup
+topic: /uwb_gz_simulator/distances                            # setup
+ground_truth_topic: /uwb_gz_simulator/distances_ground_truth  # setup
+tdoa_topic: /uwb_gz_simulator/tdoa                            # setup
+tdoa_ground_truth_topic: /uwb_gz_simulator/tdoa_ground_truth  # setup
+# ASSUMPTION: the default rate (logging was slowed by CIR capture).
+update_rate_hz: 10.0                                          # setup
+
+# Link budget (02_link_budget.py). Received power falls with n = 1.9 over the
+# corridor's first 20 m, and like free space face to face from 1.5 to 4 m.
+# The DW1000's power estimate saturates at short range (flat at about
+# -70 dBm up to 1.5 m), so the 1 m level, -67.6 dBm, is extrapolated from
+# 1.5-4 m. The weakest received exchange was -98.2 dBm, 30.5 dB below it:
+# about 34 m in free space.
+path_loss_exponent: 2.0       # environment
+max_link_loss_db: 30.5        # radio
+# Noise (03_noise.py): each link's spread around its median, against
+# 20 log10(d), from three of the four anchors (the fourth is about 3x
+# noisier everywhere). About 2 cm at every loss, kept flat. Known limit: the
+# real spread grows mildly with distance (robust sd 1.6 cm at L < 3 dB to
+# 2.3-2.6 cm beyond 12 dB), which a flat sigma doesn't follow.
+# Multipath error: each position has its own persistent error, link
+# medians spreading by 8.8 cm (lab) and 10.9 cm (corridor) around each
+# anchor's; it follows the CIR's first path against its peak, distance
+# partialled out (tools/calibration/santamaria_cir.py). 9.5 cm on top of the
+# 2 cm above: 9.7 cm in total.
+# ASSUMPTION: the length, as lps_twr's (static data can't measure it).
+receiver_noise_stddev_cm: 1.99  # radio
+multipath_stddev_cm: 9.49       # environment
+multipath_length_m: 0.65        # environment
+# Dropout (04_dropout.py): each link's success rate from the round counter,
+# against 20 log10(d), lab and corridor, by binomial maximum likelihood with
+# the blackout point fixed at max_link_loss_db. No floor: the lab lost none
+# of 3680 exchanges (under 0.08 % at 95 %).
+min_dropout_probability: 0.0  # radio
+dropout_center_loss_db: 25.2  # radio
+dropout_width_db: 2.14        # radio
+
+# Obstacles. ASSUMPTION: from lps_tdoa (no NLOS in the data).
+nlos_endpoint_margin_m: 0.02         # setup
+hard_nlos_loss_db: 4.0               # radio
+nlos_noise_doubling_db: 29.0         # radio
+# Shadowing (behind a conductor, metal or a vehicle's body, in flight): off,
+# not measured on this system.
+shadowing_probability_per_db: 0.0  # radio and environment
+shadowing_mean_cm: 0.0             # radio and environment
+# Materials. ASSUMPTION: from lps_tdoa, evaluated at channel 5 (6.5 GHz), where their
+# attenuation rates are 1.5-1.9 times channel 2's. Not validated.
+enable_material_attenuation: true    # setup
+carrier_frequency_ghz: 6.5           # radio
+material_metal_detour_loss_db: 30.0  # environment
+
+# ASSUMPTION: none (static data only: undetected path not measured).
+undetected_path_probability: 0.0  # environment
+undetected_path_mean_cm: 25.0     # environment
+
+# Received-power bias (05_bias_offsets.py): none. Each link's median error
+# doesn't follow the loss within an anchor (lab -0.15, corridor +0.02 cm/dB,
+# r under 0.05). The reference stays at 6 dB (2 m), where the offsets were
+# measured.
+power_bias_cm_per_db: 0.0    # radio
+power_bias_ref_loss_db: 6.0  # radio
+# Per-anchor offsets at 2 m: +80.9 cm mean, 10.9 cm sd across the 4 anchors.
+# The mean (antenna delays left at their defaults) is removed, since a user
+# would calibrate it; the spread is kept, drawn once per pair from a uniform
+# with the same sd.
+apply_pair_bias: true        # setup
+bias_min_cm: -18.9           # radio
+bias_max_cm: 18.9            # radio

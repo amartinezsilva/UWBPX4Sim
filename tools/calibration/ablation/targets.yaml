@@ -1,0 +1,46 @@
+# Targets named before the ablation (docs/validation.md, Metrics): per term,
+# the variant that switches it off, the jobs (run.py) where the term is
+# active, and the metrics tied to its physics (exact names, or prefixes
+# ending in a space or "-"). A term is significant if switching it off
+# worsens at least one target beyond the baseline's 5-95 % range over
+# replicates in at least one job (summarize.py).
+
+noise_field:
+  variant: no_noise_field
+  jobs: [santamaria-dws1000, santamaria-dwm3000evb, pfeiffer, util-static, util-flights, miluv, miluv-lps_twr]
+  metrics: [noise W1, noise KS, "corr ", correlation length m, short-term noise, spread between positions]
+
+outlier_zones:
+  variant: no_outlier_zones
+  jobs: [pfeiffer, util-flights, miluv, miluv-lps_twr]
+  metrics: [tail %, tail % moving, tail % still, asymmetry, p95 |e|, noise W1]
+
+late_lock:
+  variant: no_late_lock
+  jobs: [miluv, util-flights]
+  metrics: [tail %, asymmetry, p95 |e|, gross % (>=1 m), noise W1, noise robust sd, total W1]
+
+power_bias:
+  variant: no_power_bias
+  jobs: [santamaria-dwm3000evb, tiers, pfeiffer, util-static, util-flights, miluv-lps_twr]
+  metrics: [error against L, total W1]
+
+pair_offsets:
+  variant: no_pair_offsets
+  jobs: [santamaria-dws1000, santamaria-dwm3000evb, tiers, pfeiffer, util-static, util-flights, miluv, eliko]
+  metrics: [spread between positions, total W1, p95 |e|]
+
+materials:
+  variant: no_materials
+  jobs: [util-static, util-flights]
+  metrics: [NLOS shift, NLOS sd change, total W1, noise W1, gross % (>=1 m)]
+
+metal_detour:
+  variant: no_metal_detour
+  jobs: [util-static, util-flights]
+  metrics: [NLOS shift, NLOS sd change, total W1, noise W1, gross % (>=1 m)]
+
+hard_nlos_noise:
+  variant: flat_nlos_noise
+  jobs: [util-static, util-flights]
+  metrics: [NLOS sd change, NLOS shift, noise W1, noise robust sd, total W1]
